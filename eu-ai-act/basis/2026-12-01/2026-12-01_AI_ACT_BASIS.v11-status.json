@@ -1,0 +1,7654 @@
+{
+ "schema": "PB-AI-ACT-BASIS-STATUS-1",
+ "label": "v11",
+ "derived_by": "claude-opus-5-5 (lane swarm-actpanel) 2026-12-01",
+ "inputs": {
+  "basis": "~/ops-logs/2026-12-01_swarm-act-basis/2026-12-01_out/AI_ACT_BASIS.json",
+  "basis_sha256": "115bd47cfad2147179e2d6082ae35954fc437477a6ccddf3e46c7aafbc5e2d73",
+  "structural_check": "2026-12-01_v11-act_structural-check_v11.run1.json",
+  "structural_check_sha256": "dd979248fe766a5b612d77b941939138e1c17a0092f3737ac9b742d2c0223b12",
+  "client": "~/ops-logs/2026-12-01_claude-opus-5-5_client-build/2026-12-01_proofbundle-client_v11_act-basis-panel.html",
+  "client_sha256": "a128a29ae741a266350b9a78268c28370688632a6ec64454eafeebfe064990d5",
+  "checker_sha256": "c08601cbd2ebd306674f9674d067f8104921ba93d42b53630627c5e6ac19c009",
+  "probe_sha256": "01d63952542ecbe3e100971d2253a20b6f3554e9270823568a3626c8dcc90b68",
+  "deriver_sha256": "c0fbf5c5c4ef407fe3c4e39f72ff4369b010d39d55aa57d42b2ba52e59b605f5"
+ },
+ "method": "Statuses re-derived from what each record function of the build emitted when called in headless Chrome, re-checked in Node; the 2026-11-15 builder asked whether key names occur in the client source. Rule, one for both builds: a family's witnesses are the basis's record_witnesses plus family_record (a record of the family's own type was produced and accepted by the client's verifier). sat = every witness exercised; bind = one record emits every binding field; needs = the family's itemised necessary conditions plus a unit's own (Articles 10, 11, 12, 50(2), 111(4)). COVERED = sat and bind and every need met; PARTIAL = sat or bind or some need met; OPEN = none.",
+ "statement": "ProofBundle produces evidence records and verifies them. It does not certify legal compliance. A status is about the evidence record, not about anyone's compliance.",
+ "witnesses_structural": {
+  "seal": {
+   "exercised": true,
+   "detail": {
+    "verdict": "VERIFIED",
+    "tampered_verdict": "DIGEST_MISMATCH",
+    "node": {
+     "digest_ok": true,
+     "signature_ok": true
+    }
+   }
+  },
+  "chain": {
+   "exercised": true,
+   "detail": {
+    "agent_envelopes": {
+     "exercised": true,
+     "detail": {
+      "signatures_ok": [
+       true,
+       true
+      ],
+      "link_ok": true,
+      "version": "PB-AGENT-1"
+     }
+    },
+    "evidence_records": {
+     "exercised": true,
+     "length": 34,
+     "head": "c81d101ce8f3f159cc77c1127e2a39ea16618f243774695bfbfecfc8e17080e3"
+    },
+    "note": "v11 evidence records carry seq and prev inside the sealed content"
+   }
+  },
+  "anchor": {
+   "exercised": false,
+   "detail": "TypeError: Failed to fetch\n    at ots_submit_to_calendar (file://~/ops-logs/2026-12-01_claude-opus-5-5_client-build/2026-12-01_proofbundle-client_v11_act-basis-panel.html:44653:21)\n    at Object.anchor (file://~/ops-logs/2026-12-01_claude-opus-5-5_client-build/2026-12-01_proofbundle-client_v11_act-basis-panel.html:37952:23)\n    at async <anonymous>:85:88\n    at async ",
+   "calendar_allowed": true
+  },
+  "a50": {
+   "exercised": true,
+   "detail": {
+    "legacy_form": {
+     "exercised": true,
+     "detail": {
+      "node": {
+       "digest_ok": true,
+       "signature_ok": true,
+       "content_sha256_ok": true,
+       "commitment_ok": true
+      },
+      "page_signature_ok": true,
+      "notes": {
+       "registration": "VERIFIED",
+       "attempt with empty names": {
+        "signed": false,
+        "output_head": "Marking generation failed: provider is empty or a placeholder (\"\"); nothing was signed"
+       },
+       "attempt with placeholder names": {
+        "signed": false,
+        "output_head": "Marking generation failed: provider is empty or a placeholder (\"unnamed-provider\"); nothing was signed"
+       },
+       "ui_calls_pb_a50_check": false
+      }
+     }
+    },
+    "carriers": {
+     "text": {
+      "digest_ok": true,
+      "signature_ok": true,
+      "content_sha256_ok": true,
+      "commitment_ok": true,
+      "content_is_original": true,
+      "carrier": "text-trailer-1"
+     },
+     "png": {
+      "digest_ok": true,
+      "signature_ok": true,
+      "content_sha256_ok": true,
+      "commitment_ok": true,
+      "crc_ok": true,
+      "restored_is_original": true,
+      "carrier": "png-itxt-1",
+      "page_decodes": true
+     },
+     "jpeg": {
+      "digest_ok": true,
+      "signature_ok": true,
+      "content_sha256_ok": true,
+      "commitment_ok": true,
+      "restored_is_original": true,
+      "carrier": "jpeg-com-1",
+      "page_decodes": true
+     },
+     "all_ok": true
+    }
+   }
+  },
+  "disclosure": {
+   "exercised": true,
+   "detail": {
+    "verdict": "VERIFIED_WITH_WARNINGS",
+    "tampered_verdict": "DIGEST_MISMATCH",
+    "node": "disclosure leaves not recomputed in Node; page verdicts only"
+   }
+  },
+  "cert": {
+   "exercised": true,
+   "detail": {
+    "accepted": true,
+    "refused_changed_suite": true,
+    "independent_certification_established": false,
+    "exports": [
+     "verify_compliance_certificate"
+    ]
+   }
+  },
+  "control_map": {
+   "exercised": true,
+   "detail": {
+    "v6_map_loaded": true,
+    "v7_extension_rows": true
+   }
+  }
+ },
+ "fields_emitted_by_producer": {
+  "seal_core": [],
+  "chain_append": [],
+  "sign_agent_envelope": [],
+  "ots_submit_to_calendar": [],
+  "generate_art50": [
+   "regulation",
+   "model_version",
+   "ai_generated",
+   "content_commitment",
+   "carrier",
+   "provider"
+  ],
+  "pb_disclosure_seal": [],
+  "verify_compliance_certificate": [],
+  "render_euaia_control_map": [],
+  "generate_bom (audit: can dropdown values alone yield CERTIFIED?)": [],
+  "pb_act.self_check": [],
+  "pb_act.anchor": []
+ },
+ "families": {
+  "DOC": {
+   "status": "PARTIAL",
+   "basis_status": "PARTIAL",
+   "witnesses": {
+    "seal": true,
+    "chain": true,
+    "anchor": false,
+    "family_record": true
+   },
+   "family_record": "PB-EUAIA-EVIDENCE-1 DOC record verified by verify_bundle, refused after change, seal re-checked in Node",
+   "sat": false,
+   "bind": true,
+   "fields_missing": [],
+   "needs_met": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "needs_why": {},
+   "why": "not exercised: anchor; necessary conditions not met: signer_bound"
+  },
+  "LOG": {
+   "status": "PARTIAL",
+   "basis_status": "PARTIAL",
+   "witnesses": {
+    "seal": true,
+    "chain": true,
+    "anchor": false,
+    "family_record": true
+   },
+   "family_record": "PB-EUAIA-EVIDENCE-1 LOG record verified by verify_bundle, refused after change, seal re-checked in Node",
+   "sat": false,
+   "bind": true,
+   "fields_missing": [],
+   "needs_met": {
+    "taxonomy": true,
+    "system_version": true,
+    "retention_declared": true,
+    "retention_enforced": false,
+    "refusals_signed": true
+   },
+   "needs_why": {},
+   "why": "not exercised: anchor; necessary conditions not met: retention_enforced"
+  },
+  "MARK": {
+   "status": "COVERED",
+   "basis_status": "PARTIAL",
+   "witnesses": {
+    "a50": true,
+    "family_record": true
+   },
+   "family_record": "marked text, PNG and JPEG verified; carriers re-parsed in Node",
+   "sat": true,
+   "bind": true,
+   "fields_missing": [],
+   "needs_met": {
+    "carrier": true,
+    "lookup": true,
+    "placeholder_refusal": true,
+    "registered_key": true
+   },
+   "needs_why": {},
+   "why": "every witness exercised, every binding field emitted, every condition met"
+  },
+  "NOTICE": {
+   "status": "COVERED",
+   "basis_status": "OPEN",
+   "witnesses": {
+    "family_record": true
+   },
+   "family_record": "PB-EUAIA-EVIDENCE-1 NOTICE record verified by verify_bundle, refused after change, seal re-checked in Node",
+   "sat": true,
+   "bind": true,
+   "fields_missing": [],
+   "needs_met": {
+    "record_type": true
+   },
+   "needs_why": {},
+   "why": "every witness exercised, every binding field emitted, every condition met"
+  },
+  "ACT": {
+   "status": "PARTIAL",
+   "basis_status": "PARTIAL",
+   "witnesses": {
+    "seal": true,
+    "anchor": false,
+    "family_record": true
+   },
+   "family_record": "PB-EUAIA-EVIDENCE-1 ACT record verified by verify_bundle, refused after change, seal re-checked in Node",
+   "sat": false,
+   "bind": true,
+   "fields_missing": [],
+   "needs_met": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "needs_why": {},
+   "why": "not exercised: anchor"
+  },
+  "CONF": {
+   "status": "PARTIAL",
+   "basis_status": "PARTIAL",
+   "witnesses": {
+    "seal": true,
+    "cert": true,
+    "family_record": true
+   },
+   "family_record": "PB-EUAIA-EVIDENCE-1 CONF record verified by verify_bundle, refused after change, seal re-checked in Node",
+   "sat": true,
+   "bind": true,
+   "fields_missing": [],
+   "needs_met": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "needs_why": {},
+   "why": "necessary conditions not met: signer_bound"
+  },
+  "ORG": {
+   "status": "PARTIAL",
+   "basis_status": "OPEN",
+   "witnesses": {
+    "family_record": true
+   },
+   "family_record": "PB-EUAIA-EVIDENCE-1 ORG record verified by verify_bundle, refused after change, seal re-checked in Node",
+   "sat": true,
+   "bind": true,
+   "fields_missing": [],
+   "needs_met": {
+    "person_record": true,
+    "signer_bound": false
+   },
+   "needs_why": {},
+   "why": "necessary conditions not met: signer_bound"
+  },
+  "DESIGN": {
+   "status": "PARTIAL",
+   "basis_status": "PARTIAL",
+   "witnesses": {
+    "seal": true,
+    "anchor": false,
+    "family_record": true
+   },
+   "family_record": "PB-EUAIA-EVIDENCE-1 DESIGN record verified by verify_bundle, refused after change, seal re-checked in Node",
+   "sat": false,
+   "bind": true,
+   "fields_missing": [],
+   "needs_met": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "needs_why": {},
+   "why": "not exercised: anchor; necessary conditions not met: signer_bound"
+  },
+  "COOP": {
+   "status": "COVERED",
+   "basis_status": "PARTIAL",
+   "witnesses": {
+    "seal": true,
+    "disclosure": true,
+    "family_record": true
+   },
+   "family_record": "PB-EUAIA-EVIDENCE-1 COOP record verified by verify_bundle, refused after change, seal re-checked in Node",
+   "sat": true,
+   "bind": true,
+   "fields_missing": [],
+   "needs_met": {
+    "request_ref": true
+   },
+   "needs_why": {},
+   "why": "every witness exercised, every binding field emitted, every condition met"
+  },
+  "ABSTAIN": {
+   "status": "PARTIAL",
+   "basis_status": "OPEN",
+   "witnesses": {
+    "family_record": true
+   },
+   "family_record": "PB-EUAIA-EVIDENCE-1 ABSTAIN record verified by verify_bundle, refused after change, seal re-checked in Node",
+   "sat": true,
+   "bind": true,
+   "fields_missing": [],
+   "needs_met": {
+    "record_type": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "needs_why": {},
+   "why": "necessary conditions not met: signer_bound"
+  }
+ },
+ "counts": {
+  "operator_units": 482,
+  "by_status": {
+   "PARTIAL": 458,
+   "COVERED": 24
+  },
+  "basis_by_status": {
+   "OPEN": 31,
+   "PARTIAL": 451
+  },
+  "changed_units": 44,
+  "changes_by_transition": {
+   "OPEN->PARTIAL": 20,
+   "OPEN->COVERED": 11,
+   "PARTIAL->COVERED": 13
+  },
+  "changes_by_family": {
+   "ORG": 4,
+   "ABSTAIN": 16,
+   "NOTICE": 11,
+   "COOP": 13
+  },
+  "page_vs_derived_mismatches": 0
+ },
+ "page_vs_derived_mismatch_uids": [],
+ "scenarios_by_status": {
+  "S0": {},
+  "S1": {
+   "PARTIAL": 15,
+   "COVERED": 2
+  },
+  "S2": {
+   "PARTIAL": 240,
+   "COVERED": 4
+  },
+  "S3": {
+   "PARTIAL": 56,
+   "COVERED": 6
+  },
+  "S4": {
+   "PARTIAL": 41,
+   "COVERED": 1
+  },
+  "S5": {
+   "PARTIAL": 16
+  }
+ },
+ "audit": {
+  "notes": {
+   "dropdown_handler_errors": [],
+   "c0_after_dropdown": 1,
+   "verify_text": "SIGNED MODEL CALCULATION VERIFIED ✓ SHA3-384 digest, Ed25519 signature, and the recorded gate, score, ancestry, and result were recomputed. Original 2024 model result: MODEL_THRESHOLDS_MET. Source measurements, issuer authority, and current-law applicability remain outside this record.",
+   "schema": "PB-EUAIA-2024-A10-MODEL-CALC-1",
+   "result": "MODEL_THRESHOLDS_MET",
+   "output_contains_quoted_CERTIFIED": false,
+   "gate_text": "ENTERED SCORES MEET THE PRESERVED MODEL GATE (no evidence attached)\ngate = conjunct over 10 clauses · 0 unsatisfied\nblocking clauses: — · L2 norm (diagnostic only): 0.0000",
+   "inputs": "ten dropdown scores set to 1.0 through set_c, one default ancestor row, tier high; no evidence of any kind supplied"
+  },
+  "record_schema": "PB-EUAIA-2024-A10-MODEL-CALC-1"
+ },
+ "network": {
+  "allowed": [
+   "OPTIONS https://alice.btc.calendar.opentimestamps.org/digest",
+   "OPTIONS https://bob.btc.calendar.opentimestamps.org/digest",
+   "OPTIONS https://alice.btc.calendar.opentimestamps.org/digest",
+   "OPTIONS https://alice.btc.calendar.opentimestamps.org/digest"
+  ],
+  "refused": [
+   "OPTIONS https://finney.calendar.eternitywall.com/digest",
+   "OPTIONS https://btc.calendar.catallaxy.com/digest"
+  ]
+ },
+ "node_checks": {
+  "node_checks": 42,
+  "passed": 41,
+  "witnesses": {
+   "seal": true,
+   "chain": true,
+   "anchor": false,
+   "a50": true,
+   "disclosure": true,
+   "cert": true,
+   "control_map": true
+  }
+ },
+ "units": [
+  {
+   "uid": "Art 4(1)",
+   "family": "ORG",
+   "basis_status": "OPEN",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "person_record": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> PARTIAL: necessary conditions not met: signer_bound"
+  },
+  {
+   "uid": "Art 4a(1)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 4a(1)(a)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 4a(1)(b)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 4a(1)(c)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 4a(1)(d)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 4a(1)(e)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 4a(1)(f)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 4a(2)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 4a(2)(a)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 4a(2)(b)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 4a(2) ¶2",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 5(1)",
+   "family": "ABSTAIN",
+   "basis_status": "OPEN",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "record_type": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> PARTIAL: necessary conditions not met: signer_bound"
+  },
+  {
+   "uid": "Art 5(1)(a)",
+   "family": "ABSTAIN",
+   "basis_status": "OPEN",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "record_type": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> PARTIAL: necessary conditions not met: signer_bound"
+  },
+  {
+   "uid": "Art 5(1)(b)",
+   "family": "ABSTAIN",
+   "basis_status": "OPEN",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "record_type": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> PARTIAL: necessary conditions not met: signer_bound"
+  },
+  {
+   "uid": "Art 5(1)(ba)",
+   "family": "ABSTAIN",
+   "basis_status": "OPEN",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "record_type": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> PARTIAL: necessary conditions not met: signer_bound"
+  },
+  {
+   "uid": "Art 5(1)(bb)",
+   "family": "ABSTAIN",
+   "basis_status": "OPEN",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "record_type": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> PARTIAL: necessary conditions not met: signer_bound"
+  },
+  {
+   "uid": "Art 5(1)(c)",
+   "family": "ABSTAIN",
+   "basis_status": "OPEN",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "record_type": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> PARTIAL: necessary conditions not met: signer_bound"
+  },
+  {
+   "uid": "Art 5(1)(c)(i)",
+   "family": "ABSTAIN",
+   "basis_status": "OPEN",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "record_type": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> PARTIAL: necessary conditions not met: signer_bound"
+  },
+  {
+   "uid": "Art 5(1)(c)(ii)",
+   "family": "ABSTAIN",
+   "basis_status": "OPEN",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "record_type": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> PARTIAL: necessary conditions not met: signer_bound"
+  },
+  {
+   "uid": "Art 5(1)(d)",
+   "family": "ABSTAIN",
+   "basis_status": "OPEN",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "record_type": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> PARTIAL: necessary conditions not met: signer_bound"
+  },
+  {
+   "uid": "Art 5(1)(e)",
+   "family": "ABSTAIN",
+   "basis_status": "OPEN",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "record_type": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> PARTIAL: necessary conditions not met: signer_bound"
+  },
+  {
+   "uid": "Art 5(1)(f)",
+   "family": "ABSTAIN",
+   "basis_status": "OPEN",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "record_type": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> PARTIAL: necessary conditions not met: signer_bound"
+  },
+  {
+   "uid": "Art 5(1)(g)",
+   "family": "ABSTAIN",
+   "basis_status": "OPEN",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "record_type": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> PARTIAL: necessary conditions not met: signer_bound"
+  },
+  {
+   "uid": "Art 5(1)(h)",
+   "family": "ABSTAIN",
+   "basis_status": "OPEN",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "record_type": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> PARTIAL: necessary conditions not met: signer_bound"
+  },
+  {
+   "uid": "Art 5(1)(h)(i)",
+   "family": "ABSTAIN",
+   "basis_status": "OPEN",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "record_type": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> PARTIAL: necessary conditions not met: signer_bound"
+  },
+  {
+   "uid": "Art 5(1)(h)(ii)",
+   "family": "ABSTAIN",
+   "basis_status": "OPEN",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "record_type": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> PARTIAL: necessary conditions not met: signer_bound"
+  },
+  {
+   "uid": "Art 5(1)(h)(iii)",
+   "family": "ABSTAIN",
+   "basis_status": "OPEN",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "record_type": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> PARTIAL: necessary conditions not met: signer_bound"
+  },
+  {
+   "uid": "Art 6(4)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 8(1)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 8(2)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 9(1)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 9(2)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 9(2)(a)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 9(2)(b)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 9(2)(c)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 9(2)(d)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 9(3)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 9(4)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 9(5)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 9(5) ¶2",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 9(5) ¶2(a)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 9(5) ¶2(b)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 9(5) ¶2(c)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 9(5) ¶3",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 9(6)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 9(7)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 9(8)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 9(9)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 9(10)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 10(1)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "signer_named": true,
+    "signer_bound": false,
+    "a10_record": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 10(2)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "signer_named": true,
+    "signer_bound": false,
+    "a10_record": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 10(2)(a)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "signer_named": true,
+    "signer_bound": false,
+    "a10_record": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 10(2)(b)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "signer_named": true,
+    "signer_bound": false,
+    "a10_record": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 10(2)(c)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "signer_named": true,
+    "signer_bound": false,
+    "a10_record": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 10(2)(d)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "signer_named": true,
+    "signer_bound": false,
+    "a10_record": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 10(2)(e)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "signer_named": true,
+    "signer_bound": false,
+    "a10_record": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 10(2)(f)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "signer_named": true,
+    "signer_bound": false,
+    "a10_record": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 10(2)(g)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "signer_named": true,
+    "signer_bound": false,
+    "a10_record": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 10(2)(h)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "signer_named": true,
+    "signer_bound": false,
+    "a10_record": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 10(3)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "signer_named": true,
+    "signer_bound": false,
+    "a10_record": true,
+    "a10_metrics": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 10(4)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "signer_named": true,
+    "signer_bound": false,
+    "a10_record": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 10(6)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "signer_named": true,
+    "signer_bound": false,
+    "a10_record": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 11(1)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 11(1) ¶2",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 11(2)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 12(1)",
+   "family": "LOG",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "taxonomy": true,
+    "system_version": true,
+    "retention_declared": true,
+    "retention_enforced": false,
+    "refusals_signed": true,
+    "event_classes": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 12(2)",
+   "family": "LOG",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "taxonomy": true,
+    "system_version": true,
+    "retention_declared": true,
+    "retention_enforced": false,
+    "refusals_signed": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 12(2)(a)",
+   "family": "LOG",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "taxonomy": true,
+    "system_version": true,
+    "retention_declared": true,
+    "retention_enforced": false,
+    "refusals_signed": true,
+    "event_classes": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 12(2)(b)",
+   "family": "LOG",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "taxonomy": true,
+    "system_version": true,
+    "retention_declared": true,
+    "retention_enforced": false,
+    "refusals_signed": true,
+    "event_classes": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 12(2)(c)",
+   "family": "LOG",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "taxonomy": true,
+    "system_version": true,
+    "retention_declared": true,
+    "retention_enforced": false,
+    "refusals_signed": true,
+    "event_classes": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 12(3)",
+   "family": "LOG",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "taxonomy": true,
+    "system_version": true,
+    "retention_declared": true,
+    "retention_enforced": false,
+    "refusals_signed": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 12(3)(a)",
+   "family": "LOG",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "taxonomy": true,
+    "system_version": true,
+    "retention_declared": true,
+    "retention_enforced": false,
+    "refusals_signed": true,
+    "event_classes": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 12(3)(b)",
+   "family": "LOG",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "taxonomy": true,
+    "system_version": true,
+    "retention_declared": true,
+    "retention_enforced": false,
+    "refusals_signed": true,
+    "event_classes": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 12(3)(c)",
+   "family": "LOG",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "taxonomy": true,
+    "system_version": true,
+    "retention_declared": true,
+    "retention_enforced": false,
+    "refusals_signed": true,
+    "event_classes": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 12(3)(d)",
+   "family": "LOG",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "taxonomy": true,
+    "system_version": true,
+    "retention_declared": true,
+    "retention_enforced": false,
+    "refusals_signed": true,
+    "event_classes": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 13(1)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 13(2)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 13(3)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 13(3)(a)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 13(3)(b)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 13(3)(b)(i)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 13(3)(b)(ii)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 13(3)(b)(iii)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 13(3)(b)(iv)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 13(3)(b)(v)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 13(3)(b)(vi)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 13(3)(b)(vii)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 13(3)(c)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 13(3)(d)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 13(3)(e)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 13(3)(f)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 14(1)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 14(2)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 14(3)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 14(3)(a)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 14(3)(b)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 14(4)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 14(4)(a)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 14(4)(b)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 14(4)(c)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 14(4)(d)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 14(4)(e)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 14(5)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 14(5) ¶2",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 15(1)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 15(3)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 15(4)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 15(4) ¶2",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 15(4) ¶3",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 15(5)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 15(5) ¶2",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 15(5) ¶3",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 16",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 16(a)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 16(b)",
+   "family": "NOTICE",
+   "basis_status": "OPEN",
+   "status": "COVERED",
+   "page_status": "COVERED",
+   "needs": {
+    "record_type": true
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> COVERED: every witness exercised, every binding field emitted, every condition met"
+  },
+  {
+   "uid": "Art 16(c)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 16(d)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 16(e)",
+   "family": "LOG",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "taxonomy": true,
+    "system_version": true,
+    "retention_declared": true,
+    "retention_enforced": false,
+    "refusals_signed": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 16(f)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 16(g)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 16(h)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 16(i)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 16(j)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 16(k)",
+   "family": "COOP",
+   "basis_status": "PARTIAL",
+   "status": "COVERED",
+   "page_status": "COVERED",
+   "needs": {
+    "request_ref": true
+   },
+   "bind": true,
+   "sat": true,
+   "change": "PARTIAL -> COVERED: every witness exercised, every binding field emitted, every condition met"
+  },
+  {
+   "uid": "Art 16(l)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 17(1)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 17(1)(a)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 17(1)(b)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 17(1)(c)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 17(1)(d)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 17(1)(e)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 17(1)(f)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 17(1)(g)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 17(1)(h)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 17(1)(i)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 17(1)(j)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 17(1)(k)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 17(1)(l)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 17(1)(m)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 17(2)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 17(3)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 17(4)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 18(1)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 18(1)(a)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 18(1)(b)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 18(1)(c)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 18(1)(d)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 18(1)(e)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 18(3)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 19(1)",
+   "family": "LOG",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "taxonomy": true,
+    "system_version": true,
+    "retention_declared": true,
+    "retention_enforced": false,
+    "refusals_signed": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 19(2)",
+   "family": "LOG",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "taxonomy": true,
+    "system_version": true,
+    "retention_declared": true,
+    "retention_enforced": false,
+    "refusals_signed": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 20(1)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 20(2)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 21(1)",
+   "family": "COOP",
+   "basis_status": "PARTIAL",
+   "status": "COVERED",
+   "page_status": "COVERED",
+   "needs": {
+    "request_ref": true
+   },
+   "bind": true,
+   "sat": true,
+   "change": "PARTIAL -> COVERED: every witness exercised, every binding field emitted, every condition met"
+  },
+  {
+   "uid": "Art 21(2)",
+   "family": "COOP",
+   "basis_status": "PARTIAL",
+   "status": "COVERED",
+   "page_status": "COVERED",
+   "needs": {
+    "request_ref": true
+   },
+   "bind": true,
+   "sat": true,
+   "change": "PARTIAL -> COVERED: every witness exercised, every binding field emitted, every condition met"
+  },
+  {
+   "uid": "Art 22(1)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 22(2)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 22(3)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 22(3)(a)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 22(3)(b)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 22(3)(c)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 22(3)(d)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 22(3)(e)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 22(3) ¶2",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 22(4)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 23(1)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 23(1)(a)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 23(1)(b)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 23(1)(c)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 23(1)(d)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 23(2)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 23(3)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 23(4)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 23(5)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 23(6)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 23(7)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 24(1)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 24(2)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 24(3)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 24(4)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 24(5)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 24(6)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 25(2) ¶2",
+   "family": "COOP",
+   "basis_status": "PARTIAL",
+   "status": "COVERED",
+   "page_status": "COVERED",
+   "needs": {
+    "request_ref": true
+   },
+   "bind": true,
+   "sat": true,
+   "change": "PARTIAL -> COVERED: every witness exercised, every binding field emitted, every condition met"
+  },
+  {
+   "uid": "Art 25(2) ¶3",
+   "family": "COOP",
+   "basis_status": "PARTIAL",
+   "status": "COVERED",
+   "page_status": "COVERED",
+   "needs": {
+    "request_ref": true
+   },
+   "bind": true,
+   "sat": true,
+   "change": "PARTIAL -> COVERED: every witness exercised, every binding field emitted, every condition met"
+  },
+  {
+   "uid": "Art 25(2) ¶3(a)",
+   "family": "COOP",
+   "basis_status": "PARTIAL",
+   "status": "COVERED",
+   "page_status": "COVERED",
+   "needs": {
+    "request_ref": true
+   },
+   "bind": true,
+   "sat": true,
+   "change": "PARTIAL -> COVERED: every witness exercised, every binding field emitted, every condition met"
+  },
+  {
+   "uid": "Art 25(2) ¶3(b)",
+   "family": "COOP",
+   "basis_status": "PARTIAL",
+   "status": "COVERED",
+   "page_status": "COVERED",
+   "needs": {
+    "request_ref": true
+   },
+   "bind": true,
+   "sat": true,
+   "change": "PARTIAL -> COVERED: every witness exercised, every binding field emitted, every condition met"
+  },
+  {
+   "uid": "Art 25(2) ¶3(c)",
+   "family": "COOP",
+   "basis_status": "PARTIAL",
+   "status": "COVERED",
+   "page_status": "COVERED",
+   "needs": {
+    "request_ref": true
+   },
+   "bind": true,
+   "sat": true,
+   "change": "PARTIAL -> COVERED: every witness exercised, every binding field emitted, every condition met"
+  },
+  {
+   "uid": "Art 25(2) ¶4",
+   "family": "COOP",
+   "basis_status": "PARTIAL",
+   "status": "COVERED",
+   "page_status": "COVERED",
+   "needs": {
+    "request_ref": true
+   },
+   "bind": true,
+   "sat": true,
+   "change": "PARTIAL -> COVERED: every witness exercised, every binding field emitted, every condition met"
+  },
+  {
+   "uid": "Art 25(4)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 26(1)",
+   "family": "ORG",
+   "basis_status": "OPEN",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "person_record": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> PARTIAL: necessary conditions not met: signer_bound"
+  },
+  {
+   "uid": "Art 26(2)",
+   "family": "ORG",
+   "basis_status": "OPEN",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "person_record": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> PARTIAL: necessary conditions not met: signer_bound"
+  },
+  {
+   "uid": "Art 26(4)",
+   "family": "ORG",
+   "basis_status": "OPEN",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "person_record": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> PARTIAL: necessary conditions not met: signer_bound"
+  },
+  {
+   "uid": "Art 26(5)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 26(5) ¶2",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 26(6)",
+   "family": "LOG",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "taxonomy": true,
+    "system_version": true,
+    "retention_declared": true,
+    "retention_enforced": false,
+    "refusals_signed": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 26(6) ¶2",
+   "family": "LOG",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "taxonomy": true,
+    "system_version": true,
+    "retention_declared": true,
+    "retention_enforced": false,
+    "refusals_signed": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 26(7)",
+   "family": "NOTICE",
+   "basis_status": "OPEN",
+   "status": "COVERED",
+   "page_status": "COVERED",
+   "needs": {
+    "record_type": true
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> COVERED: every witness exercised, every binding field emitted, every condition met"
+  },
+  {
+   "uid": "Art 26(8)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 26(9)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 26(10)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 26(10) ¶2",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 26(10) ¶3",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 26(10) ¶4",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 26(10) ¶5",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 26(10) ¶6",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 26(11)",
+   "family": "NOTICE",
+   "basis_status": "OPEN",
+   "status": "COVERED",
+   "page_status": "COVERED",
+   "needs": {
+    "record_type": true
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> COVERED: every witness exercised, every binding field emitted, every condition met"
+  },
+  {
+   "uid": "Art 26(12)",
+   "family": "COOP",
+   "basis_status": "PARTIAL",
+   "status": "COVERED",
+   "page_status": "COVERED",
+   "needs": {
+    "request_ref": true
+   },
+   "bind": true,
+   "sat": true,
+   "change": "PARTIAL -> COVERED: every witness exercised, every binding field emitted, every condition met"
+  },
+  {
+   "uid": "Art 27(1)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 27(1)(a)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 27(1)(b)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 27(1)(c)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 27(1)(d)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 27(1)(e)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 27(1)(f)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 27(2)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 27(3)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 27(4)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 41(5)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 43(1)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 43(1)(a)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 43(1)(b)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 43(1) ¶2",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 43(1) ¶2(a)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 43(1) ¶2(b)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 43(1) ¶2(c)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 43(1) ¶2(d)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 43(1) ¶3",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 43(2)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 43(3)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 43(3) ¶3",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 43(3) ¶4",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 43(4)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 43(4) ¶2",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 47(1)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 47(2)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 47(3)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 47(4)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 48(1)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 48(2)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 48(3)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 48(4)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 48(5)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 49(1)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 49(2)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 49(3)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 49(4)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 49(4)(a)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 49(4)(b)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 49(4)(c)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 49(4)(d)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 49(5)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 50(1)",
+   "family": "NOTICE",
+   "basis_status": "OPEN",
+   "status": "COVERED",
+   "page_status": "COVERED",
+   "needs": {
+    "record_type": true
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> COVERED: every witness exercised, every binding field emitted, every condition met"
+  },
+  {
+   "uid": "Art 50(2)",
+   "family": "MARK",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "carrier": true,
+    "lookup": true,
+    "placeholder_refusal": true,
+    "registered_key": true,
+    "carrier_all_modalities": false,
+    "robust_to_removal": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Art 50(3)",
+   "family": "NOTICE",
+   "basis_status": "OPEN",
+   "status": "COVERED",
+   "page_status": "COVERED",
+   "needs": {
+    "record_type": true
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> COVERED: every witness exercised, every binding field emitted, every condition met"
+  },
+  {
+   "uid": "Art 50(4)",
+   "family": "NOTICE",
+   "basis_status": "OPEN",
+   "status": "COVERED",
+   "page_status": "COVERED",
+   "needs": {
+    "record_type": true
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> COVERED: every witness exercised, every binding field emitted, every condition met"
+  },
+  {
+   "uid": "Art 50(4) ¶2",
+   "family": "NOTICE",
+   "basis_status": "OPEN",
+   "status": "COVERED",
+   "page_status": "COVERED",
+   "needs": {
+    "record_type": true
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> COVERED: every witness exercised, every binding field emitted, every condition met"
+  },
+  {
+   "uid": "Art 50(5)",
+   "family": "NOTICE",
+   "basis_status": "OPEN",
+   "status": "COVERED",
+   "page_status": "COVERED",
+   "needs": {
+    "record_type": true
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> COVERED: every witness exercised, every binding field emitted, every condition met"
+  },
+  {
+   "uid": "Art 52(1)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 53(1)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 53(1)(a)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 53(1)(b)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 53(1)(b)(i)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 53(1)(b)(ii)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 53(1)(c)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 53(1)(d)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 53(2)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 53(3)",
+   "family": "COOP",
+   "basis_status": "PARTIAL",
+   "status": "COVERED",
+   "page_status": "COVERED",
+   "needs": {
+    "request_ref": true
+   },
+   "bind": true,
+   "sat": true,
+   "change": "PARTIAL -> COVERED: every witness exercised, every binding field emitted, every condition met"
+  },
+  {
+   "uid": "Art 53(4)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 54(1)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 54(2)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 54(3)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 54(3)(a)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 54(3)(b)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 54(3)(c)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 54(3)(d)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 54(4)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 54(5)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 54(6)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 55(1)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 55(1)(a)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 55(1)(b)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 55(1)(c)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 55(1)(d)",
+   "family": "DESIGN",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "metrics": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 55(2)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 59(1)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 59(1)(a)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 59(1)(a)(i)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 59(1)(a)(ii)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 59(1)(a)(iii)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 59(1)(a)(iv)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 59(1)(a)(v)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 59(1)(b)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 59(1)(c)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 59(1)(d)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 59(1)(e)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 59(1)(f)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 59(1)(g)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 59(1)(h)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 59(1)(i)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 59(1)(j)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 59(2)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 59(3)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 60(1)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 60(1) ¶3",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 60(2)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 60(3)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 60(4)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 60(4)(a)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 60(4)(b)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 60(4)(c)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 60(4)(d)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 60(4)(e)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 60(4)(f)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 60(4)(g)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 60(4)(h)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 60(4)(i)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 60(4)(j)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 60(4)(k)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 60(5)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 60(7)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 60(8)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 60(9)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 61(1)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 61(1)(a)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 61(1)(b)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 61(1)(c)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 61(1)(d)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 61(1)(e)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 61(2)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 63(1)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 63(2)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 72(1)",
+   "family": "LOG",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "taxonomy": true,
+    "system_version": true,
+    "retention_declared": true,
+    "retention_enforced": false,
+    "refusals_signed": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 72(2)",
+   "family": "LOG",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "taxonomy": true,
+    "system_version": true,
+    "retention_declared": true,
+    "retention_enforced": false,
+    "refusals_signed": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 72(4)",
+   "family": "LOG",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "taxonomy": true,
+    "system_version": true,
+    "retention_declared": true,
+    "retention_enforced": false,
+    "refusals_signed": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 72(4) ¶2",
+   "family": "LOG",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "taxonomy": true,
+    "system_version": true,
+    "retention_declared": true,
+    "retention_enforced": false,
+    "refusals_signed": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 73(1)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 73(2)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 73(2) ¶2",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 73(3)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 73(4)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 73(5)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 73(6)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 73(6) ¶2",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 73(9)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 73(10)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 79(4)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 80(4)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 80(5)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 82(2)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 86(1)",
+   "family": "NOTICE",
+   "basis_status": "OPEN",
+   "status": "COVERED",
+   "page_status": "COVERED",
+   "needs": {
+    "record_type": true
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> COVERED: every witness exercised, every binding field emitted, every condition met"
+  },
+  {
+   "uid": "Art 86(2)",
+   "family": "NOTICE",
+   "basis_status": "OPEN",
+   "status": "COVERED",
+   "page_status": "COVERED",
+   "needs": {
+    "record_type": true
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> COVERED: every witness exercised, every binding field emitted, every condition met"
+  },
+  {
+   "uid": "Art 86(3)",
+   "family": "NOTICE",
+   "basis_status": "OPEN",
+   "status": "COVERED",
+   "page_status": "COVERED",
+   "needs": {
+    "record_type": true
+   },
+   "bind": true,
+   "sat": true,
+   "change": "OPEN -> COVERED: every witness exercised, every binding field emitted, every condition met"
+  },
+  {
+   "uid": "Art 91(5)",
+   "family": "COOP",
+   "basis_status": "PARTIAL",
+   "status": "COVERED",
+   "page_status": "COVERED",
+   "needs": {
+    "request_ref": true
+   },
+   "bind": true,
+   "sat": true,
+   "change": "PARTIAL -> COVERED: every witness exercised, every binding field emitted, every condition met"
+  },
+  {
+   "uid": "Art 92(5)",
+   "family": "COOP",
+   "basis_status": "PARTIAL",
+   "status": "COVERED",
+   "page_status": "COVERED",
+   "needs": {
+    "request_ref": true
+   },
+   "bind": true,
+   "sat": true,
+   "change": "PARTIAL -> COVERED: every witness exercised, every binding field emitted, every condition met"
+  },
+  {
+   "uid": "Art 95(3)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 111(3)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Art 111(4)",
+   "family": "MARK",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "carrier": true,
+    "lookup": true,
+    "placeholder_refusal": true,
+    "registered_key": true,
+    "carrier_all_modalities": false,
+    "robust_to_removal": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex IV",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(1)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(1)(a)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(1)(b)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(1)(c)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(1)(d)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(1)(e)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(1)(f)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(1)(g)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(1)(h)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(2)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(2)(a)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(2)(b)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(2)(c)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(2)(d)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(2)(e)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(2)(f)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(2)(g)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(2)(h)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(3)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(4)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(5)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(6)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(7)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(8)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IV(9)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false,
+    "doc_point": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex V",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex V(1)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex V(2)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex V(3)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex V(4)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex V(5)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex V(6)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex V(7)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex V(8)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex VI",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex VI ¶2",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex VI ¶3",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex VI ¶4",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex VII",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex VII ¶2",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex VII ¶3",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex VII ¶3(a)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex VII ¶3(b)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex VII ¶3(c)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex VII ¶3(d)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex VII ¶3(e)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex VII ¶3(f)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex VII ¶7",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex VII ¶8",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex VII ¶11",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex VII ¶12",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex VII ¶12(a)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex VII ¶12(b)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex VII ¶12(c)",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex VII ¶13",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex VII ¶21",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex VII ¶23",
+   "family": "CONF",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "declaration": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": true
+  },
+  {
+   "uid": "Annex VIII Section A",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section A(1)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section A(2)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section A(3)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section A(4)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section A(5)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section A(6)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section A(7)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section A(8)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section A(9)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section A(10)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section A(11)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section A(12)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section A(13)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section B",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section B(1)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section B(2)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section B(3)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section B(4)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section B(5)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section B(6)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section B(8)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section C",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section C(1)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section C(2)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section C(3)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section C(4)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex VIII Section C(5)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IX",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IX(1)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IX(2)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IX(3)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IX(4)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex IX(5)",
+   "family": "ACT",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "fields": true,
+    "deadline_clock": true
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XI Section 1",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XI Section 1(1)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XI Section 1(1)(a)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XI Section 1(1)(b)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XI Section 1(1)(c)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XI Section 1(1)(d)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XI Section 1(1)(e)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XI Section 1(1)(f)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XI Section 1(2)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XI Section 1(2)(a)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XI Section 1(2)(b)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XI Section 1(2)(c)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XI Section 1(2)(d)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XI Section 1(2)(e)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XI Section 1(2) ¶2",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XI Section 2",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XI Section 2 ¶2",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XI Section 2 ¶3",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XII",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XII(1)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XII(1)(a)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XII(1)(b)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XII(1)(c)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XII(1)(d)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XII(1)(e)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XII(1)(f)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XII(1)(g)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XII(1)(h)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XII(2)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XII(2)(a)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XII(2)(b)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  },
+  {
+   "uid": "Annex XII(2)(c)",
+   "family": "DOC",
+   "basis_status": "PARTIAL",
+   "status": "PARTIAL",
+   "page_status": "PARTIAL",
+   "needs": {
+    "legal_ref": true,
+    "doc_version": true,
+    "retention_until": true,
+    "signer_named": true,
+    "signer_bound": false
+   },
+   "bind": true,
+   "sat": false
+  }
+ ]
+}

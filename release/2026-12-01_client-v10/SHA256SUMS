@@ -1,0 +1,7 @@
+85d227c8f0bef750b3aec4130b5b41128052cd91d65f670d238620427599083c  index.html
+85d227c8f0bef750b3aec4130b5b41128052cd91d65f670d238620427599083c  proofbundle.html
+d8b541b6741d4bf3db5d9372c11f93e0b69bbeddc175624efebbab45b7eb242a  release/2026-12-01_client-v10/2026-12-01_public-build_path-map.tsv
+6255d1ed0de0edbfe944b564280f713d7db57937f22b33bc5a50b68fc8bf43fa  release/2026-12-01_client-v10/README.md
+1ffabd81c3338dd14e1d7fb7090a1c15b2f0b864fbf1db60c4568e045e82569c  release/2026-12-01_client-v10/agent-hold/2026-12-01_pb-bus-gate-desktop-commander.mjs
+4a0bc716f28bf886b6f0889ec387279d2231269dfcd905de9dd1d36c3111abcc  release/2026-12-01_client-v10/agent-hold/2026-12-01_pb-bus-hook-claude-code-pretooluse.mjs
+92a1f1baf6321633949e52093e28a0f71457d2b0d2bc1c76ea7a4d321ae15415  release/2026-12-01_client-v10/agent-hold/2026-12-01_pb-bus-submit-and-wait.mjs

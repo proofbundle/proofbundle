@@ -1,0 +1,2 @@
+cce74ed215f5685a5e5f6227a4de3eab326a9dd356089310810e84e898a13f4b
+# SHA-256 Merkle root over the rows of 2026-12-01_MANIFEST.tsv (leaf = H(0x00||row), node = H(0x01||left||right), odd node promoted); 32 rows

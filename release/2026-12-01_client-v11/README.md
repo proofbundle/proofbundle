@@ -1,0 +1,13 @@
+# Client build of 2026-12-01 (v11)
+
+This build is v10 with the EU AI Act panel rebuilt on the regenerated basis (eu-ai-act/basis/2026-12-01): all 1,466 units of Regulation (EU) 2024/1689 as consolidated on 27 July 2026, filterable by container, class, family, addressee, scenario and status; per-scenario tables of which duties bind which actor; and, for each family of obligation, a button that produces a sealed, chained evidence record naming the units it answers and verifies it. The panel states that ProofBundle produces and verifies evidence records and does not certify legal compliance.
+
+The earlier local Article 10 model could issue a result labelled CERTIFIED from dropdown values with no evidence; that path is removed. The model now reports whether entered scores meet its thresholds, with a field stating that this is not a certification. Records from earlier builds still verify and their old label is shown as an earlier build's label.
+
+Article 50(2): the mark is now carried in the output itself (text trailer, PNG iTXt chunk, JPEG COM segment), found again from content by SHA-256, verified against the signed manifest, and signed only with a provider key registered for that provider and system; empty and placeholder provider, system and version names are refused. Open: carriers for audio and video and other image formats, robustness against removal of the carrier, and a public registry of provider keys.
+
+Statuses were re-derived structurally, by calling each record function in the page and checking what it emits, for v10 and for this build (eu-ai-act/basis/2026-12-01/2026-12-01_AI_ACT_BASIS.v10-status.json and .v11-status.json). For v10, 360 of the 482 operator units fall from PARTIAL to OPEN because time anchoring is never exercised from the page: the OpenTimestamps calendars refuse the browser's CORS preflight. For this build: COVERED 24 (families MARK, NOTICE, COOP), PARTIAL 458, OPEN 0. Articles 10, 11 with Annex IV, and 12 are PARTIAL unit by unit, each missing time anchoring from the page and, for 10 and 11, binding of the signer key to a natural person, and for 12, retention that browser storage can enforce.
+
+Checks on this build in headless Chrome: panel 39/39 (71 of 71 filter counts equal to counts computed independently from the JSON), verifier-relay 54/54 (also on this public build), IDE 40/40, agent hold 20/20. Host paths are replaced by neutral labels (path map in this folder). Source build sha256 a128a29ae741a266350b9a78268c28370688632a6ec64454eafeebfe064990d5; public build sha256 4d11c7ab456cc9d254b4ef6cc1a8ad8079d46b7f81fd3b1be197782f1b3b8580.
+
+Drafting: prepared by Claude Opus 5.5 for FalseAlias.

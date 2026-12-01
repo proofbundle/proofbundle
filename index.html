@@ -6181,7 +6181,7 @@ Open ProofBundle from a web address in Safari instead.
         <option value="changes">Status changes: basis to v10 structural</option>
       </select>
       <button class="btn btn-secondary btn-sm" id="act-run-check" type="button" onclick="pb_act.ui.run_self_check()">Run the structural check in this page</button>
-      <button class="btn btn-secondary btn-sm" id="act-anchor" type="button" onclick="pb_act.ui.anchor()">Anchor the check chain head (sends one digest to an OpenTimestamps calendar)</button>
+      <button class="btn btn-secondary btn-sm" id="act-anchor" type="button" onclick="pb_act.ui.anchor()">Anchor the check records and chain head (requests through the bus folder; in-page calendars only without one)</button>
       <button class="btn btn-secondary btn-sm" type="button" onclick="pb_act.ui.download_basis()">Download exact basis JSON</button>
       <a href="#euaia-extension-panel" onclick="document.getElementById('euaia-extension-panel').open=true">Article 11 and 12 atoms (v7)</a> · <a href="#euaia-control-map-panel" onclick="document.getElementById('euaia-control-map-panel').open=true">Article 10 map (v6)</a>
     </div>
@@ -37643,6 +37643,7 @@ window.pb_act = (() => {
     const record_sha256 = await sha256_hex(utf8(cj(sealed)));
     st.chain.push({ seq: p.seq, bundle_id: sealed.hdr.bundle_id, family: p.family, record_kind: p.record_kind, record_sha256, prev: p.prev, recorded_at: p.recorded_at });
     st.bundles.push(sealed); if (st.save) st.save();
+    if (chain_id === 'local' && window.pb_anchor) void pb_anchor.request({ digest_hex: record_sha256, covers: { kind: 'eu-ai-act-evidence-record', chain_id, family: p.family, record_kind: p.record_kind, bundle_id: sealed.hdr.bundle_id, preimage: 'canonical_json(sealed record)' }, chain_position: { chain: 'pb_act:' + chain_id, seq: p.seq } }).catch((e) => console.warn('anchor request for an evidence record', e));
     const verification = await verify_evidence(sealed, { expected_signer: rec.key.pub });
     const presented = presentation && presentation !== sealed ? await verify_evidence(presentation, { expected_signer: rec.key.pub }) : null;
     return { spec_id, family: p.family, record: p, bundle: sealed, presentation, record_sha256, recorder: rec.source, recorder_pub: rec.key.pub, verification, presentation_verification: presented };
@@ -37884,7 +37885,7 @@ window.pb_act = (() => {
     const W = {
       seal: { exercised: sealed.length > 0 && sealed.every(([, r]) => r.ok && /^VERIFIED/.test(r.verdict) && !/^VERIFIED/.test(r.tampered_verdict)), detail: sealed.length + ' sealed evidence records verified by verify_bundle; each with one payload value changed was refused' },
       chain: { exercised: chain.ok && chain.length === mem[C].bundles.length && chain.length > 1, detail: chain },
-      anchor: { exercised: false, detail: 'not exercised in this page: the OpenTimestamps calendars answer the browser CORS preflight (OPTIONS /digest) with 404 (measured 2026-12-01), so a page cannot submit; the anchor button tries once and otherwise saves the chain head record for ots stamp outside the browser' },
+      anchor: { exercised: false, by_family: {}, detail: 'not exercised yet in this session: it counts only when an OpenTimestamps proof parsed in this page commits to the record digest (v12: pb_anchor.anchor_act_records writes the requests to the bus folder). v11 note: the OpenTimestamps calendars answer the browser CORS preflight (OPTIONS /digest) with 404 (measured 2026-12-01), so a page cannot submit; the anchor button tries once and otherwise saves the chain head record for ots stamp outside the browser' },
       a50: { exercised: A.text.ok && A.png.ok && A.jpeg.ok && !A.text_changed.ok, detail: 'text, PNG and JPEG outputs marked and verified; changed text refused' },
       disclosure: { exercised: !!recs.COOP && recs.COOP.ok && !/^VERIFIED/.test(recs.COOP.tampered_verdict), detail: recs.COOP && (recs.COOP.presentation_verdict || recs.COOP.error) },
       cert: { exercised: cert.accepted && cert.refused_changed_suite, detail: cert },
@@ -37924,7 +37925,7 @@ window.pb_act = (() => {
   function compute_statuses() {
     const W = SESSION.witnesses, met = SESSION.met, fams = {};
     for (const [F, f] of Object.entries(basis.meta.families)) {
-      const ws = [...f.record_witnesses, 'family_record'], wx = Object.fromEntries(ws.map((w) => [w, w === 'family_record' ? !!(frec(F) && frec(F).ok) : !!(W[w] && W[w].exercised)]));
+      const ws = [...f.record_witnesses, 'family_record'], wx = Object.fromEntries(ws.map((w) => [w, w === 'family_record' ? !!(frec(F) && frec(F).ok) : w === 'anchor' && W.anchor && W.anchor.by_family ? !!W.anchor.by_family[F] : !!(W[w] && W[w].exercised)]));
       const fields = Object.fromEntries(f.binding_fields.map((x) => [x, F === 'MARK' ? mark_field(x) : ck(frec(F), 'binding field ' + x)]));
       const sat = ws.every((w) => wx[w]), bind = Object.values(fields).every(Boolean);
       fams[F] = { witnesses: wx, sat, fields, bind, needs: NEED[F].map(([k, t]) => [k, t, !!met[F][k]]), status: status_of(sat, bind, NEED[F], met[F]), basis_status: f.status };
@@ -41218,6 +41219,7 @@ window.pb_act = (() => {
     <div><label class="label"><input type="checkbox" id="pb-verifier-auto-on" checked onchange="pb_verifier.set_observe(this.checked)"> Process when outbox/ changes (FileSystemObserver)</label></div>
     <div><label class="label"><input type="checkbox" id="pb-verifier-interval-on" onchange="pb_verifier.set_interval(this.checked)"> Process every <input type="number" id="pb-verifier-interval-s" value="10" min="2" max="3600" style="width:80px"> seconds (offered only where FileSystemObserver is absent or cannot observe the folder)</label></div>
     <div id="pb-verifier-auto-status" class="mono" style="margin-top:8px">mode: not attached</div>
+    <div id="pb-anchor-status" class="mono" style="margin-top:8px;white-space:pre-wrap">anchors: no bus folder attached</div>
     <p style="margin-top:12px">An agent process that holds its own Ed25519 key (pb-act key layout) writes a <span class="mono">PB-AGENT-REGISTRATION-1</span> request signed by that key. Choose the request file here to register the agent's public key; the agent's seed never enters this browser.</p>
     <div><label class="label">Register agent public key from file <input type="file" id="pb-verifier-register-file" accept=".json,application/json" onchange="pb_verifier.register_from_file(this)"></label></div>
     <div id="pb-verifier-register-status" class="mono" style="margin-top:8px"></div>
@@ -44652,7 +44654,9 @@ async function ots_submit_to_calendar(digest_bytes32, calendar_url) {
   const url = (calendar_url || 'https://alice.btc.calendar.opentimestamps.org').replace(/\/$/, '') + '/digest';
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/octet-stream', 'Accept': 'application/octet-stream' },
+    /* v12: a CORS simple request. application/octet-stream made the browser send an OPTIONS preflight, which the calendars answer 404 or 501;
+       application/x-www-form-urlencoded is CORS-safelisted, so no preflight is sent, and alice, bob and finney answer POST /digest with Access-Control-Allow-Origin: * (measured 2026-12-01). */
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/vnd.opentimestamps.v1' },
     body: digest_bytes32,
   });
   if (!res.ok) throw new Error('OTS calendar returned ' + res.status);
@@ -48064,9 +48068,11 @@ window.pb_local_identity=(()=>{
  async function identity_ots_at_assignment(record){
   const digest=pb_core['crypto/sha256.mjs'].sha256(utf8(canonical_json(record.identity)));
   const proofs=[];
-  for(const cal of identity_ots_calendars){try{const ots=await ots_submit_to_calendar(digest,cal);proofs.push({calendar:cal,ots_b64u:b64u_encode(ots),submitted_at:new Date().toISOString()});}catch(e){proofs.push({calendar:cal,error:String(e&&e.message||e)});}}
+  const anchor_request=window.pb_anchor?await pb_anchor.request({digest_hex:bytes_hex(digest),covers:{kind:'identity-at-assignment',identity_record_id:record.id,identity_id:record.identity.id,session_id:record.identity.session_id||null,fingerprint_sha256:record.identity.fingerprint_sha256||null,preimage:'canonical_json(identity)'}}).then(r=>({state:r.state,bus:!!(r.request&&r.request.file),file:r.request&&r.request.file||null}),e=>({state:'error',bus:false,error:String(e&&e.message||e)})):null;
+  const v12_calendars=anchor_request&&anchor_request.bus?[]:(window.pb_anchor?pb_anchor.in_page_calendars():identity_ots_calendars);
+  for(const cal of v12_calendars){try{const ots=await ots_submit_to_calendar(digest,cal);proofs.push({calendar:cal,ots_b64u:b64u_encode(ots),submitted_at:new Date().toISOString()});}catch(e){proofs.push({calendar:cal,error:String(e&&e.message||e)});}}
   const ok=proofs.filter(p=>p.ots_b64u).length;
-  const identity_ots={digest_alg:'SHA-256',digest_hex:bytes_hex(digest),state:ok?'submitted':'queued-offline',proofs};
+  const identity_ots={digest_alg:'SHA-256',digest_hex:bytes_hex(digest),state:ok?'submitted':anchor_request&&anchor_request.bus?'anchor-requested-via-bus':'queued-offline',anchor_request,proofs};
   if(!ok)identity_ots.pending_ots_b64u=b64u_encode(await ots_build_pending(digest,identity_ots_calendars));
   const updated=Object.assign({},record,{identity_ots});delete updated.seed_b64u;
   await put('identities',updated);
@@ -48124,7 +48130,7 @@ window.pb_local_identity=(()=>{
  }
  /* 2026-12-01 claude-opus-5-5: custody Ed25519 signature under an allow-listed domain label, for the folder verifier.
     message = UTF-8(domain || 0x00 || text). The labels below are not prefixes of the sign_event label or of each other. */
- const signing_domains=new Set(['PB-VERDICT-1','PB-VERIFIER-1']);
+ const signing_domains=new Set(['PB-VERDICT-1','PB-VERIFIER-1','PB-ANCHOR-REQUEST-1']);
  async function sign_domain(domain,text){if(!signing_domains.has(domain))throw new Error('Unknown signing domain');if(typeof text!=='string')throw new TypeError('sign_domain text must be a string');const record=await get();return {algorithm:'Ed25519',domain,signer_id:record.identity.id,public_key_raw_b64u:record.identity.public_key_raw_b64u,signature_b64u:b64u_encode(pb_core['crypto/ed25519.mjs'].sign(utf8(domain+'\0'+text),b64u_decode(record.seed_b64u)))};}
  async function register_from_form(){const el=document.getElementById('native-agent-status');try{const record=await register_agent({agent_id:document.getElementById('native-agent-id').value.trim(),session_id:document.getElementById('native-session-id').value.trim(),model:document.getElementById('native-agent-model').value.trim()||null,provider:document.getElementById('native-agent-provider').value.trim()||null});el.textContent=record.identity.id+' · '+record.identity.fingerprint_sha256;dl_text('proofbundle-agent-'+record.identity.fingerprint_sha256.slice(0,16)+'.json',JSON.stringify(record,null,2));}catch(e){el.textContent=e.message;}}
  return {identity,sign_event,sign_domain,export_public,refresh,seal_payload,use_signing_key,register_agent,register_from_form,keep_identity,put,database,connect_agent,sign_agent_envelope,sign_agent_intent,agent_registration};
@@ -54480,7 +54486,12 @@ window.pb_verifier=(()=>{
    await dput('verdicts',[{seq,record_hash,outcome:r.outcome,from:body.from,to:body.to,envelope_hash:body.envelope_hash,source_file:body.source_file,ts:body.ts}]);
    results.push({file:it.name,outcome:r.outcome,verdict_seq:seq,reasons:r.reasons,relay:relay.map(x=>x.recipient+':'+x.status+':'+x.mode)});
   }
-  return {publish:pub,processed:results.length,skipped_already_processed:skipped,verdict_tip:{seq:tip.seq,hash:tip.hash},results};
+  let anchors=null;
+  if(results.length&&window.pb_anchor){anchors=[];
+   try{const r=await pb_anchor.request({digest_hex:tip.hash,covers:{kind:'verdict-chain-head',verdict_seq:tip.seq,file:'verdicts/'+tip.seq+'.json',preimage:'canonical_json(verdict record including signatures)',verifier_x25519_public_hex:k.public.x25519_public_hex},chain_position:{chain:'verdicts',seq:tip.seq}},{dir});anchors.push({kind:'verdict-chain-head',digest_hex:tip.hash,state:r.state});}catch(e){anchors.push({kind:'verdict-chain-head',error:String(e&&e.message||e)});}
+   try{const vc=typeof verify_chain==='function'?await verify_chain():null;if(vc&&vc.ok&&vc.length){const d=hex(b64u_decode(vc.head));const r=await pb_anchor.request({digest_hex:d,covers:{kind:'action-chain-head',length:vc.length,head_b64u:vc.head,preimage:'canonical_json(last action-log entry without its hash field)'},chain_position:{chain:'action-log',seq:vc.length-1}},{dir});anchors.push({kind:'action-chain-head',digest_hex:d,state:r.state});}}catch(e){anchors.push({kind:'action-chain-head',error:String(e&&e.message||e)});}
+  }
+  return {publish:pub,processed:results.length,skipped_already_processed:skipped,verdict_tip:{seq:tip.seq,hash:tip.hash},results,anchors};
  }
 
  /* connect_agent without an HTTP endpoint: confirms the local registration and returns the verifier's public keys */
@@ -54570,6 +54581,7 @@ window.pb_verifier=(()=>{
  async function watch(){
   stop_watch();
   if(!bus){auto.mode='not attached';auto_render();return auto_state();}
+  try{if(window.pb_anchor)void pb_anchor.attach(bus);}catch(e){console.warn('pb_anchor attach',e);}
   const dir=bus;
   if(auto.observe&&fso_present()){
    try{
@@ -54642,10 +54654,261 @@ window.pb_verifier=(()=>{
   catch(e){if(el)el.textContent=e.message;return null;}
   finally{try{input.value='';}catch(e){}}
  }
+ /* v12: anchor requests are signed like verdicts, under their own domain */
+ async function sign_anchor_request(body){const k=await init(),b={...body,verifier_x25519_public_hex:k.public.x25519_public_hex};return {...b,signatures:await dual_sign('PB-ANCHOR-REQUEST-1',b)};}
  setTimeout(()=>{auto_render();void restore();},0);
- return {OUTCOMES,init,publish,process,classify_text:async(text)=>{const k=await init();const lineage=new Map((await dall('state')).filter(s=>s.id.startsWith('lineage:')).map(s=>[s.agent_id,s]));const r=classify(text,await registered_agents(),lineage,k);return {outcome:r.outcome,reasons:r.reasons};},connect_agent,verifier_document,choose,restore,process_now,list,verdict_rows,console_refresh,status_text:()=>by('pb-verifier-status')?.textContent||'',attach_folder,watch,kick,set_observe,set_interval,auto_state,register_agent_public,register_from_file};
+ return {OUTCOMES,init,publish,process,classify_text:async(text)=>{const k=await init();const lineage=new Map((await dall('state')).filter(s=>s.id.startsWith('lineage:')).map(s=>[s.agent_id,s]));const r=classify(text,await registered_agents(),lineage,k);return {outcome:r.outcome,reasons:r.reasons};},connect_agent,verifier_document,choose,restore,process_now,list,verdict_rows,console_refresh,status_text:()=>by('pb-verifier-status')?.textContent||'',attach_folder,watch,kick,set_observe,set_interval,auto_state,register_agent_public,register_from_file,sign_anchor_request,bus_handle:()=>bus};
 })();
 
+</script>
+<script id="pb-anchor-v12">
+/* 2026-12-01 claude-opus-5-5 (lane swarm-anchor), client v12. External attestation through the bus folder.
+   Whatever needs anchoring (verdict-chain head, action-chain head, an identity at assignment, an EU AI Act evidence record) becomes an
+   anchor request anchors/requests/<sha256 hex>.json in the bus folder the verifier already uses, signed by the verifier keys
+   (Ed25519 custody and ML-DSA-65 over UTF-8('PB-ANCHOR-REQUEST-1' || 0x00 || canonical_json(request without signatures))).
+   A helper outside the browser (2026-12-01_pb-bus-anchor.mjs) checks the signatures against verifier.json, runs the reference
+   `ots stamp`, and writes anchors/proofs/<sha256 hex>.ots (never overwriting). This page watches anchors/proofs/ with
+   FileSystemObserver, parses each proof here, checks that it commits to the requested digest, lists its calendar and Bitcoin
+   attestations, keeps it with the record, and marks the record anchored-pending (calendar attestations only) or anchored-confirmed
+   (a Bitcoin block attestation is present; the block header itself is not checked in this page).
+   In-page calendar submission stays as a fallback, tried only where it can work: no bus folder attached, and only the calendars measured
+   on 2026-12-01 to answer a CORS simple request (POST /digest, Content-Type application/x-www-form-urlencoded) with
+   Access-Control-Allow-Origin: * (alice, bob, finney). btc.calendar.catallaxy.com answered 200 without that header, so a page cannot read
+   its reply. The OPTIONS preflight that application/octet-stream triggered is answered 404 (alice, bob) or 501 (finney, catallaxy).
+   Nothing in the folder is overwritten or deleted. */
+window.pb_anchor = (() => {
+  const REQUEST = 'PB-ANCHOR-REQUEST-1', RECORD = 'PB-ANCHOR-RECORD-1';
+  const TAG_PENDING = '83dfe30d2ef90c8e', TAG_BITCOIN = '0588960d73d71901', TAG_LITECOIN = '06869a0d73d71b45';
+  const IN_PAGE_CALENDARS = ['https://alice.btc.calendar.opentimestamps.org', 'https://bob.btc.calendar.opentimestamps.org', 'https://finney.calendar.eternitywall.com'];
+  const HEX64 = /^[0-9a-f]{64}$/, PROOF_NAME = /^([0-9a-f]{64})(\.[A-Za-z0-9_-][A-Za-z0-9._-]{0,80})?\.ots$/;
+  const sh = () => pb_core['crypto/sha256.mjs'];
+  const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  const unhex = (s) => Uint8Array.from(s.match(/../g) || [], (x) => parseInt(x, 16));
+  const eqb = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+  const now = () => new Date().toISOString();
+  const mem = new Map(), listeners = new Set(), unrequested = [];
+  let bus = null, dirs = null, observer = null, mode = 'no bus folder attached', scanning = null, rescan = false;
+  const in_page = { tried: 0, failed: null, last: null };
+
+  /* ---- OpenTimestamps proof parser (format of the client's own ots_* constants: magic, version 1, file hash op, digest, timestamp) ---- */
+  function ots_parse(bytes) {
+    const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const out = { ok: false, bytes: b.length, version: null, file_hash_op: null, file_digest_hex: null, ops: 0, attestations: [], errors: [] };
+    if (b.length < ots_magic.length + 2 || !eqb(b.subarray(0, ots_magic.length), ots_magic)) { out.errors.push('not an OpenTimestamps proof (magic header differs)'); return out; }
+    let o = ots_magic.length;
+    out.version = b[o++]; if (out.version !== 0x01) { out.errors.push('major version ' + out.version + ' (version 1 is the one defined)'); return out; }
+    const fop = b[o++]; if (fop !== ots_op_sha256) { out.errors.push('file hash op 0x' + fop.toString(16) + ': only SHA-256 (0x08) proofs are evaluated here'); return out; }
+    out.file_hash_op = 'sha256';
+    if (o + 32 > b.length) { out.errors.push('truncated in the file digest'); return out; }
+    const d = b.slice(o, o + 32); o += 32; out.file_digest_hex = hex(d);
+    const need = (n) => { if (o + n > b.length) throw new Error('truncated at byte ' + o); };
+    const vu = () => { let n = 0, s = 0, x; do { need(1); x = b[o++]; n += (x & 0x7f) * 2 ** s; s += 7; if (s > 63) throw new Error('varuint over 9 bytes'); } while (x & 0x80); return n; };
+    const vb = (max) => { const n = vu(); if (n > max) throw new Error('varbytes of ' + n + ' bytes, over ' + max); need(n); const v = b.slice(o, o + n); o += n; return v; };
+    const walk = (msg, depth, path) => {
+      if (depth > 256) throw new Error('fork nesting over 256');
+      for (;;) {
+        need(1); const t = b[o++];
+        if (t === 0xff) { walk(msg, depth + 1, path.slice()); continue; }
+        if (t === ots_attestation) {
+          need(8); const tag = hex(b.subarray(o, o + 8)); o += 8; const p = vb(8192);
+          const a = { type: 'unknown', tag, commitment_hex: hex(msg), ops_from_digest: path.length };
+          let q = 0; const pv = () => { let n = 0, s = 0, x; do { if (q >= p.length) throw new Error('attestation payload truncated'); x = p[q++]; n += (x & 0x7f) * 2 ** s; s += 7; } while (x & 0x80); return n; };
+          if (tag === TAG_PENDING) { const n = pv(); if (q + n !== p.length || n > 1000) throw new Error('pending attestation URI length'); a.type = 'pending'; a.uri = new TextDecoder('utf-8', { fatal: true }).decode(p.subarray(q, q + n));
+            if (!/^https?:\/\/[A-Za-z0-9.\-]+(:[0-9]+)?(\/[A-Za-z0-9._\-\/]*)?$/.test(a.uri)) throw new Error('pending attestation URI has characters outside the OpenTimestamps URI set'); }
+          else if (tag === TAG_BITCOIN) { a.type = 'bitcoin'; a.height = pv(); }
+          else if (tag === TAG_LITECOIN) { a.type = 'litecoin'; a.height = pv(); }
+          else a.payload_hex = hex(p);
+          out.attestations.push(a); return;
+        }
+        if (t === ots_op_append) { const arg = vb(4096); msg = concat_bytes(msg, arg); }
+        else if (t === ots_op_prepend) { const arg = vb(4096); msg = concat_bytes(arg, msg); }
+        else if (t === ots_op_sha256) msg = sh().sha256(msg);
+        else if (t === 0xf2) msg = msg.slice().reverse();
+        else if (t === 0xf3) msg = utf8(hex(msg));
+        else throw new Error('op 0x' + t.toString(16) + ' at byte ' + (o - 1) + ' is not evaluated here (sha256, append, prepend, reverse, hexlify are)');
+        if (msg.length > 4096) throw new Error('message over 4096 bytes');
+        out.ops++; path.push(t);
+      }
+    };
+    try { walk(d, 0, []); if (o !== b.length) out.errors.push((b.length - o) + ' bytes after the end of the timestamp'); } catch (e) { out.errors.push(e.message); }
+    out.ok = !out.errors.length && out.attestations.length > 0;
+    return out;
+  }
+  /* a proof commits to digest D when its file digest is D, or is SHA-256 of the 32 bytes of D (ots stamp run on a file holding D) */
+  function binding(parsed, digest_hex) {
+    if (!parsed.file_digest_hex) return { commits: false, via: 'no file digest' };
+    if (parsed.file_digest_hex === digest_hex) return { commits: true, via: 'the proof file digest is the requested digest' };
+    if (parsed.file_digest_hex === hex(sh().sha256(unhex(digest_hex)))) return { commits: true, via: 'the proof file digest is SHA-256 of the 32 requested digest bytes' };
+    return { commits: false, via: 'the proof file digest ' + parsed.file_digest_hex + ' is neither the requested digest nor SHA-256 of it' };
+  }
+  function judge(parsed, bind) {
+    const pend = parsed.attestations.filter((a) => a.type === 'pending'), btc = parsed.attestations.filter((a) => a.type === 'bitcoin');
+    const accepted = parsed.ok && bind.commits && (pend.length + btc.length) > 0;
+    return { accepted, state: !accepted ? null : btc.length ? 'anchored-confirmed' : 'anchored-pending', calendars: [...new Set(pend.map((a) => a.uri))], bitcoin: btc.map((a) => ({ height: a.height, merkle_root_le_hex: a.commitment_hex })),
+      why: accepted ? bind.via + '; ' + pend.length + ' calendar attestation(s)' + (btc.length ? ', Bitcoin block attestation(s) at height ' + btc.map((a) => a.height).join(', ') + ' (block header not checked in this page)' : '')
+        : !parsed.ok ? 'proof not parsed: ' + parsed.errors.join('; ') : !bind.commits ? 'does not commit to the requested digest: ' + bind.via : 'no calendar or Bitcoin attestation' };
+  }
+
+  /* ---- records, kept in this browser (IndexedDB proofbundle-anchors) ---- */
+  const adb = typeof indexedDB === 'undefined' ? Promise.reject(new Error('no IndexedDB')) : new Promise((res, rej) => { const r = indexedDB.open('proofbundle-anchors', 1); r.onupgradeneeded = () => r.result.createObjectStore('anchors', { keyPath: 'digest_hex' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  adb.catch(() => {});
+  let loaded = null;
+  function load() { if (!loaded) loaded = adb.then((d) => new Promise((res, rej) => { const q = d.transaction('anchors').objectStore('anchors').getAll(); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); })).then((rows) => { for (const r of rows) if (!mem.has(r.digest_hex)) mem.set(r.digest_hex, r); }).catch(() => {}); return loaded; }
+  async function put(r) { r.updated_at = now(); mem.set(r.digest_hex, r); try { const d = await adb; await new Promise((res, rej) => { const tx = d.transaction('anchors', 'readwrite'); tx.objectStore('anchors').put(JSON.parse(JSON.stringify(r))); tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); }); } catch (e) { r.storage_note = 'kept in memory only: ' + (e && e.message || e); } }
+  async function get(d) { await load(); return mem.get(d) || null; }
+  async function all() { await load(); return [...mem.values()]; }
+  function notify(r) { for (const f of listeners) { try { f(r); } catch (e) { console.warn('pb_anchor listener', e); } } render(); }
+  const locks = new Map();
+  const locked = (k, f) => { const p = (locks.get(k) || Promise.resolve()).then(f, f); locks.set(k, p.catch(() => {})); return p; };
+
+  /* ---- folder ---- */
+  async function exists(dir, name) { try { await dir.getFileHandle(name); return true; } catch (e) { if (e && e.name === 'NotFoundError') return false; throw e; } }
+  async function write_new(dir, name, text) {
+    if (await exists(dir, name)) throw Object.assign(new Error(name + ' already exists; not overwritten'), { code: 'EXISTS' });
+    const fh = await dir.getFileHandle(name, { create: true }), w = await fh.createWritable(); await w.write(text); await w.close();
+  }
+  async function anchor_dirs(dir) { const a = await dir.getDirectoryHandle('anchors', { create: true }); return { anchors: a, requests: await a.getDirectoryHandle('requests', { create: true }), proofs: await a.getDirectoryHandle('proofs', { create: true }) }; }
+  async function write_request(r, dir) {
+    const d = dir === bus || !dir ? (dirs || (dirs = await anchor_dirs(bus))) : await anchor_dirs(dir);
+    const body = { version: REQUEST, digest_alg: 'SHA-256', digest_hex: r.digest_hex, covers: r.covers, also_covers: r.also_covers || [], chain_position: r.chain_position || null, requested_at: now(), client: 'proofbundle-client v12',
+      reply: 'anchors/proofs/' + r.digest_hex + '.ots, an OpenTimestamps proof whose file digest is this digest or SHA-256 of its 32 bytes' };
+    const signed = await pb_verifier.sign_anchor_request(body), text = JSON.stringify(signed, null, 1), name = r.digest_hex + '.json';
+    try { await write_new(d.requests, name, text); r.request = { file: 'anchors/requests/' + name, sha256: hex(sh().sha256(utf8(text))), written_at: now(), signed_by: { ed25519: signed.signatures.ed25519.public_key_raw_b64u, mldsa65_public_key_sha256: signed.signatures.mldsa65.public_key_sha256 } }; r.state = 'requested'; }
+    catch (e) { if (e && (e.code === 'EXISTS' || e.name === 'InvalidModificationError')) { r.request = { file: 'anchors/requests/' + name, note: 'a request file with this name was already in the bus folder; left unchanged' }; if (r.state === 'queued') r.state = 'requested'; } else { r.last_error = { at: now(), message: String(e && e.message || e) }; } }
+    r.events.push({ at: now(), event: r.request ? 'request ' + r.request.file : 'request not written: ' + (r.last_error && r.last_error.message) });
+  }
+  async function request({ digest_hex, covers, chain_position = null }, opts = {}) {
+    if (typeof digest_hex !== 'string' || !HEX64.test(digest_hex)) throw new Error('digest_hex must be 64 lowercase hex characters');
+    if (!covers || typeof covers.kind !== 'string' || !covers.kind) throw new Error('covers.kind is required');
+    return locked(digest_hex, async () => {
+      let r = await get(digest_hex);
+      if (r) { const k = JSON.stringify(covers); if (JSON.stringify(r.covers) !== k && !(r.also_covers || []).some((c) => JSON.stringify(c) === k)) { r.also_covers = (r.also_covers || []).concat([covers]); r.events.push({ at: now(), event: 'also covers ' + covers.kind }); await put(r); } }
+      else { r = { schema: RECORD, digest_alg: 'SHA-256', digest_hex, covers, also_covers: [], chain_position, state: 'queued', created_at: now(), request: null, proofs: [], refused_proofs: [], in_page: [], events: [{ at: now(), event: 'created (' + covers.kind + ')' }] }; await put(r); }
+      const dir = opts.dir || bus;
+      if (dir && (!r.request || !r.request.file)) { await write_request(r, dir); await put(r); }
+      notify(r); return r;
+    });
+  }
+  async function ingest(name, bytes, source) {
+    const m = PROOF_NAME.exec(name); if (!m) return null;
+    const digest_hex = m[1], file = source === 'in-page calendar' ? name : 'anchors/proofs/' + name, file_sha256 = hex(sh().sha256(bytes));
+    return locked(digest_hex, async () => {
+      const r = await get(digest_hex);
+      if (r && (r.proofs.some((p) => p.file === file && p.file_sha256 === file_sha256) || r.refused_proofs.some((p) => p.file === file && p.file_sha256 === file_sha256))) return r;
+      const parsed = ots_parse(bytes), bind = binding(parsed, digest_hex), j = judge(parsed, bind);
+      const p = { file, file_sha256, bytes: bytes.length, source, ingested_at: now(), parsed, binding: bind, accepted: j.accepted, calendars: j.calendars, bitcoin: j.bitcoin, why: j.why, ots_b64u: b64u_encode(bytes) };
+      if (!r) { if (!unrequested.some((x) => x.file === file && x.file_sha256 === file_sha256)) unrequested.push(Object.assign({ digest_hex, note: 'no anchor request for this digest in this browser' }, p)); return null; }
+      if (j.accepted) { r.proofs.push(p); if (r.state !== 'anchored-confirmed') r.state = j.state; r.events.push({ at: now(), event: 'proof ' + file + ' accepted: ' + j.why }); }
+      else { r.refused_proofs.push(p); r.events.push({ at: now(), event: 'proof ' + file + ' refused: ' + j.why }); }
+      await put(r); notify(r); return r;
+    });
+  }
+  async function scan_once() {
+    if (!bus) return;
+    const d = dirs || (dirs = await anchor_dirs(bus));
+    const names = []; for await (const [name, h] of d.proofs.entries()) if (h.kind === 'file' && PROOF_NAME.test(name)) names.push([name, h]);
+    names.sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    for (const [name, h] of names) { try { await ingest(name, new Uint8Array(await (await h.getFile()).arrayBuffer()), 'bus folder'); } catch (e) { console.warn('pb_anchor ingest ' + name, e); } }
+  }
+  function scan() { if (scanning) { rescan = true; return scanning; } scanning = (async () => { do { rescan = false; await scan_once(); } while (rescan); })().finally(() => { scanning = null; }); return scanning; }
+  async function attach(dir) {
+    if (!dir || dir.kind !== 'directory') return;
+    if (bus === dir && observer) return scan();
+    if (observer) { try { observer.disconnect(); } catch (e) {} observer = null; }
+    bus = dir; dirs = null;
+    try { dirs = await anchor_dirs(dir); } catch (e) { mode = 'anchors/ not created in the bus folder: ' + e.message; render(); return; }
+    for (const r of await all()) if (!r.request || !r.request.file) { try { await locked(r.digest_hex, async () => { await write_request(r, dir); await put(r); }); } catch (e) { console.warn('pb_anchor queued request', e); } }
+    if (typeof window.FileSystemObserver === 'function') {
+      try { const o = new window.FileSystemObserver((recs) => { if (bus !== dir || observer !== o) return; if (recs.some((x) => x.type !== 'disappeared')) void scan(); });
+        await o.observe(dirs.proofs); observer = o; mode = 'observing anchors/proofs/ with FileSystemObserver'; }
+      catch (e) { mode = 'FileSystemObserver could not observe anchors/proofs/ (' + (e && e.message || e) + '); proofs are read on Rescan'; }
+    } else mode = 'FileSystemObserver is absent in this browser; proofs are read on Rescan';
+    render(); await scan(); render();
+  }
+  function wait_for(digests, ms) {
+    const done = () => digests.every((d) => { const r = mem.get(d); return r && /^anchored-/.test(r.state); });
+    if (done()) return Promise.resolve(true);
+    return new Promise((res) => { const f = () => { if (done()) { listeners.delete(f); clearTimeout(t); res(true); } }; const t = setTimeout(() => { listeners.delete(f); res(false); }, ms); listeners.add(f); });
+  }
+
+  /* ---- in-page fallback: only without a bus folder, only to the calendars measured to allow it, at most one failing attempt per page */
+  function in_page_calendars() { return in_page.failed ? [] : IN_PAGE_CALENDARS.slice(); }
+  async function submit_in_page(digest_hex) {
+    if (bus) throw new Error('a bus folder is attached; anchoring goes through anchors/requests/');
+    if (in_page.failed) throw new Error('in-page calendar submission failed earlier in this page (' + in_page.failed + '); not tried again');
+    const r = await get(digest_hex); if (!r) throw new Error('no anchor record for ' + digest_hex);
+    const replies = [], header = ots_magic.length + 2 + 32;
+    for (const cal of IN_PAGE_CALENDARS) { in_page.tried++; try { const ots = await ots_submit_to_calendar(unhex(digest_hex), cal); replies.push({ calendar: cal, body: ots.subarray(header) }); r.in_page.push({ at: now(), calendar: cal, ok: true, bytes: ots.length }); } catch (e) { r.in_page.push({ at: now(), calendar: cal, ok: false, error: String(e && e.message || e) }); } }
+    in_page.last = now();
+    if (!replies.length) { in_page.failed = r.in_page.slice(-IN_PAGE_CALENDARS.length).map((x) => x.calendar.replace('https://', '') + ': ' + x.error).join('; '); await put(r); notify(r); throw new Error('no calendar reply was readable in this page: ' + in_page.failed); }
+    const parts = []; replies.forEach((x, i) => { if (i < replies.length - 1) parts.push(Uint8Array.from([0xff])); parts.push(x.body); });
+    const merged = concat_bytes(ots_magic, Uint8Array.from([0x01, ots_op_sha256]), unhex(digest_hex), ...parts);
+    await put(r);
+    return ingest(digest_hex + '.in-page-' + now().replace(/[^0-9]/g, '').slice(0, 14) + '.ots', merged, 'in-page calendar');
+  }
+
+  /* ---- EU AI Act self-check records: request anchors for every record of the current session and its chain head ---- */
+  async function anchor_act_records(chain_id = 'self-check', o = {}) {
+    const S = pb_act.session(); if (!S || !S.ran_at) throw new Error('run the structural check first');
+    if (chain_id !== 'self-check') throw new Error('only the self-check chain of this session is handled here; local records are requested when produced');
+    const c = await pb_act.verify_chain_local('self-check'); if (!c.ok || !c.length) throw new Error('no verified self-check chain (' + (c.why || 'empty') + ')');
+    const recs = [];
+    for (const [key, x] of Object.entries(S.records)) { if (!x || !x.bundle) continue; const d = hex(sh().sha256(utf8(canonical_json(x.bundle)))); recs.push({ key, family: x.bundle.payload.family, seq: x.bundle.payload.seq, bundle_id: x.bundle.hdr && x.bundle.hdr.bundle_id, digest_hex: d }); }
+    S.anchor_requests = { ran_at: S.ran_at, requested_at: now(), chain_id, head: c.head, length: c.length, records: recs };
+    for (const q of recs) await request({ digest_hex: q.digest_hex, covers: { kind: 'eu-ai-act-evidence-record', chain_id, record_key: q.key, family: q.family, bundle_id: q.bundle_id, session_ran_at: S.ran_at, preimage: 'canonical_json(sealed record)' }, chain_position: { chain: 'pb_act:' + chain_id, seq: q.seq } }, o);
+    await request({ digest_hex: c.head, covers: { kind: 'eu-ai-act-evidence-chain-head', chain_id, length: c.length, session_ran_at: S.ran_at, preimage: 'canonical_json(last sealed record of the chain)' }, chain_position: { chain: 'pb_act:' + chain_id, seq: c.length - 1 } }, o);
+    update_act_witness();
+    if (o.wait_ms) await wait_for([...recs.map((q) => q.digest_hex), c.head], o.wait_ms);
+    update_act_witness();
+    return act_report();
+  }
+  const anchored = (d) => { const r = mem.get(d); return !!r && /^anchored-/.test(r.state) && r.proofs.some((p) => p.accepted); };
+  function update_act_witness() {
+    if (!window.pb_act || !pb_act.session) return;
+    const S = pb_act.session(), A = S && S.anchor_requests; if (!A || A.ran_at !== S.ran_at || !S.witnesses || !pb_act.basis()) return;
+    const fams = pb_act.basis().meta.families, by_family = {};
+    for (const F of Object.keys(fams)) { const q = A.records.find((x) => x.key === F); by_family[F] = !!q && anchored(q.digest_hex); }
+    const need = Object.entries(fams).filter(([, f]) => f.record_witnesses.includes('anchor')).map(([F]) => F), n = A.records.filter((q) => anchored(q.digest_hex)).length;
+    S.witnesses.anchor = { exercised: anchored(A.head) && need.every((F) => by_family[F]), by_family, head: A.head, head_state: (mem.get(A.head) || {}).state || null, records_anchored: n, records: A.records.length,
+      detail: n + ' of ' + A.records.length + ' self-check records and ' + (anchored(A.head) ? 'the' : 'not the') + ' chain head ' + A.head + ' have an OpenTimestamps proof, read from the bus folder and parsed in this page, that commits to the record digest and carries a calendar or Bitcoin attestation' };
+    S.anchor = { ok: anchored(A.head), head: A.head, via: 'bus folder' };
+    pb_act.compute_statuses();
+    try { if (pb_act.ui && document.getElementById('act-anchor-out')) { pb_act.ui.render_units(); pb_act.ui.render_families(); } } catch (e) {}
+  }
+  function act_report() {
+    const S = pb_act.session(), A = S && S.anchor_requests; if (!A) return null;
+    const one = (d) => { const r = mem.get(d); if (!r) return { digest_hex: d, state: null }; const p = r.proofs.find((x) => x.accepted) || null;
+      return { digest_hex: d, state: r.state, request: r.request, proof: p && { file: p.file, file_sha256: p.file_sha256, source: p.source, file_digest_hex: p.parsed.file_digest_hex, binding: p.binding.via, calendars: p.calendars, bitcoin: p.bitcoin, attestations: p.parsed.attestations, ots_b64u: p.ots_b64u }, refused_proofs: r.refused_proofs.map((x) => ({ file: x.file, why: x.why })) }; };
+    return { ran_at: A.ran_at, chain_id: A.chain_id, head: one(A.head), length: A.length, records: A.records.map((q) => Object.assign({ key: q.key, family: q.family, seq: q.seq }, one(q.digest_hex))), witness: S.witnesses.anchor, summary: pb_act.summary() };
+  }
+  listeners.add(() => update_act_witness());
+
+  /* ---- UI ---- */
+  function render() {
+    const el = document.getElementById('pb-anchor-status'); if (!el) return;
+    const rows = [...mem.values()].sort((a, b) => (a.created_at < b.created_at ? 1 : -1)), c = {}; for (const r of rows) c[r.state] = (c[r.state] || 0) + 1;
+    el.textContent = 'anchors: ' + mode + ' · ' + (Object.entries(c).map(([k, v]) => k + ' ' + v).join(' · ') || 'no anchor records') + (unrequested.length ? ' · unrequested proofs seen ' + unrequested.length : '') +
+      rows.slice(0, 12).map((r) => '\n' + r.state + '  ' + r.digest_hex.slice(0, 16) + '…  ' + r.covers.kind + (r.proofs.length ? '  ' + [...new Set(r.proofs.flatMap((p) => p.calendars))].map((u) => u.replace(/^https:\/\//, '')).join(', ') : '')).join('');
+  }
+  if (window.pb_act && pb_act.ui) {
+    pb_act.ui.anchor = async () => {
+      const box = document.getElementById('act-anchor-out');
+      try {
+        if (bus) { if (box) box.textContent = 'Writing anchor requests for the check records and chain head to anchors/requests/ in the bus folder; proofs are read from anchors/proofs/ as the helper writes them…';
+          const r = await anchor_act_records('self-check'); if (box) box.innerHTML = 'Anchor requests written: ' + (r.records.length + 1) + ' · chain head <span class="mono">' + esc(r.head.digest_hex) + '</span> · state ' + esc(String(r.head.state)) + '. The anchor witness counts once a proof parsed here commits to each record digest.'; return r; }
+        const S = pb_act.session(), c = await pb_act.verify_chain_local('self-check'); if (!c.ok || !c.length) throw new Error('no verified self-check chain');
+        const fams = pb_act.basis().meta.families, keys = Object.keys(fams).filter((F) => fams[F].record_witnesses.includes('anchor') && S.records[F] && S.records[F].bundle);
+        await anchor_act_records('self-check');
+        if (box) box.textContent = 'No bus folder attached: trying in-page calendar submission to ' + IN_PAGE_CALENDARS.length + ' calendars for the chain head and ' + keys.length + ' family records…';
+        for (const d of [c.head, ...keys.map((F) => hex(sh().sha256(utf8(canonical_json(S.records[F].bundle)))))]) await submit_in_page(d);
+        const r = act_report(); if (box) box.innerHTML = 'In-page calendar proofs: chain head state ' + esc(String(r.head.state)) + '.'; return r;
+      } catch (e) { if (box) box.innerHTML = err_box('Anchoring did not complete: ' + e.message + (bus ? '' : ' Attach the bus folder (verifier card) and run node 2026-12-01_pb-bus-anchor.mjs watch <bus folder> to anchor through the folder.')); return null; }
+    };
+  }
+  setTimeout(() => { void load().then(() => { render(); try { const h = window.pb_verifier && pb_verifier.bus_handle && pb_verifier.bus_handle(); if (h) void attach(h); } catch (e) {} }); }, 0);
+  return { REQUEST, IN_PAGE_CALENDARS, ots_parse, binding, judge, request, ingest, scan, attach, wait_for, get, all, in_page_calendars, submit_in_page, anchor_act_records, act_report, update_act_witness,
+    on: (f) => { listeners.add(f); return () => listeners.delete(f); }, state: () => ({ mode, bus: bus ? bus.name : null, observing: !!observer, records: mem.size, unrequested: unrequested.slice(), in_page: Object.assign({}, in_page) }) };
+})();
 </script>
 <!-- pb agent workspace verifier 2026-11-24 claude-opus-5-5 -->
 <!-- 2026-12-01 v9 assembly (claude-opus-5-5): this block is the 2026-11-24 block of 003c370c (sha256 9fd6af69a9cbe6879dfb857ad570efbde925a5735cd3dd41ef9ec81aed5c600a) with one change in the panel script: the passphrase gate is defined but not installed at load (window.pb_ide.gate_passphrase_prompt). -->

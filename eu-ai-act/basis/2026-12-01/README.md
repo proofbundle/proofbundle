@@ -1,0 +1,9 @@
+# EU AI Act basis, regenerated 2026-12-01
+
+AI_ACT_BASIS.json (schema PB-AI-ACT-BASIS-1) classifies all 1,466 text units of Regulation (EU) 2024/1689 in its consolidated version of 27 July 2026 (CELEX 02024R1689-20260727) across 133 containers: 119 articles (Articles 1 to 113, 4a, 60a and 75a to 75d) and Annexes I to XIV. Each unit carries its class, its family of obligation, its addressees, the scenarios in which it binds, its dependency order and, for the 482 units that bind an operator, a status against the ProofBundle client. The basis was first built on 2026-11-16 and lost with the workspace it was written to; it was regenerated on 2026-12-01 from the official text with the original generator, unchanged (generator/).
+
+The source is fetched with: curl -L -A Mozilla/5.0 -H 'Accept: application/xhtml+xml' -H 'Accept-Language: eng' https://publications.europa.eu/resource/celex/02024R1689-20260727 . Expected source sha256: 5e7719f77e8a606b257dc25958ee3222c4383300a5a34270a5b850a2ce8b8715 (851,286 bytes), which matched the 2026-11-16 fetch byte for byte. The regenerated basis matched the 2026-11-16 record on 101 of 104 recorded comparisons; the three differences are two counts printed by an earlier parser version and a trailing newline the generator keeps in meta.repository_ref. Hashes (sha256, sha3-384, blake3) are in 2026-12-01_HASHES.tsv; each file carries an OpenTimestamps proof pending in Bitcoin.
+
+The statuses in this basis are taken against the client build 7602f2aa of 2026-11-02 and by the generator's name-presence check; a structural re-derivation against the current client is in progress and will be published beside this file. AI_ACT_BASIS.md is a field-for-field rendering of the JSON made on 2026-12-01 (2026-12-01_step4_render-basis-md.py); the 2026-11-16 run did not write one. ProofBundle produces and verifies evidence records; it does not certify legal compliance.
+
+Drafting: prepared by Claude Opus 5.5 for FalseAlias.

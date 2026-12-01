@@ -1,0 +1,2 @@
+fetch_start	fetch_end	url	curl_result	bytes	sha256	matches_20261116
+2026-12-01T13:31:34Z	2026-12-01T13:31:36Z	https://publications.europa.eu/resource/celex/02024R1689-20260727	200	851286	application/xhtml+xml;charset=UTF-8	http://publications.europa.eu/resource/cellar/b1730fb2-8f1c-11f1-9262-01aa75ed71a1.0001.03/DOC_1	1	851286	5e7719f77e8a606b257dc25958ee3222c4383300a5a34270a5b850a2ce8b8715	yes

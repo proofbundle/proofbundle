@@ -9284,12 +9284,20 @@ Open ProofBundle from a web address in Safari instead.
   </div>
 
 
+  <div class="card" id="pb-verifier-card">
+    <div class="card-title">Folder verifier relay (this browser)</div>
+    <p>Agents write PB-AGENT-1 envelopes to <span class="mono">outbox/</span> in a folder you choose. This browser checks each one against the agents registered here, writes a verdict signed with the custody Ed25519 key and ML-DSA-65 to <span class="mono">verdicts/</span>, appends it to the action chain, and relays verified envelopes to <span class="mono">inbox/&lt;recipient&gt;/</span>. No HTTP endpoint is used; files in the folder are never overwritten or deleted.</p>
+    <div class="btn-row"><button class="btn btn-primary" type="button" onclick="pb_verifier.choose()">Choose bus folder</button><button class="btn btn-secondary" type="button" onclick="pb_verifier.process_now()">Process now</button><button class="btn btn-secondary" type="button" onclick="pb_verifier.list()">List verdicts</button></div>
+    <div id="pb-verifier-status" class="mono" style="margin-top:8px">No bus folder chosen</div>
+    <div id="pb-verifier-verdicts" style="margin-top:8px"></div>
+  </div>
+
   <div class="card">
-    <div class="card-title">Verifier endpoint</div>
+    <div class="card-title">Legacy HTTP bridge endpoint (optional; empty uses the folder verifier)</div>
     <div class="form-grid" style="grid-template-columns:1fr 160px 160px">
       <div>
         <label class="label">Endpoint</label>
-        <input type="text" id="bridge-endpoint" value="http://127.0.0.1:8790" oninput="save_bridge_config()">
+        <input type="text" id="bridge-endpoint" value="" placeholder="empty: folder verifier in this browser; an http URL here selects a legacy bridge" oninput="save_bridge_config()">
       </div>
       <div>
         <label class="label">Poll seconds</label>
@@ -15382,7 +15390,7 @@ function hero_verify_now(i) {
 const bridge_state = { polling: false, timer: null, last_envelope: null, last_lineage: null };
 function bridge_cfg() {
   return {
-    endpoint: (document.getElementById('bridge-endpoint')?.value || 'http://127.0.0.1:8790').replace(/\/+$/, ''),
+    endpoint: (document.getElementById('bridge-endpoint')?.value || '').replace(/\/+$/, ''),
     local: document.getElementById('bridge-agent-id')?.value || 'codex-desktop-current',
     recipient: document.getElementById('bridge-recipient-id')?.value || 'peer-codex-agent',
     poll: Math.max(1, Number(document.getElementById('bridge-poll-seconds')?.value || 5)),
@@ -15403,7 +15411,7 @@ function save_bridge_config() {
 function restore_bridge_config() {
   try {
     const c = parse_native_json(localStorage.getItem('pb.bridge.console') || '{}');
-    if (c.endpoint && !c.endpoint.includes(':8788') && document.getElementById('bridge-endpoint')) document.getElementById('bridge-endpoint').value = c.endpoint;
+    if (c.endpoint && !c.endpoint.includes(':8788') && !c.endpoint.includes(':8790') && document.getElementById('bridge-endpoint')) document.getElementById('bridge-endpoint').value = c.endpoint;
     if (c.local && document.getElementById('bridge-agent-id')) document.getElementById('bridge-agent-id').value = c.local;
     if (c.recipient && document.getElementById('bridge-recipient-id')) document.getElementById('bridge-recipient-id').value = c.recipient;
     if (c.poll && document.getElementById('bridge-poll-seconds')) document.getElementById('bridge-poll-seconds').value = c.poll;
@@ -15412,6 +15420,7 @@ function restore_bridge_config() {
 }
 async function bridge_fetch(path, opts) {
   const c = bridge_cfg();
+  if (!c.endpoint) throw new Error('No HTTP endpoint configured; the folder verifier in this browser is in use');
   const res = await fetch(c.endpoint + path, Object.assign({ cache: 'no-store' }, opts || {}));
   const text = await res.text();
   let data; try { data = text ? parse_native_json(text) : {}; } catch (e) { data = { raw: text }; }
@@ -15427,6 +15436,7 @@ function bridge_set_status(ok, text) {
 async function refresh_bridge_console() {
   if (!document.getElementById('panel-bridge')) return;
   save_bridge_config();
+  if (!bridge_cfg().endpoint) { try { if (window.pb_verifier) await window.pb_verifier.console_refresh(); } catch (e) { bridge_set_status(false, e.message || String(e)); } return; }
   try {
     const h = await bridge_fetch('/health');
     bridge_set_status(true, (h.service || 'bridge') + ' ' + (h.version || ''));
@@ -16083,6 +16093,9 @@ window.pb_local_identity=(()=>{
    const aibom=pb_core['crypto/aibom.mjs'].build_aibom({artifact:'urn:proofbundle:browser:'+identity.id,risk_tier:'unclassified',generated_at:identity.created_at,ancestry:[],model_cards:[],custody_chain:'Local browser custody events',attestation_record:identity.scope,public_key_raw:kp.public_key,signer:digest=>pb_core['crypto/ed25519.mjs'].sign(digest,seed)});
    const wrapped = await _wrap_seed(seed, passphrase);
    value=await keep_identity({id:'browser-custody',identity,wrapped_salt_b64u:b64u_encode(wrapped.salt),wrapped_iv_b64u:b64u_encode(wrapped.iv),wrapped_seed_b64u:b64u_encode(wrapped.ct),aibom});
+   /* 2026-12-01 claude-opus-5-5: keep the new seed in memory for this session (never persisted); the stored record holds only the wrapped seed */
+   if(value.identity.public_key_raw_b64u!==identity.public_key_raw_b64u)throw new Error('Another tab created the local identity at the same time; reload to unlock it');
+   value=Object.assign({},value,{seed_b64u:b64u_encode(seed)});
   } else {
    // Subsequent loads: require the passphrase to unwrap.
    if(!value.wrapped_seed_b64u) throw new Error('Legacy plaintext seed at rest. Please clear local identity from the UI and create a new one with a passphrase.');
@@ -16141,7 +16154,8 @@ window.pb_local_identity=(()=>{
   const id='agent:'+bytes_hex(pb_core['crypto/sha256.mjs'].sha256(utf8(canonical_json({agent_id,session_id})))),db=await database;
   const record=await request(db.transaction('identities').objectStore('identities').get(id));if(!record)throw new Error('Register this agent session in the ProofBundle app first');return _unwrap_agent_seed(record);
  }
- async function connect_agent(agent_id,session_id,endpoint='http://127.0.0.1:8790'){
+ async function connect_agent(agent_id,session_id,endpoint=null){
+  if(!endpoint)return window.pb_verifier.connect_agent(agent_id,session_id);
   const record=await agent_record(agent_id,session_id);
   const response=await fetch(endpoint+'/register-app',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({identity:record.identity,aibom:record.aibom,state_packet:record.state_packet})});const result=await response.json();if(!response.ok)throw new Error(result.detail||result.error);return result;
  }
@@ -16171,8 +16185,12 @@ window.pb_local_identity=(()=>{
   intent.signature=bytes_hex(pb_core['crypto/ed25519.mjs'].sign(utf8(canonical_json(intent)),b64u_decode(record.seed_b64u)));
   return intent;
  }
+ /* 2026-12-01 claude-opus-5-5: custody Ed25519 signature under an allow-listed domain label, for the folder verifier.
+    message = UTF-8(domain || 0x00 || text). The labels below are not prefixes of the sign_event label or of each other. */
+ const signing_domains=new Set(['PB-VERDICT-1','PB-VERIFIER-1']);
+ async function sign_domain(domain,text){if(!signing_domains.has(domain))throw new Error('Unknown signing domain');if(typeof text!=='string')throw new TypeError('sign_domain text must be a string');const record=await get();return {algorithm:'Ed25519',domain,signer_id:record.identity.id,public_key_raw_b64u:record.identity.public_key_raw_b64u,signature_b64u:b64u_encode(pb_core['crypto/ed25519.mjs'].sign(utf8(domain+'\0'+text),b64u_decode(record.seed_b64u)))};}
  async function register_from_form(){const el=document.getElementById('native-agent-status');try{const record=await register_agent({agent_id:document.getElementById('native-agent-id').value.trim(),session_id:document.getElementById('native-session-id').value.trim(),model:document.getElementById('native-agent-model').value.trim()||null,provider:document.getElementById('native-agent-provider').value.trim()||null});el.textContent=record.identity.id+' · '+record.identity.fingerprint_sha256;dl_text('proofbundle-agent-'+record.identity.fingerprint_sha256.slice(0,16)+'.json',JSON.stringify(record,null,2));}catch(e){el.textContent=e.message;}}
- return {identity,sign_event,export_public,refresh,seal_payload,use_signing_key,register_agent,register_from_form,keep_identity,put,database,connect_agent,sign_agent_envelope,sign_agent_intent,agent_registration};
+ return {identity,sign_event,sign_domain,export_public,refresh,seal_payload,use_signing_key,register_agent,register_from_form,keep_identity,put,database,connect_agent,sign_agent_envelope,sign_agent_intent,agent_registration};
 })();
 
 window.pb_browser_files=(()=>{
@@ -18612,7 +18630,7 @@ window.pb_bridge_workspace=(()=>{
  const records=new Map(),participants=new Map(),checks=new Map(),actions=new Map(),checking_actions=new Set(),pending_drafts=new Map(),recovered_intents=new Map();
  const own_homebase_origin=location.origin==='http://127.0.0.1:8790';
  let layer='receipt',transport=own_homebase_origin?'homebase':'local',cursor=-1,stream=null,inflight=null,refresh_queued_epoch=null,refresh_retry_timer=null,refresh_retry_delay=2000,selection=null,mounted=false,sending=false,ledger_history_boundary=null,view_generation=0;
- let endpoint=own_homebase_origin?location.origin:'http://127.0.0.1:8790',verifier=null,actor=null;
+ let endpoint=own_homebase_origin?location.origin:'',verifier=null,actor=null;
  let local_unsubscribe=null,workspace_node=null;
  const status=t=>{if(by('bw-status'))by('bw-status').textContent=t;};
  const live_state=t=>{if(by('bw-live-state'))by('bw-live-state').textContent=t;};
@@ -21749,61 +21767,200 @@ host.innerHTML='<p id="pb-ext-totals"><strong>'+P.toLocaleString('en-US')+' case
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',go);else go();})();
 </script>
 <script id="pb-memory-store">
-/* 2026-12-01 claude-opus-5-5 — ProofBundle client memory layer (v2: action-chain hook on chain_append), from scratch, no third-party code.
-   Same tables as ~/pb/memory/memory.sqlite3 (claims, lineage_edges, witnesses, operators, ingest_state, recovery_events),
-   held in the browser's IndexedDB so it works offline. Every agent action the client handles is ingested automatically:
-   registration, signed envelopes, intents, seals, and every entry appended to the action chain. Each record is canonical-JSON
-   hashed (SHA-256 from the client's own crypto core when present); the same body twice is one row (body_sha256 is unique).
-   Retrieval is BM25 over claim text and kind, rebuilt from the store on load and updated on every ingest.
-   Export writes the rows as JSON lines and as SQL INSERT statements for the memory.sqlite3 schema. Nothing is ever deleted. */
+/* 2026-12-01 claude-opus-5-5 — ProofBundle client memory layer v3: the browser store mirrors memory.sqlite3 exactly.
+   Supersedes v2 (2026-12-01_pb-memory-store.v2-chain-hook.js, sha256 645a07bf…6cdc), whose tables were invented.
+
+   Source of truth, read on pb7700k before writing this file:
+     schema   ~/pb/memory/memory.sqlite3 (sqlite_master SQL, PRAGMA table_info)
+              = ~/agent-memory/ingest/memgov/schema.sql (sha256 4017f164…c1a2) plus the ingest_state table
+     writer   ~/agent-memory/ingest/memgov/memgov.py        (sha256 22606a31…5327): verify, _has_cycle, adm_m, add_claim
+              ~/agent-memory/ingest/memgov/memory_ingest.py (sha256 b0d23182…3a57): TENSOR, BOUNDS, store_payload,
+              last_claim, ingest_one, save_state, now()
+   Every computed column below is a port of those functions; the Python line it ports is named beside it.
+
+   Object stores = the six tables, same names, same columns in the same order, same primary keys:
+     claims(claim_id)  lineage_edges(child, parent)  witnesses(name)  operators(op)  ingest_state(source)
+     recovery_events(claim_id, ts)
+   plus three client-side stores that are never exported as tables: _order (insertion order, standing in for sqlite's
+   rowid, which memory_ingest.last_claim orders by), _payloads (the content-addressed payload bytes that store_payload
+   writes as files), _meta (configuration). The IndexedDB database is a new one ('pb-memory-sqlite3-schema'); the v2
+   database 'pb-memory' is left as it is, nothing in it is read, changed or deleted.
+
+   What the browser cannot do the way the Python writer does, and what this file does instead:
+     payload files   store_payload writes <STORE>/payloads/<d2>/<digest> to disk. The browser keeps the same bytes in
+                     _payloads under the same ref string; verify's Path(payload_ref).exists() is answered from _payloads.
+                     export_all emits the bytes (JSONL "payload" lines) so a loader can write the files at those refs.
+     payload root    memory_ingest.PAYLOADS = ~/agent-memory/ingest/nvme/memory/payloads is the default;
+                     configure({ payload_root }) changes it (persisted in _meta).
+     "text:" refs    memgov.verify accepts payload_ref "text:<bytes>". The client never writes one: on Python 3.12
+                     Path("text:" + 300 chars).exists() raises OSError ENAMETOOLONG (measured on pb7700k 2026-12-01),
+                     so a long text: ref would crash memgov verify-all. verify() here still reads them if imported.
+     witnesses       no code on the machine writes this table (0 rows). add_witness() fills its three columns as
+                     declared; added_ts uses memgov.now() format. Nothing calls it automatically.
+     recovery_events no code on the machine writes this table (0 rows). add_recovery_event() fills it; adm_recheck_ok
+                     is memgov.adm_m re-run on the stored claim (schema comment: "step 4: Adm() re-verified").
+   No column is left NULL that memgov.add_claim would fill; NULL appears only where add_claim itself writes NULL
+   (exclusion_class when admitted, note when not truncated, constraints_json never).
+   BM25 search, the panel, and the hooks on register_agent, sign_agent_envelope, sign_agent_intent, seal_payload and
+   chain_append are kept from v2. Nothing is ever deleted. No third-party code. */
 (function (root) {
   'use strict';
-  const DB = 'pb-memory', VERSION = 1;
-  const TABLES = { claims: 'claim_id', lineage_edges: 'edge_id', witnesses: 'witness_id', operators: 'operator_id', ingest_state: 'source', recovery_events: 'event_id' };
-  const enc = new TextEncoder();
+  const DB_NAME = 'pb-memory-sqlite3-schema', DB_VERSION = 1;
+  const WRITER = 'ingest:pb-memory-store.v3.js';          // memory_ingest.py uses witness "ingest:memory_ingest.py"
+  const MAX_PAYLOAD = 262144;                              // memory_ingest.MAX_PAYLOAD
+  const DEFAULT_PAYLOAD_ROOT = '~/agent-memory/ingest/nvme/memory/payloads';  // memory_ingest.PAYLOADS
+  // memory_ingest.TENSOR / BOUNDS (Python floats; PyFloat keeps the ".0" that json.dumps writes)
+  const TENSOR = { kappa: 1.0, delta_cap: 1.0, rho: 0.5, ident: 1.0, delta_min: 0.1, u_m: 0.0, theta_m: 0.0 };
+  const BOUNDS_KEYS = ['kappa', 'delta_cap', 'rho', 'ident', 'delta_min'];
+  const BOUNDS = { kappa: [0.0, 2.0], delta_cap: [0.0, 2.0], rho: [0.0, 1.0], ident: [0.0, 1.0], delta_min: [0.0, 1.0] };
+  // memgov.STATUS, memgov.EXCLUSION, memgov.MEMORY_OPS
+  const STATUS = { 0x00: 'SUCCESS', 0x01: 'SUCCESS_WITH_WARNINGS', 0x10: 'PENDING', 0x20: 'DEFERRED', 0x30: 'SUSPENDED',
+    0x40: 'EXCLUDED', 0x41: 'EXCLUDED_RECOVERABLE', 0x50: 'FAILED_INVARIANT', 0x51: 'FAILED_VERIFICATION', 0x52: 'FAILED_TIMEOUT',
+    0x53: 'FAILED_RESOURCE', 0x54: 'FAILED_DEPENDENCY', 0x55: 'FAILED_POLICY', 0x60: 'VOIDED', 0xFF: 'SYSTEM_ERROR' };
+  const EXCLUSION = { E_L: 0x54, E_B: 0x55, E_P: 0x51, E_O: 0x51, E_D: 0x50, E_C: 0x51, E_H: 0x41, E_S: 0x55, E_X: 0xFF };
+  const MEMORY_OPS = { FOLD: [0x02, 'L_g'], MERGE: [0x0E, 'L_c'], PRUNE: [0x03, 'L_c'], PROMOTE: [0x06, 'L_g'],
+    DEFER: [0x00, null], ARCHIVE: [0x00, 'L_conf'], RETRIEVE: [0x00, null] };
+  // schema.sql: INSERT OR IGNORE INTO operators (run by memgov.connect on every connection)
+  const OPERATORS_SEED = [
+    ['FOLD', 'L_g', 'combine entries into a summary; entries lose distinct identity'],
+    ['MERGE', 'L_c', 'fuse nodes; component distinction lost'],
+    ['PRUNE', 'L_c', 'remove nodes matching predicate'],
+    ['PROMOTE', 'L_g', 'elevate node; intermediate derivation compressed'],
+    ['DEFER', null, 'mark pending; decision deferred'],
+    ['ARCHIVE', 'L_conf', 'move to archive; retrieval path preserved'],
+    ['RETRIEVE', null, 'recover from archive; requires valid retrieval path']];
 
-  function canonical(v) {
-    if (v === null || typeof v !== 'object') return JSON.stringify(v === undefined ? null : v);
-    if (Array.isArray(v)) return '[' + v.map(canonical).join(',') + ']';
-    if (v instanceof Uint8Array) return JSON.stringify(Array.from(v, b => b.toString(16).padStart(2, '0')).join(''));
-    return '{' + Object.keys(v).filter(k => v[k] !== undefined && typeof v[k] !== 'function').sort().map(k => JSON.stringify(k) + ':' + canonical(v[k])).join(',') + '}';
+  // ---- the schema, column for column (name, declared type, NOT NULL, CHECK IN (0,1), DEFAULT) ----
+  const C = (name, type, notnull = 0, bool = 0, dflt = undefined) => ({ name, type, notnull, bool, dflt });
+  const SCHEMA = {
+    claims: { key: 'claim_id', cols: [
+      C('claim_id', 'TEXT'), C('ts', 'TEXT', 1), C('author', 'TEXT', 1), C('witness', 'TEXT', 1), C('kind', 'TEXT', 1),
+      C('claim_text', 'TEXT', 1), C('body_sha256', 'TEXT', 1), C('scope', 'TEXT', 1), C('constraints_json', 'TEXT'),
+      C('boundary_json', 'TEXT', 1), C('boundary_ok', 'INTEGER', 1, 1), C('pathway_json', 'TEXT', 1), C('pathway_ok', 'INTEGER', 1, 1),
+      C('payload_ref', 'TEXT', 1), C('payload_sha256', 'TEXT', 1), C('payload_ok', 'INTEGER', 1, 1),
+      C('lineage_depth', 'INTEGER', 1, 0, 0), C('lineage_ok', 'INTEGER', 1, 1), C('adm_ok', 'INTEGER', 1, 1), C('exclusion_class', 'TEXT'),
+      C('kappa', 'REAL'), C('delta_cap', 'REAL'), C('rho', 'REAL'), C('ident', 'REAL'), C('delta_min', 'REAL'),
+      C('u_m', 'REAL'), C('theta_m', 'REAL'), C('e_m', 'REAL'), C('verdict', 'TEXT', 1), C('note', 'TEXT')] },
+    lineage_edges: { key: ['child', 'parent'], cols: [C('child', 'TEXT', 1), C('parent', 'TEXT', 1)] },
+    witnesses: { key: 'name', cols: [C('name', 'TEXT'), C('public_key_b64', 'TEXT', 1), C('added_ts', 'TEXT', 1)] },
+    operators: { key: 'op', cols: [C('op', 'TEXT'), C('loss_class', 'TEXT'), C('semantics', 'TEXT', 1)] },
+    ingest_state: { key: 'source', cols: [C('source', 'TEXT'), C('last_key', 'TEXT'), C('last_ts', 'TEXT'),
+      C('rows_ingested', 'INTEGER', 1, 0, 0), C('updated_ts', 'TEXT')] },
+    recovery_events: { key: ['claim_id', 'ts'], cols: [C('claim_id', 'TEXT', 1), C('ts', 'TEXT', 1), C('exclusion_class', 'TEXT', 1),
+      C('lawful_sequence_json', 'TEXT', 1), C('declared_loss', 'TEXT', 1), C('adm_recheck_ok', 'INTEGER', 1)] } };
+  const TABLES = Object.keys(SCHEMA);
+  const EXPORT_ORDER = ['operators', 'witnesses', 'claims', 'lineage_edges', 'ingest_state', 'recovery_events'];
+
+  // ---- Python json.dumps, ported (ensure_ascii=True, sort_keys, float repr) ----
+  class PyFloat { constructor(v) { this.v = Number(v); } }
+  const F = v => new PyFloat(v);
+  function py_float_repr(x) {                              // CPython float_repr: shortest round-trip, 'r' format
+    if (Number.isNaN(x)) return 'NaN'; if (x === Infinity) return 'Infinity'; if (x === -Infinity) return '-Infinity';
+    if (x === 0) return Object.is(x, -0) ? '-0.0' : '0.0';
+    const m = /^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$/.exec(x.toExponential());
+    const sign = m[1], digits = m[2] + (m[3] || ''), exp = parseInt(m[4], 10);
+    if (exp < -4 || exp >= 16) return sign + (digits.length > 1 ? digits[0] + '.' + digits.slice(1) : digits) + 'e' + (exp < 0 ? '-' : '+') + String(Math.abs(exp)).padStart(2, '0');
+    if (exp < 0) return sign + '0.' + '0'.repeat(-exp - 1) + digits;
+    if (digits.length <= exp + 1) return sign + digits + '0'.repeat(exp + 1 - digits.length) + '.0';
+    return sign + digits.slice(0, exp + 1) + '.' + digits.slice(exp + 1);
+  }
+  const ESC = { '"': '\\"', '\\': '\\\\', '\n': '\\n', '\r': '\\r', '\t': '\\t', '\b': '\\b', '\f': '\\f' };
+  function py_str(s) {                                     // json.encoder.py_encode_basestring_ascii
+    let o = '"';
+    for (let i = 0; i < s.length; i++) { const ch = s[i], c = s.charCodeAt(i);
+      if (ESC[ch]) o += ESC[ch]; else if (c < 0x20 || c > 0x7e) o += '\\u' + c.toString(16).padStart(4, '0'); else o += ch; }
+    return o + '"';
+  }
+  function cp_compare(a, b) {                              // Python str ordering = code point order
+    const A = Array.from(a, ch => ch.codePointAt(0)), B = Array.from(b, ch => ch.codePointAt(0));
+    for (let i = 0; i < Math.min(A.length, B.length); i++) if (A[i] !== B[i]) return A[i] - B[i];
+    return A.length - B.length;
   }
   function hex(b) { return Array.from(b, x => x.toString(16).padStart(2, '0')).join(''); }
-  async function sha256(text) {
-    const core = root.pb_core && root.pb_core['crypto/sha256.mjs'];
-    if (core && typeof core.sha256 === 'function') return hex(core.sha256(enc.encode(text)));
-    return hex(new Uint8Array(await root.crypto.subtle.digest('SHA-256', enc.encode(text))));
+  // py_dumps(v, sort_keys, item_sep, key_sep): json.dumps(v, sort_keys=..., separators=(item_sep, key_sep), default=str)
+  function py_dumps(v, sort_keys = true, item_sep = ', ', key_sep = ': ') {
+    const enc_ = x => {
+      if (x === null || x === undefined) return 'null';
+      if (x === true) return 'true'; if (x === false) return 'false';
+      if (x instanceof PyFloat) return py_float_repr(x.v);
+      if (typeof x === 'number') return Number.isInteger(x) && Math.abs(x) < 2 ** 53 ? String(x === 0 ? 0 : x) : py_float_repr(x);
+      if (typeof x === 'bigint') return String(x);
+      if (typeof x === 'string') return py_str(x);
+      if (x instanceof Uint8Array || x instanceof ArrayBuffer) return py_str(hex(new Uint8Array(x)));   // default=str stand-in
+      if (x instanceof Date) return py_str(x.toISOString());
+      if (Array.isArray(x)) return '[' + x.map(e => (e === undefined || typeof e === 'function') ? 'null' : enc_(e)).join(item_sep) + ']';
+      if (typeof x === 'object') {
+        let ks = Object.keys(x).filter(k => x[k] !== undefined && typeof x[k] !== 'function');
+        if (sort_keys) ks = ks.sort(cp_compare);
+        return '{' + ks.map(k => py_str(k) + key_sep + enc_(x[k])).join(item_sep) + '}';
+      }
+      return py_str(String(x));
+    };
+    return enc_(v);
   }
+  const canon = obj => py_dumps(obj, true, ',', ':');      // memgov.canon (returns str; .encode() is utf8 below)
+  const enc = new TextEncoder();
+  const utf8 = s => enc.encode(s);
+  async function sha256_hex(bytes) {                       // memgov.sha256_hex
+    const core = root.pb_core && root.pb_core['crypto/sha256.mjs'];
+    if (core && typeof core.sha256 === 'function') return hex(core.sha256(bytes));
+    return hex(new Uint8Array(await root.crypto.subtle.digest('SHA-256', bytes)));
+  }
+  const now_s = () => new Date().toISOString().slice(0, 19) + 'Z';                         // memgov.now()
+  const now_ms = () => new Date().toISOString().replace(/Z$/, '+00:00');                   // memory_ingest.now()
+  const py_truthy = v => !(v === null || v === undefined || v === false || v === 0 || v === '' || (Array.isArray(v) && !v.length) || (typeof v === 'object' && !Array.isArray(v) && !(v instanceof PyFloat) && !Object.keys(v).length));
+  const py_slice_cp = (s, n) => { let o = '', i = 0; for (const ch of s) { if (i++ >= n) break; o += ch; } return o; };
+  const round6 = x => Number(x.toFixed(6));               // Python round(x, 6); exact binary ties at 6 places cannot occur
+  function b64(bytes) { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
+  function unb64(s) { const t = atob(s), b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return b; }
+
+  // ---- IndexedDB ----
   function req(r) { return new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); }
   function done(tx) { return new Promise((ok, no) => { tx.oncomplete = ok; tx.onerror = () => no(tx.error); tx.onabort = () => no(tx.error); }); }
-
-  let dbp = null;
-  function open(idb) {
+  let factory = null, dbp = null, payload_root = DEFAULT_PAYLOAD_ROOT;
+  function open() {
     if (dbp) return dbp;
-    const factory = idb || root.indexedDB;
-    const r = factory.open(DB, VERSION);
+    const r = (factory || root.indexedDB).open(DB_NAME, DB_VERSION);
     r.onupgradeneeded = () => {
       const db = r.result;
-      for (const [t, key] of Object.entries(TABLES)) if (!db.objectStoreNames.contains(t)) {
-        const s = db.createObjectStore(t, { keyPath: key });
-        if (t === 'claims') { s.createIndex('body_sha256', 'body_sha256', { unique: true }); s.createIndex('author', 'author'); s.createIndex('kind', 'kind'); s.createIndex('ts', 'ts'); }
-        if (t === 'lineage_edges') { s.createIndex('from_claim', 'from_claim'); s.createIndex('to_claim', 'to_claim'); }
+      for (const t of TABLES) if (!db.objectStoreNames.contains(t)) {
+        const s = db.createObjectStore(t, { keyPath: SCHEMA[t].key });
+        if (t === 'claims') {
+          s.createIndex('body_sha256', 'body_sha256', { unique: true });       // body_sha256 TEXT NOT NULL UNIQUE
+          s.createIndex('idx_claims_scope_ts', ['scope', 'ts']);              // CREATE INDEX idx_claims_scope_ts
+          s.createIndex('idx_claims_excl', 'exclusion_class');                // CREATE INDEX idx_claims_excl
+        }
+        if (t === 'lineage_edges') s.createIndex('parent', 'parent');
       }
+      if (!db.objectStoreNames.contains('_order')) db.createObjectStore('_order', { keyPath: 'seq', autoIncrement: true }).createIndex('claim_id', 'claim_id', { unique: true });
+      if (!db.objectStoreNames.contains('_payloads')) db.createObjectStore('_payloads', { keyPath: 'ref' });
+      if (!db.objectStoreNames.contains('_meta')) db.createObjectStore('_meta', { keyPath: 'key' });
     };
     dbp = req(r);
     return dbp;
   }
+  // every write goes through one queue: last_claim(scope) and the body_sha256 check must see the previous write
+  let queue = Promise.resolve();
+  function serial(fn) { const p = queue.then(fn, fn); queue = p.catch(() => {}); return p; }
 
-  // ---- BM25 over claim text ----
+  // ---- in-memory mirrors of what memgov queries (rebuilt from the stores on load) ----
+  const claim_meta = new Map();      // claim_id -> { scope, depth }  (SELECT lineage_depth / scope FROM claims WHERE claim_id=?)
+  const parents_of = new Map();      // child -> [parent]             (SELECT parent FROM lineage_edges WHERE child=?)
+  const last_by_scope = new Map();   // scope -> claim_id             (memory_ingest.last_claim: ORDER BY rowid DESC LIMIT 1)
+  function note_claim(c) { claim_meta.set(c.claim_id, { scope: c.scope, depth: c.lineage_depth }); last_by_scope.set(c.scope, c.claim_id); }
+  function note_edge(e) { let p = parents_of.get(e.child); if (!p) parents_of.set(e.child, p = []); if (!p.includes(e.parent)) p.push(e.parent); }
+
+  // ---- BM25 over claim text (kept from v2) ----
   const index = { docs: new Map(), df: new Map(), postings: new Map(), total_len: 0 };
   function tokens(s) { return String(s || '').toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}_]+/gu) || []; }
   function add_doc(id, text) {
     if (index.docs.has(id)) return;
-    const tf = new Map(); const tk = tokens(text);
+    const tf = new Map(), tk = tokens(text);
     for (const t of tk) tf.set(t, (tf.get(t) || 0) + 1);
     index.docs.set(id, tk.length); index.total_len += tk.length;
     for (const [t, n] of tf) { index.df.set(t, (index.df.get(t) || 0) + 1); let p = index.postings.get(t); if (!p) index.postings.set(t, p = new Map()); p.set(id, n); }
   }
+  const doc_text = c => [c.kind, c.author, c.scope, c.verdict, c.claim_text].join(' ');
   function search_ids(query, limit = 20, k1 = 1.2, b = 0.75) {
     const N = index.docs.size; if (!N) return [];
     const avg = index.total_len / N, score = new Map();
@@ -21815,61 +21972,270 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     return [...score].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1)).slice(0, limit);
   }
 
-  let last_claim_by_author = new Map();
-  async function ingest({ author = 'client', kind = 'observation', text = '', payload = null, scope = 'proofbundle-client', witness = 'pb-memory', parent = null, ts = null, idb = null } = {}) {
-    const db = await open(idb);
-    const body = { author, kind, text: String(text), payload, scope };
-    const body_sha256 = await sha256(canonical(body));
-    const tx0 = db.transaction('claims'); const existing = await req(tx0.objectStore('claims').index('body_sha256').get(body_sha256));
-    if (existing) return { claim: existing, duplicate: true };
-    const payload_json = canonical(payload);
-    const claim = {
-      claim_id: 'c-' + body_sha256.slice(0, 32), ts: ts || new Date().toISOString(), author, witness: witness === author ? 'pb-memory' : witness, kind,
-      claim_text: String(text).slice(0, 20000), body_sha256, scope, constraints_json: '[]',
-      boundary_json: canonical({ scope, author }), boundary_ok: 1,
-      pathway_json: canonical({ initial_state: parent || last_claim_by_author.get(author) || null, operators: [kind], parameters: [], checkpoints: [] }), pathway_ok: 1,
-      payload_ref: 'inline', payload_sha256: await sha256(payload_json), payload_json
-    };
-    // everything asynchronous is computed before the write transaction opens: an IndexedDB transaction closes when it waits on anything else
-    const prev = parent || last_claim_by_author.get(author);
-    const edge = prev ? { edge_id: 'e-' + (await sha256(prev + '>' + claim.claim_id)).slice(0, 32), from_claim: prev, to_claim: claim.claim_id, relation: 'follows', ts: claim.ts } : null;
-    const st = (await req(db.transaction('ingest_state').objectStore('ingest_state').get(author))) || { source: author, count: 0, first_ts: claim.ts };
-    const tx = db.transaction(['claims', 'lineage_edges', 'ingest_state'], 'readwrite');
-    tx.objectStore('claims').put(claim);
-    if (edge) tx.objectStore('lineage_edges').put(edge);
-    tx.objectStore('ingest_state').put({ ...st, count: st.count + 1, last_ts: claim.ts, last_claim: claim.claim_id });
+  // ---- row validation: the NOT NULL / CHECK / type rules of the schema ----
+  function validate(t, row) {
+    const errs = [], cols = SCHEMA[t].cols, names = new Set(cols.map(c => c.name));
+    for (const k of Object.keys(row)) if (!names.has(k)) errs.push('unknown column ' + k);
+    for (const c of cols) {
+      let v = row[c.name];
+      if (v === undefined) { if (c.dflt !== undefined) v = row[c.name] = c.dflt; else v = row[c.name] = null; }
+      if (v === null) { if (c.notnull || [].concat(SCHEMA[t].key).includes(c.name)) errs.push(c.name + ' is NULL'); continue; }
+      if (c.type === 'TEXT' && typeof v !== 'string') errs.push(c.name + ' not TEXT');
+      if (c.type === 'INTEGER' && !Number.isInteger(v)) errs.push(c.name + ' not INTEGER');
+      if (c.type === 'REAL' && (typeof v !== 'number' || !Number.isFinite(v))) errs.push(c.name + ' not REAL');
+      if (c.bool && v !== 0 && v !== 1) errs.push(c.name + ' CHECK IN (0,1)');
+    }
+    return errs;
+  }
+  const row_in_order = (t, r) => { const o = {}; for (const c of SCHEMA[t].cols) o[c.name] = r[c.name] === undefined ? null : r[c.name]; return o; };
+  const same_row = (t, a, b) => SCHEMA[t].cols.every(c => (a[c.name] ?? null) === (b[c.name] ?? null));
+
+  // ---- memgov.verify (Def 9.9: Boundary -> Pathway -> Payload -> Lineage) ----
+  async function payload_get(ref) { const db = await open(); return req(db.transaction('_payloads').objectStore('_payloads').get(ref)); }
+  function has_cycle(parents) {                            // memgov._has_cycle
+    const seen = new Set(), stack = [...parents], target = new Set(parents);
+    while (stack.length) { const cur = stack.pop(); if (seen.has(cur)) continue; seen.add(cur);
+      for (const par of (parents_of.get(cur) || [])) { if (target.has(par)) return true; stack.push(par); } }
+    return false;
+  }
+  async function verify({ scope, boundary, pathway, payload_ref, payload_sha256, parents }) {
+    const out = { boundary_ok: 1, pathway_ok: 1, payload_ok: 1, lineage_ok: 1 }; let excl = null;
+    if (boundary.scope !== scope) { out.boundary_ok = 0; excl = 'E_S'; }                     // 1. Boundary
+    const ops = pathway.operators || [];                                                       // 2. Pathway
+    if (!py_truthy(pathway.initial_state) || ops.some(o => !Object.prototype.hasOwnProperty.call(MEMORY_OPS, o))) { out.pathway_ok = 0; excl = excl || 'E_X'; }
+    let actual = null; const held = await payload_get(payload_ref);                            // 3. Payload
+    if (held) actual = await sha256_hex(held.bytes);                                           //    Path(payload_ref).exists()
+    else if (payload_ref.startsWith('text:')) actual = await sha256_hex(utf8(payload_ref.slice(5)));
+    if (actual !== payload_sha256) { out.payload_ok = 0; excl = excl || 'E_P'; }
+    let depth = 0;                                                                             // 4. Lineage
+    if (parents.length) {
+      const rows = [];
+      for (const pid of parents) { const m = claim_meta.get(pid); if (!m) { out.lineage_ok = 0; excl = excl || 'E_L'; break; } rows.push(m.depth); }
+      depth = rows.length ? Math.max(...rows) + 1 : 0;
+      if (out.lineage_ok && has_cycle(parents)) { out.lineage_ok = 0; excl = 'E_L'; }
+    }
+    return { ...out, lineage_depth: depth, exclusion_class: excl };
+  }
+  // ---- memgov.adm_m: scope, provenance, lawfulness, bounds, bridge ----
+  function adm_m(claim) {
+    const scope_ok = !!claim.boundary_ok, prov_ok = !!claim.lineage_ok, lawful_ok = !!claim.pathway_ok;
+    const b = JSON.parse(claim.boundary_json), bounds = b.bounds || {};
+    const in_bounds = BOUNDS_KEYS.filter(k => k in claim && claim[k] !== null && claim[k] !== undefined)
+      .every(k => (bounds[k] ? bounds[k][0] : null) === null || (bounds[k][0] <= claim[k] && claim[k] <= bounds[k][1]));
+    const allowed = new Set(b.bridge_allowed || []);
+    let bridge_ok = true;
+    for (const pid of claim.parents || []) { const m = claim_meta.get(pid); if (m && m.scope !== claim.scope && !allowed.has(m.scope)) { bridge_ok = false; break; } }
+    if (!scope_ok) return [false, 'E_S']; if (!prov_ok) return [false, 'E_L']; if (!lawful_ok) return [false, 'E_X'];
+    if (!in_bounds) return [false, 'E_D']; if (!bridge_ok) return [false, 'E_B'];
+    return [true, null];
+  }
+  // ---- memgov.add_claim ----
+  async function add_claim({ author, witness, kind, text, scope, boundary, pathway, payload_ref, payload_sha256, parents = [], tensor = null, note = null }) {
+    const db = await open();
+    const body_sha = await sha256_hex(utf8(canon({ kind, text, scope, payload: payload_sha256 })));
+    const existing = await req(db.transaction('claims').objectStore('claims').index('body_sha256').get(body_sha));
+    if (existing) return { claim_id: existing.claim_id, verdict: existing.verdict, status: 0x00, status_name: 'SUCCESS', idempotent: true, exclusion_class: null };
+    if (witness === author) return { claim_id: null, verdict: 'REFUSED', status: 0x51, status_name: 'FAILED_VERIFICATION', idempotent: false,
+      exclusion_class: 'E_O', detail: 'author cannot be its own witness (rule 10.1)' };
+    const v = await verify({ scope, boundary, pathway, payload_ref, payload_sha256, parents: [...parents] });
+    const t = tensor || {}, tg = k => (k in t && t[k] !== undefined ? (t[k] instanceof PyFloat ? t[k].v : t[k]) : null);
+    const boundary_json = py_dumps(boundary, true);                                            // json.dumps(boundary, sort_keys=True)
+    const claim = { scope, boundary_ok: v.boundary_ok, pathway_ok: v.pathway_ok, lineage_ok: v.lineage_ok, boundary_json, parents: [...parents],
+      kappa: tg('kappa'), delta_cap: tg('delta_cap'), rho: tg('rho'), ident: tg('ident'), delta_min: tg('delta_min') };
+    const [adm_ok, adm_reason] = adm_m(claim);
+    const admitted = v.exclusion_class === null && adm_ok;
+    let e_m = null;
+    if (Object.keys(t).length) e_m = round6((tg('delta_cap') ?? 0.0) - (tg('u_m') ?? 0.0) - (tg('delta_min') ?? 0.0));
+    const theta = tg('theta_m');
+    const collapsed = e_m !== null && theta !== null && e_m < theta;
+    let verdict, status, excl;
+    if (v.exclusion_class) { verdict = 'EXCLUDED'; excl = v.exclusion_class; status = EXCLUSION[excl]; }
+    else if (collapsed) { verdict = 'COLLAPSED'; status = 0x41; excl = 'E_H'; }
+    else if (!admitted) { excl = adm_reason || 'E_D'; verdict = 'EXCLUDED'; status = EXCLUSION[excl]; }
+    else { verdict = 'ACCEPTED'; status = 0x00; excl = null; }
+    const cid = 'c_' + body_sha.slice(0, 16);
+    const row = { claim_id: cid, ts: now_s(), author, witness, kind, claim_text: text, body_sha256: body_sha, scope,
+      constraints_json: py_dumps(boundary.constraints || [], false), boundary_json, boundary_ok: v.boundary_ok,
+      pathway_json: py_dumps(pathway, true), pathway_ok: v.pathway_ok, payload_ref, payload_sha256, payload_ok: v.payload_ok,
+      lineage_depth: v.lineage_depth, lineage_ok: v.lineage_ok, adm_ok: admitted ? 1 : 0, exclusion_class: excl,
+      kappa: tg('kappa'), delta_cap: tg('delta_cap'), rho: tg('rho'), ident: tg('ident'), delta_min: tg('delta_min'),
+      u_m: tg('u_m'), theta_m: theta, e_m, verdict, note: note === undefined ? null : note };
+    const errs = validate('claims', row); if (errs.length) throw new Error('claim row violates schema: ' + errs.join('; '));
+    const edges = parents.filter(pid => claim_meta.has(pid)).map(pid => ({ child: cid, parent: pid }));   // only parents that exist
+    const tx = db.transaction(['claims', 'lineage_edges', '_order'], 'readwrite');
+    tx.objectStore('claims').add(row);
+    for (const e of edges) tx.objectStore('lineage_edges').put(e);                           // INSERT OR IGNORE (same key = same row)
+    tx.objectStore('_order').add({ claim_id: cid, source_rowid: null });
     await done(tx);
-    last_claim_by_author.set(author, claim.claim_id);
-    add_doc(claim.claim_id, claim.kind + ' ' + claim.author + ' ' + claim.claim_text + ' ' + payload_json.slice(0, 4000));
-    return { claim, duplicate: false };
+    note_claim(row); for (const e of edges) note_edge(e); add_doc(cid, doc_text(row));
+    return { claim_id: cid, verdict, status, status_name: STATUS[status], idempotent: false, exclusion_class: excl, e_m, theta, row };
+  }
+  // ---- memory_ingest.store_payload (bytes kept in _payloads under the ref the file would have) ----
+  async function store_payload(body) {
+    let digest = await sha256_hex(body); const truncated = body.length > MAX_PAYLOAD;
+    if (truncated) { body = body.slice(0, MAX_PAYLOAD); digest = await sha256_hex(body); }
+    const ref = payload_root + '/' + digest.slice(0, 2) + '/' + digest;
+    const db = await open(); const st = db.transaction('_payloads', 'readwrite'); const s = st.objectStore('_payloads');
+    const have = await req(s.get(ref)); if (!have) s.put({ ref, sha256: digest, bytes: body, size: body.length }); await done(st);
+    return [ref, digest, truncated];
+  }
+  // ---- memory_ingest.state / save_state ----
+  async function get_state(source) { const db = await open(); const r = await req(db.transaction('ingest_state').objectStore('ingest_state').get(source)); return r ? [r.last_key, r.rows_ingested] : [null, 0]; }
+  async function save_state(source, last_key, n) {
+    const db = await open(), ts = now_ms(), row = { source, last_key: String(last_key), last_ts: ts, rows_ingested: n, updated_ts: ts };
+    const tx = db.transaction('ingest_state', 'readwrite'); tx.objectStore('ingest_state').put(row); await done(tx); return row;
+  }
+  // ---- memory_ingest.ingest_one, for one client event; `payload` is an object (json.dumps(d, sort_keys=True)), a string or bytes ----
+  function payload_bytes_of(p) {
+    if (p instanceof Uint8Array) return p; if (typeof p === 'string') return utf8(p);
+    return utf8(py_dumps(p === undefined ? null : p, true));
+  }
+  function ingest(ev = {}) { return serial(() => ingest_now(ev)); }
+  async function ingest_now({ source = 'client', author = 'client', kind = 'event', text = '', scope = null, payload = null, initial_state = null,
+    checkpoint = null, last_key = null, witness = WRITER, parents = undefined, tensor = TENSOR, operators = [] } = {}) {
+    scope = scope || ('client:' + author);
+    const [, n] = await get_state(source);
+    const [ref, digest, truncated] = await store_payload(payload_bytes_of(payload));
+    const parent = last_by_scope.get(scope) || null;                                           // last_claim(con, scope)
+    const boundary = { scope, constraints: ['source=' + source], bridge_allowed: [],
+      bounds: Object.fromEntries(BOUNDS_KEYS.map(k => [k, [F(BOUNDS[k][0]), F(BOUNDS[k][1])]])) };
+    const pathway = { initial_state: initial_state || (source + ' ' + (last_key ?? n + 1)), operators, checkpoints: [checkpoint ?? now_ms()] };
+    const res = await add_claim({ author, witness, kind, text: py_slice_cp(String(text), 4000), scope, boundary, pathway,
+      payload_ref: ref, payload_sha256: digest, parents: parents !== undefined ? parents : (parent ? [parent] : []),
+      tensor: Object.fromEntries(Object.entries(tensor || {}).map(([k, x]) => [k, x instanceof PyFloat ? x : F(x)])),
+      note: truncated ? 'truncated_payload>=' + MAX_PAYLOAD + 'B' : null });
+    await save_state(source, last_key ?? n + 1, n + 1);                                        // count += 1 for every row consumed
+    return { ...res, payload: { ref, sha256: digest, truncated } };
   }
 
-  async function load_index(idb) {
-    const db = await open(idb);
-    const all = await req(db.transaction('claims').objectStore('claims').getAll());
-    all.sort((a, b) => (a.ts < b.ts ? -1 : 1));
-    for (const c of all) { add_doc(c.claim_id, c.kind + ' ' + c.author + ' ' + c.claim_text + ' ' + (c.payload_json || '').slice(0, 4000)); last_claim_by_author.set(c.author, c.claim_id); }
-    return all.length;
+  // ---- witnesses / recovery_events (no writer exists on the machine; columns filled as the schema declares them) ----
+  function add_witness(name, public_key_b64) { return serial(async () => {
+    const db = await open(), row = { name, public_key_b64, added_ts: now_s() }, errs = validate('witnesses', row);
+    if (errs.length) throw new Error('witness row violates schema: ' + errs.join('; '));
+    const have = await req(db.transaction('witnesses').objectStore('witnesses').get(name)); if (have) return { row: have, inserted: false };
+    const tx = db.transaction('witnesses', 'readwrite'); tx.objectStore('witnesses').add(row); await done(tx); return { row, inserted: true };
+  }); }
+  function add_recovery_event({ claim_id, exclusion_class, lawful_sequence, declared_loss }) { return serial(async () => {
+    const db = await open(), c = await req(db.transaction('claims').objectStore('claims').get(claim_id));
+    if (!c) throw new Error('recovery_events.claim_id REFERENCES claims(claim_id): no claim ' + claim_id);
+    const [ok] = adm_m({ ...c, parents: parents_of.get(claim_id) || [] });
+    const row = { claim_id, ts: now_s(), exclusion_class, lawful_sequence_json: py_dumps(lawful_sequence ?? [], true), declared_loss, adm_recheck_ok: ok ? 1 : 0 };
+    const errs = validate('recovery_events', row); if (errs.length) throw new Error('recovery row violates schema: ' + errs.join('; '));
+    const tx = db.transaction('recovery_events', 'readwrite'); tx.objectStore('recovery_events').add(row); await done(tx); return row;
+  }); }
+
+  // ---- import: JSONL written by 2026-12-01_memory-sqlite3-to-client-jsonl.py, or this client's own export ----
+  let last_import = null;
+  function import_jsonl(text) { return serial(() => import_now(text)); }
+  async function import_now(text) {
+    const t0 = Date.now(), db = await open();
+    const sum = { meta: null, tables: {}, payloads: { read: 0, put: 0, bad_hash: 0 }, errors: [], done: false };
+    for (const t of TABLES) sum.tables[t] = { read: 0, put: 0, identical_existing: 0, conflicts: 0, invalid: 0 };
+    const rows = Object.fromEntries(TABLES.map(t => [t, []])), payloads = [];
+    let ln = 0;
+    for (const line of String(text).split('\n')) { ln++; if (!line.trim()) continue;
+      let o; try { o = JSON.parse(line); } catch (e) { sum.errors.push('line ' + ln + ': ' + e.message); continue; }
+      if (o.meta) { sum.meta = o.meta; continue; }
+      if (o.payload) { payloads.push(o.payload); continue; }
+      if (!SCHEMA[o.table]) { sum.errors.push('line ' + ln + ': unknown table ' + o.table); continue; }
+      const row = { ...o.row }; sum.tables[o.table].read++;
+      const errs = validate(o.table, row);
+      if (errs.length) { sum.tables[o.table].invalid++; sum.errors.push('line ' + ln + ' ' + o.table + ': ' + errs.join('; ')); continue; }
+      rows[o.table].push({ rowid: o.rowid ?? null, row: row_in_order(o.table, row) });
+    }
+    for (const t of TABLES) rows[t].sort((a, b) => (a.rowid ?? 0) - (b.rowid ?? 0));
+    for (const p of payloads) { sum.payloads.read++; const bytes = unb64(p.bytes_b64);
+      if (await sha256_hex(bytes) !== p.sha256) { sum.payloads.bad_hash++; continue; }
+      const tx = db.transaction('_payloads', 'readwrite'); tx.objectStore('_payloads').put({ ref: p.ref, sha256: p.sha256, bytes, size: bytes.length }); await done(tx); sum.payloads.put++; }
+    for (const t of TABLES) {
+      const key = SCHEMA[t].key, keyOf = r => Array.isArray(key) ? key.map(k => r[k]) : r[key];
+      for (let i = 0; i < rows[t].length; i += 400) {
+        const chunk = rows[t].slice(i, i + 400);
+        const ro = db.transaction(t).objectStore(t), have = [];
+        for (const { row } of chunk) have.push(await req(ro.get(keyOf(row))));
+        const body_seen = [];
+        if (t === 'claims') { const ix = db.transaction('claims').objectStore('claims').index('body_sha256'); for (const { row } of chunk) body_seen.push(await req(ix.get(row.body_sha256))); }
+        const stores = t === 'claims' ? ['claims', '_order'] : [t];
+        const tx = db.transaction(stores, 'readwrite'), added = [];
+        chunk.forEach(({ rowid, row }, j) => {
+          const h = have[j];
+          if (h) { if (same_row(t, h, row)) sum.tables[t].identical_existing++; else { sum.tables[t].conflicts++; sum.errors.push(t + ' ' + JSON.stringify(keyOf(row)) + ': existing row differs; kept existing'); } return; }
+          if (t === 'claims' && body_seen[j]) { sum.tables[t].conflicts++; sum.errors.push('claims ' + row.claim_id + ': body_sha256 already held by ' + body_seen[j].claim_id); return; }
+          tx.objectStore(t).add(row); if (t === 'claims') tx.objectStore('_order').add({ claim_id: row.claim_id, source_rowid: rowid });
+          added.push(row);
+        });
+        await done(tx);
+        sum.tables[t].put += added.length;
+        if (t === 'claims') for (const r of added) { note_claim(r); add_doc(r.claim_id, doc_text(r)); }
+        if (t === 'lineage_edges') for (const r of added) note_edge(r);
+      }
+    }
+    sum.ms = Date.now() - t0; sum.done = true; sum.counts = await counts(); last_import = sum; api.last_import = sum;
+    return sum;
   }
-  async function search(query, limit = 20, idb = null) {
-    const db = await open(idb); const st = db.transaction('claims').objectStore('claims');
-    const out = []; for (const [id, s] of search_ids(query, limit)) { const c = await req(st.get(id)); if (c) out.push({ score: +s.toFixed(4), claim: c }); }
+
+  // ---- loading the in-memory mirrors ----
+  async function load_index() {
+    const db = await open();
+    const order = await req(db.transaction('_order').objectStore('_order').getAll());
+    const cs = db.transaction('claims').objectStore('claims');
+    const all = new Map((await req(cs.getAll())).map(c => [c.claim_id, c]));
+    for (const o of order) { const c = all.get(o.claim_id); if (c) { note_claim(c); add_doc(c.claim_id, doc_text(c)); all.delete(o.claim_id); } }
+    for (const c of all.values()) { note_claim(c); add_doc(c.claim_id, doc_text(c)); }   // rows without an order entry (none expected)
+    for (const e of await req(db.transaction('lineage_edges').objectStore('lineage_edges').getAll())) note_edge(e);
+    const pr = await req(db.transaction('_meta').objectStore('_meta').get('payload_root')); if (pr) payload_root = pr.value;
+    return claim_meta.size;
+  }
+  async function seed_operators() {                        // memgov.connect -> schema.sql INSERT OR IGNORE INTO operators
+    const db = await open(), s0 = db.transaction('operators').objectStore('operators'), have = [];
+    for (const [op] of OPERATORS_SEED) have.push(await req(s0.get(op)));
+    const tx = db.transaction('operators', 'readwrite');
+    OPERATORS_SEED.forEach(([op, loss_class, semantics], i) => { if (!have[i]) tx.objectStore('operators').add({ op, loss_class, semantics }); });
+    await done(tx);
+  }
+  async function configure(o = {}) {
+    if (o.indexedDB) { factory = o.indexedDB; dbp = null; }
+    if (o.payload_root) { payload_root = String(o.payload_root).replace(/\/+$/, ''); const db = await open(); const tx = db.transaction('_meta', 'readwrite'); tx.objectStore('_meta').put({ key: 'payload_root', value: payload_root }); await done(tx); }
+    return { db: DB_NAME, payload_root };
+  }
+  async function search(query, limit = 20) {
+    const db = await open(), st = db.transaction('claims').objectStore('claims'), out = [];
+    for (const [id, s] of search_ids(query, limit)) { const c = await req(st.get(id)); if (c) out.push({ score: +s.toFixed(4), claim: c }); }
     return out;
   }
-  async function counts(idb) {
-    const db = await open(idb); const out = {};
-    for (const t of Object.keys(TABLES)) out[t] = await req(db.transaction(t).objectStore(t).count());
-    return out;
+  async function counts() { const db = await open(), out = {}; for (const t of TABLES) out[t] = await req(db.transaction(t).objectStore(t).count()); return out; }
+
+  // ---- export: SQL for memory.sqlite3 (real column order, typed literals) + JSONL (rows + payload bytes) ----
+  function sql_literal(col, v) {
+    if (v === null || v === undefined) return 'NULL';
+    if (col.type === 'INTEGER') return String(v);
+    if (col.type === 'REAL') return py_float_repr(Number(v));
+    const s = String(v), q = x => "'" + x.replace(/'/g, "''") + "'";
+    return s.includes('\u0000') ? s.split('\u0000').map(q).join('||char(0)||') : q(s);
   }
-  function sql_value(v) { return v === null || v === undefined ? 'NULL' : typeof v === 'number' ? String(v) : "'" + String(v).replace(/'/g, "''") + "'"; }
-  async function export_all(idb) {
-    const db = await open(idb); const jsonl = [], sql = ['-- ProofBundle client memory export, ' + new Date().toISOString() + ', for the memory.sqlite3 schema', 'BEGIN;'];
-    for (const t of Object.keys(TABLES)) for (const r of await req(db.transaction(t).objectStore(t).getAll())) {
-      jsonl.push(canonical({ table: t, row: r }));
-      const cols = Object.keys(r).sort(); sql.push('INSERT OR IGNORE INTO ' + t + ' (' + cols.join(', ') + ') VALUES (' + cols.map(c => sql_value(typeof r[c] === 'object' ? canonical(r[c]) : r[c])).join(', ') + ');');
+  async function export_all() {
+    const db = await open(), when = new Date().toISOString(), c = await counts();
+    const sql = ['-- ProofBundle client memory export ' + when + ' (pb-memory-store.v3-real-schema.js); tables and columns of memory.sqlite3 (memgov schema.sql + ingest_state)', 'BEGIN;'];
+    const jsonl = [JSON.stringify({ meta: { format: 'pb-memory-export-1', writer: WRITER, created: when, idb: DB_NAME, payload_root, counts: c } })];
+    const order = await req(db.transaction('_order').objectStore('_order').getAll());
+    const rank = new Map(order.map((o, i) => [o.claim_id, i]));
+    for (const t of EXPORT_ORDER) {
+      let rs = await req(db.transaction(t).objectStore(t).getAll());
+      if (t === 'claims') rs.sort((a, b) => (rank.get(a.claim_id) ?? 1e15) - (rank.get(b.claim_id) ?? 1e15));
+      if (t === 'operators') { const seedrank = new Map(OPERATORS_SEED.map(([op], i) => [op, i])); rs.sort((a, b) => (seedrank.get(a.op) ?? 1e9) - (seedrank.get(b.op) ?? 1e9) || (a.op < b.op ? -1 : 1)); }
+      if (t === 'lineage_edges') rs.sort((a, b) => (rank.get(a.child) ?? 1e15) - (rank.get(b.child) ?? 1e15) || (a.parent < b.parent ? -1 : 1));
+      const cols = SCHEMA[t].cols, names = cols.map(x => x.name).join(', ');
+      for (const r of rs) {
+        jsonl.push(JSON.stringify({ table: t, row: row_in_order(t, r) }));
+        const vals = cols.map(col => sql_literal(col, r[col.name])).join(', ');
+        if (t === 'ingest_state') sql.push('INSERT INTO ingest_state (' + names + ') VALUES (' + vals + ') ON CONFLICT(source) DO UPDATE SET last_key=excluded.last_key, last_ts=excluded.last_ts, rows_ingested=excluded.rows_ingested, updated_ts=excluded.updated_ts;');
+        else sql.push('INSERT OR IGNORE INTO ' + t + ' (' + names + ') VALUES (' + vals + ');');
+      }
     }
     sql.push('COMMIT;');
-    return { jsonl: jsonl.join('\n') + '\n', sql: sql.join('\n') + '\n', jsonl_sha256: await sha256(jsonl.join('\n') + '\n') };
+    for (const p of await req(db.transaction('_payloads').objectStore('_payloads').getAll())) jsonl.push(JSON.stringify({ payload: { ref: p.ref, sha256: p.sha256, size: p.size, bytes_b64: b64(p.bytes) } }));
+    const sql_text = sql.join('\n') + '\n', jsonl_text = jsonl.join('\n') + '\n';
+    return { sql: sql_text, jsonl: jsonl_text, sql_sha256: await sha256_hex(utf8(sql_text)), jsonl_sha256: await sha256_hex(utf8(jsonl_text)), counts: c };
   }
 
   // ---- automatic ingestion: wrap the client's own action points; the wrapped function's behaviour is unchanged ----
@@ -21878,33 +22244,35 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     const f = obj[name];
     const w = async function (...args) {
       const r = await f.apply(this, args);
-      try { const d = describe(args, r); if (d) await ingest(d); } catch (e) { console.warn('pb-memory ingest failed', name, e); }
+      try { const d = describe(args, r); if (d) await ingest({ source: 'client:' + name, ...d }); } catch (e) { console.warn('pb-memory ingest failed', name, e); }
       return r;
     };
     w.__pb_memory = true; obj[name] = w; return true;
   }
+  const chain_event = e => ({ source: 'client:chain', author: 'action-chain', kind: (e && e.action) || 'action',
+    text: [e && e.action, e && e.ref, e && e.note].filter(Boolean).join(' '), payload: e,
+    last_key: e && e.seq, initial_state: 'chain seq ' + (e && e.seq), checkpoint: (e && e.ts) || null });
   function attach() {
     const li = root.pb_local_identity, hooked = [];
     if (li) {
-      wrap(li, 'register_agent', (a, r) => ({ author: a[0]?.agent_id || 'agent', kind: 'registration', text: 'registered ' + (a[0]?.agent_id || '') + ' session ' + (a[0]?.session_id || '') + ' fingerprint ' + (r?.identity?.fingerprint_sha256 || ''), payload: { identity: r?.identity, identity_ots: r?.identity_ots || null } })) && hooked.push('register_agent');
-      wrap(li, 'sign_agent_envelope', (a, r) => ({ author: a[0]?.agent_id || 'agent', kind: 'message', text: 'envelope to ' + (a[0]?.recipients || []).join(',') + ' type ' + (a[0]?.payload_type || '') + ' ' + (r?.payload?.encrypted ? '[encrypted]' : canonical(a[0]?.payload).slice(0, 2000)), payload: { envelope_signature: r?.signature, seq: a[0]?.seq, prev_hash: a[0]?.prev_hash } })) && hooked.push('sign_agent_envelope');
-      wrap(li, 'sign_agent_intent', (a, r) => ({ author: a[0]?.agent_id || 'agent', kind: 'message', text: 'signed message to ' + (a[0]?.recipients || []).join(','), payload: { id: r?.intent_id, signature: r?.signature } })) && hooked.push('sign_agent_intent');
-      wrap(li, 'seal_payload', (a, r) => ({ author: 'browser-custody', kind: 'seal', text: 'sealed bundle ' + (r?.hdr?.bundle_id || ''), payload: { hdr: r?.hdr, merkle_root: r?.merkleRoot || r?.merkle_root || null } })) && hooked.push('seal_payload');
+      wrap(li, 'register_agent', (a, r) => ({ author: a[0]?.agent_id || 'agent', kind: 'registration', text: 'registered ' + (a[0]?.agent_id || '') + ' session ' + (a[0]?.session_id || '') + ' fingerprint ' + (r?.identity?.fingerprint_sha256 || ''), payload: { identity: r?.identity, identity_ots: r?.identity_ots || null }, checkpoint: r?.identity?.registered_at || null })) && hooked.push('register_agent');
+      wrap(li, 'sign_agent_envelope', (a, r) => ({ author: a[0]?.agent_id || 'agent', kind: 'message', text: 'envelope to ' + (a[0]?.recipients || []).join(',') + ' type ' + (a[0]?.payload_type || '') + ' ' + (r?.payload?.encrypted ? '[encrypted]' : py_dumps(a[0]?.payload, true).slice(0, 2000)), payload: r, last_key: a[0]?.seq, checkpoint: r?.timestamp || null })) && hooked.push('sign_agent_envelope');
+      wrap(li, 'sign_agent_intent', (a, r) => ({ author: a[0]?.agent_id || 'agent', kind: 'message', text: 'signed message to ' + (a[0]?.recipients || []).join(',') + ' intent ' + (r?.intent_id || ''), payload: r, checkpoint: r?.timestamp || null })) && hooked.push('sign_agent_intent');
+      wrap(li, 'seal_payload', (a, r) => ({ author: 'browser-custody', kind: 'seal', text: 'sealed bundle ' + (r?.hdr?.bundle_id || ''), payload: r, checkpoint: r?.meta?.created_at || null })) && hooked.push('seal_payload');
     }
-    // The client's action log is the global function chain_append(action, ref, note) -> entry; pb_state is a
-    // script-scope const (not on window) and pb_state.chain is reassigned on load/import/reset, so the hook goes on
-    // the function, which every chain write passes through.
+    // chain_append(action, ref, note) -> entry is a global function; pb_state is script-scope (not on window) and
+    // pb_state.chain is reassigned on load/import/reset, so the hook goes on the function every chain write passes through.
     if (typeof root.chain_append === 'function' && !root.chain_append.__pb_memory) {
       const orig = root.chain_append;
       const w = async function (...a) { const e = await orig.apply(this, a);
-        try { await ingest({ author: 'action-chain', kind: (e && e.action) || 'action', text: [e && e.action, e && e.ref, e && e.note].filter(Boolean).join(' '), payload: e, ts: e && e.ts }); } catch (x) { console.warn('pb-memory ingest failed', 'chain_append', x); }
+        try { await ingest(chain_event(e)); } catch (x) { console.warn('pb-memory ingest failed', 'chain_append', x); }
         return e; };
       w.__pb_memory = true; root.chain_append = w; hooked.push('chain_append');
     }
     const st = root.pb_state;
-    if (st && Array.isArray(st.chain) && !st.chain.__pb_memory) {
+    if (st && Array.isArray(st.chain) && !st.chain.__pb_memory) {   // same body as the chain_append hook, so the same entry twice is one row
       const push = st.chain.push.bind(st.chain);
-      st.chain.push = function (...items) { const n = push(...items); for (const e of items) ingest({ author: 'action-chain', kind: e.action || 'action', text: (e.action || '') + ' ' + (e.ref || '') + ' ' + (e.note || ''), payload: e }).catch(() => {}); return n; };
+      st.chain.push = function (...items) { const n = push(...items); for (const e of items) ingest(chain_event(e)).catch(() => {}); return n; };
       st.chain.__pb_memory = true; hooked.push('pb_state.chain');
     }
     return hooked;
@@ -21914,22 +22282,321 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   async function render(host) {
     host = host || (root.document && root.document.getElementById('pb-memory-panel')); if (!host) return;
     const c = await counts();
-    host.innerHTML = '<p id="pb-memory-counts"><strong>' + c.claims + ' records</strong>, ' + c.lineage_edges + ' lineage edges, ' + c.ingest_state + ' sources. Stored in this browser (IndexedDB), offline, same tables as memory.sqlite3.</p>'
-      + '<form id="pb-memory-search-form"><input id="pb-memory-q" type="search" placeholder="Search memory" style="width:60%"> <button class="btn btn-secondary btn-sm">Search</button> <button type="button" class="btn btn-secondary btn-sm" id="pb-memory-export">Export (JSONL + SQL)</button></form><div id="pb-memory-results"></div>';
+    host.innerHTML = '<p id="pb-memory-counts"><strong>' + c.claims + ' claims</strong>, ' + c.lineage_edges + ' lineage edges, ' + c.operators + ' operators, '
+      + c.witnesses + ' witnesses, ' + c.ingest_state + ' ingest sources, ' + c.recovery_events + ' recovery events. Stored in this browser (IndexedDB '
+      + DB_NAME + '), offline, in the tables and columns of memory.sqlite3. Payload root: <span class="mono">' + payload_root.replace(/[&<>"]/g, '') + '</span>.</p>'
+      + '<form id="pb-memory-search-form"><input id="pb-memory-q" type="search" placeholder="Search memory" style="width:50%"> <button class="btn btn-secondary btn-sm">Search</button> '
+      + '<button type="button" class="btn btn-secondary btn-sm" id="pb-memory-export">Export (SQL + JSONL)</button> '
+      + '<label class="btn btn-secondary btn-sm">Import memory.sqlite3 JSONL <input type="file" id="pb-memory-import" accept=".jsonl,application/jsonl,.json,.txt" style="display:none"></label></form>'
+      + '<div id="pb-memory-import-status"></div><div id="pb-memory-results"></div>';
+    const esc = s => String(s ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
     host.querySelector('#pb-memory-search-form').onsubmit = async ev => { ev.preventDefault(); const q = host.querySelector('#pb-memory-q').value; const rs = await search(q, 25);
-      const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
-      host.querySelector('#pb-memory-results').innerHTML = '<table class="mini-table"><thead><tr><th>score</th><th>time</th><th>author</th><th>kind</th><th>record</th><th>sha256</th></tr></thead><tbody>' + rs.map(r => '<tr><td>' + r.score + '</td><td class="mono">' + esc(r.claim.ts) + '</td><td>' + esc(r.claim.author) + '</td><td>' + esc(r.claim.kind) + '</td><td>' + esc(r.claim.claim_text.slice(0, 400)) + '</td><td class="mono">' + r.claim.body_sha256.slice(0, 16) + '…</td></tr>').join('') + '</tbody></table>'; };
-    host.querySelector('#pb-memory-export').onclick = async () => { const x = await export_all(); for (const [name, text, type] of [['proofbundle-memory.jsonl', x.jsonl, 'application/jsonl'], ['proofbundle-memory.sql', x.sql, 'application/sql']]) { const a = root.document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); } };
+      host.querySelector('#pb-memory-results').innerHTML = '<table class="mini-table"><thead><tr><th>score</th><th>ts</th><th>scope</th><th>author</th><th>kind</th><th>verdict</th><th>claim_text</th><th>body_sha256</th></tr></thead><tbody>'
+        + rs.map(r => '<tr><td>' + r.score + '</td><td class="mono">' + esc(r.claim.ts) + '</td><td>' + esc(r.claim.scope) + '</td><td>' + esc(r.claim.author) + '</td><td>' + esc(r.claim.kind) + '</td><td>' + esc(r.claim.verdict) + (r.claim.exclusion_class ? ' ' + esc(r.claim.exclusion_class) : '') + '</td><td>' + esc(r.claim.claim_text.slice(0, 400)) + '</td><td class="mono">' + esc(r.claim.body_sha256.slice(0, 16)) + '…</td></tr>').join('') + '</tbody></table>'; };
+    host.querySelector('#pb-memory-export').onclick = async () => { const x = await export_all(); for (const [name, text, type] of [['proofbundle-memory.sql', x.sql, 'application/sql'], ['proofbundle-memory.jsonl', x.jsonl, 'application/jsonl']]) { const a = root.document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); } };
+    host.querySelector('#pb-memory-import').onchange = async ev => { const f = ev.target.files && ev.target.files[0]; if (!f) return;
+      const s = host.querySelector('#pb-memory-import-status'); s.textContent = 'importing ' + f.name + ' (' + f.size + ' bytes)…';
+      try { const r = await import_jsonl(await f.text()); s.textContent = 'imported ' + f.name + ': ' + TABLES.map(t => t + ' ' + r.tables[t].put + ' new / ' + r.tables[t].identical_existing + ' already held / ' + r.tables[t].conflicts + ' conflicts / ' + r.tables[t].invalid + ' invalid').join('; ') + (r.errors.length ? '; ' + r.errors.length + ' errors (first: ' + r.errors[0] + ')' : '; 0 errors');
+        const keep = s.textContent; await render(host); host.querySelector('#pb-memory-import-status').textContent = keep; }
+      catch (e) { s.textContent = 'import failed: ' + e.message; api.last_import = { done: true, failed: String(e && e.message) }; } };
   }
 
-  const api = { open, ingest, search, counts, export_all, load_index, attach, render, canonical, _index: index, TABLES };
+  async function start() {
+    if (root.pb_memory_config) await configure(root.pb_memory_config);   // pre-start configuration (e.g. payload_root), set before the page's scripts run
+    await open(); await seed_operators(); await load_index();
+    const h = attach();
+    const s = await ingest({ source: 'client:session', author: 'pb-memory', kind: 'session', text: 'client session opened; automatic ingestion attached to: ' + h.join(', '), payload: { hooked: h, opened: now_ms() } });
+    await render();
+    return { hooked: h, session: s };
+  }
+  const api = { open, configure, start, ingest, add_claim, verify, adm_m, add_witness, add_recovery_event, import_jsonl, export_all, search, counts,
+    load_index, attach, render, py_dumps, canon, py_float_repr, PyFloat, SCHEMA, TABLES, TENSOR, BOUNDS, MEMORY_OPS, OPERATORS_SEED, WRITER, MAX_PAYLOAD,
+    last_import: null, ready: null, _index: index, _maps: { claim_meta, parents_of, last_by_scope } };
   root.pb_memory = api;
   if (root.document) {
-    const start = async () => { try { await load_index(); const h = attach(); await ingest({ author: 'pb-memory', kind: 'session', text: 'client session opened; automatic ingestion attached to: ' + h.join(', '), payload: { hooked: h } }); await render(); } catch (e) { console.warn('pb-memory start failed', e); } };
-    if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', () => setTimeout(start, 0)); else setTimeout(start, 0);
+    const go = () => { api.ready = start().then(r => (api.started = r), e => { console.warn('pb-memory start failed', e); api.start_error = String(e && e.stack || e); throw e; }); api.ready.catch(() => {}); };
+    if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', () => setTimeout(go, 0)); else setTimeout(go, 0);
   }
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script id="pb-verifier-relay">
+/* 2026-12-01 claude-opus-5-5 (verifier-relay lane): the browser client is the verifier relay.
+ * Assembled from pieces already in the client: pb_local_identity (agent registry in IndexedDB
+ * 'identities', custody sign_event, keep_identity/put/database, the new allow-listed sign_domain),
+ * pb_core Ed25519 / ML-DSA-65 / X25519 / HKDF-SHA256 / ChaCha20-Poly1305 / AES-256-GCM / SHA-256,
+ * canonical_json, parse_native_json, b64u_encode/b64u_decode, utf8, native_random, chain_append.
+ *
+ * Bus folder layout (chosen with showDirectoryPicker, readwrite):
+ *   outbox/<any>.json             PB-AGENT-1 envelopes written by agents
+ *   registry/<agent_id>.json      optional {agent_id, enc_pubkey: 64 hex X25519} used for re-encryption
+ *   verifier.json                 this verifier's public keys, dual-signed (written once)
+ *   verdicts/<seq>.json           PB-VERDICT-1 records, hash-chained, Ed25519 custody + ML-DSA-65
+ *   inbox/<recipient>/<seq>.json  PB-RELAY-1 deliveries of VERIFIED envelopes
+ * Nothing in the folder is overwritten or deleted: every write checks the name is absent first.
+ * No HTTP. Lineage per sender agent_id: first prev_hash 'genesis' with seq 0; each next
+ * prev_hash = hex SHA-256(canonical_json(previous accepted envelope incl. signature)), seq + 1. */
+window.pb_verifier=(()=>{
+ const VERIFIER='PB-VERIFIER-1',VERDICT='PB-VERDICT-1',RELAY='PB-RELAY-1',AGENT='PB-AGENT-1';
+ const KX='x25519-hkdf-sha256-chacha20poly1305-v1',WRAP='PB-VERIFIER-KEY-WRAP-1',KEY_ID='verifier:keys-v1';
+ const SPKI_ED='302a300506032b6570032100',ML='ML-DSA-65';
+ const OUTCOMES=['VERIFIED','MALFORMED','UNSUPPORTED_VERSION','SENDER_UNREGISTERED','KEY_MISMATCH','SIGNATURE_INVALID','PLAINTEXT_HASH_MISMATCH','SEQUENCE_INVALID','DECRYPT_FAILED','RECIPIENT_UNREGISTERED'];
+ const SAFE_ID=/^[A-Za-z0-9][A-Za-z0-9._@:+-]{0,159}$/;
+ const ed=pb_core['crypto/ed25519.mjs'],mldsa=pb_core['crypto/mldsa.mjs'],xk=pb_core['crypto/x25519.mjs'],hk=pb_core['crypto/hkdf.mjs'],cc=pb_core['crypto/chacha20-poly1305.mjs'],gcm=pb_core['crypto/aes256-gcm.mjs'],sh=pb_core['crypto/sha256.mjs'];
+ const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
+ const unhex=s=>{if(typeof s!=='string'||s.length%2||!/^[0-9a-f]*$/i.test(s))throw new Error('not hex');return Uint8Array.from(s.match(/../g)||[],x=>parseInt(x,16));};
+ const is_hex=(s,n)=>typeof s==='string'&&/^[0-9a-f]*$/.test(s)&&(n==null?s.length%2===0:s.length===n);
+ const sha_hex=bytes=>hex(sh.sha256(bytes));
+ const chash=obj=>sha_hex(utf8(canonical_json(obj)));
+ const strict_text=bytes=>new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+
+ /* verifier's own IndexedDB: processed envelope hashes, verdict tip, per-sender lineage tips, verdict copies */
+ const vdb=typeof indexedDB==='undefined'?Promise.reject(new Error('Verifier requires IndexedDB')):new Promise((resolve,reject)=>{const r=indexedDB.open('proofbundle-verifier',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('processed',{keyPath:'key'});d.createObjectStore('state',{keyPath:'id'});d.createObjectStore('verdicts',{keyPath:'seq'});};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+ vdb.catch(()=>{});
+ const req=r=>new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+ async function dget(store,key){const d=await vdb;return req(d.transaction(store).objectStore(store).get(key));}
+ async function dall(store){const d=await vdb;return req(d.transaction(store).objectStore(store).getAll());}
+ async function dput(store,values){const d=await vdb;return new Promise((resolve,reject)=>{const tx=d.transaction(store,'readwrite');for(const v of values)tx.objectStore(store).put(v);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('verifier storage aborted'));});}
+ async function dadd(store,value){const d=await vdb;return new Promise((resolve,reject)=>{const tx=d.transaction(store,'readwrite');tx.objectStore(store).add(value);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('verifier storage aborted'));});}
+
+ /* (1) verifier keys: generated once; private material sealed with AES-256-GCM under
+    HKDF-SHA256(IKM = custody sign_event(WRAP) signature, salt = stored 16 bytes, info = WRAP\0KEY_ID).
+    Ed25519 is deterministic, so the same custody key re-derives the same wrap key. */
+ let keys=null,keys_pending=null,published=null;
+ async function wrap_key(salt){const s=await pb_local_identity.sign_event(WRAP);return hk.hkdf_sha256(b64u_decode(s.signature_b64u),32,salt,utf8(WRAP+'\0'+KEY_ID));}
+ async function identity_record(id){const db=await pb_local_identity.database;return req(db.transaction('identities').objectStore('identities').get(id));}
+ async function load_keys(){
+  const custody=await pb_local_identity.identity();
+  let rec=await identity_record(KEY_ID);
+  if(!rec){
+   const x_priv=native_random(32),x=xk.x25519_keygen(x_priv),m_seed=native_random(32),m=mldsa.mldsa_keygen(m_seed,ML);
+   const salt=native_random(16),iv=native_random(12),k=await wrap_key(salt);
+   const sealed=gcm.aes256gcm_seal(k,iv,utf8(canonical_json({x25519_private_hex:hex(x_priv),mldsa65_seed_hex:hex(m_seed)})),utf8(WRAP+'\0'+KEY_ID));
+   const ct=new Uint8Array(sealed.ciphertext.length+16);ct.set(sealed.ciphertext);ct.set(sealed.tag,sealed.ciphertext.length);
+   const pub={version:VERIFIER,created_at:new Date().toISOString(),custody_signer_id:custody.id,ed25519_custody_public_key_raw_b64u:custody.public_key_raw_b64u,ed25519_custody_spki_hex:SPKI_ED+hex(b64u_decode(custody.public_key_raw_b64u)),x25519_public_hex:hex(x.public_key),kx:KX,mldsa65_public_b64u:b64u_encode(m.public_key),mldsa_parameter:ML,
+    verdict_signing:'Ed25519 (custody) and ML-DSA-65 each over UTF-8(domain || 0x00 || canonical_json(record without signatures)); domain PB-VERDICT-1 for verdicts, PB-VERIFIER-1 for this file',
+    relay_encryption:'agents encrypt payloads to x25519_public_hex with '+KX+' (AAD = kx_salt); VERIFIED payloads are re-encrypted to registry/<agent_id>.json enc_pubkey'};
+   rec=await pb_local_identity.keep_identity({id:KEY_ID,public:pub,wrap_scheme:WRAP+'/HKDF-SHA256(custody sign_event)/AES-256-GCM',wrap_salt_b64u:b64u_encode(salt),wrap_iv_b64u:b64u_encode(iv),wrapped_private_b64u:b64u_encode(ct)});
+  }
+  if(rec.public.ed25519_custody_public_key_raw_b64u!==custody.public_key_raw_b64u)throw new Error('Verifier keys were sealed under a different custody key');
+  const k=await wrap_key(b64u_decode(rec.wrap_salt_b64u)),ct=b64u_decode(rec.wrapped_private_b64u);
+  const secret=parse_native_json(strict_text(gcm.aes256gcm_open(k,b64u_decode(rec.wrap_iv_b64u),ct.subarray(0,ct.length-16),ct.subarray(ct.length-16),utf8(WRAP+'\0'+KEY_ID))));
+  const x_priv=unhex(secret.x25519_private_hex),m=mldsa.mldsa_keygen(unhex(secret.mldsa65_seed_hex),ML);
+  if(hex(xk.x25519_keygen(x_priv).public_key)!==rec.public.x25519_public_hex||b64u_encode(m.public_key)!==rec.public.mldsa65_public_b64u)throw new Error('Verifier key binding mismatch');
+  keys={public:rec.public,x_priv,m_priv:m.private_key,m_pub:m.public_key};
+  return keys;
+ }
+ function init(){if(keys)return Promise.resolve(keys);if(!keys_pending)keys_pending=load_keys().catch(e=>{keys_pending=null;throw e;});return keys_pending;}
+ async function dual_sign(domain,body){
+  const k=await init(),text=canonical_json(body),e=await pb_local_identity.sign_domain(domain,text);
+  const m=mldsa.mldsa_sign(k.m_priv,utf8(domain+'\0'+text),native_random(32),ML);
+  return {domain,message:'UTF-8(domain || 0x00 || canonical_json(record without signatures))',ed25519:{signer_id:e.signer_id,public_key_raw_b64u:e.public_key_raw_b64u,signature_b64u:e.signature_b64u},mldsa65:{parameter:ML,public_key_sha256:sha_hex(k.m_pub),signature_b64u:b64u_encode(m)}};
+ }
+ async function verifier_document(){const k=await init();if(!published)published={...k.public,signatures:await dual_sign(VERIFIER,k.public)};return published;}
+
+ /* folder helpers: write only names that do not exist */
+ async function exists(dir,name){try{await dir.getFileHandle(name);return true;}catch(e){if(e&&e.name==='NotFoundError')return false;throw e;}}
+ async function write_new(dir,name,text){
+  if(await exists(dir,name))throw Object.assign(new Error(name+' already exists in the bus folder; not overwritten'),{code:'EXISTS'});
+  const fh=await dir.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(text);await w.close();
+ }
+ async function read_text(dir,name){try{return await (await (await dir.getFileHandle(name)).getFile()).text();}catch(e){if(e&&e.name==='NotFoundError')return null;throw e;}}
+ async function publish(dir){
+  const doc=await verifier_document(),current=await read_text(dir,'verifier.json');
+  if(current===null){await write_new(dir,'verifier.json',JSON.stringify(doc,null,1));return {file:'verifier.json',state:'written'};}
+  let same=false;try{const p=parse_native_json(current);same=p.x25519_public_hex===doc.x25519_public_hex&&p.mldsa65_public_b64u===doc.mldsa65_public_b64u&&p.ed25519_custody_public_key_raw_b64u===doc.ed25519_custody_public_key_raw_b64u;}catch(e){}
+  if(same)return {file:'verifier.json',state:'present, same keys'};
+  const alt='verifier-'+doc.x25519_public_hex.slice(0,16)+'.json';
+  if(!await exists(dir,alt))await write_new(dir,alt,JSON.stringify(doc,null,1));
+  return {file:alt,state:'verifier.json in this folder holds other keys; left unchanged; this verifier published as '+alt};
+ }
+
+ /* the agent registry the verifier trusts is this browser's pb_local_identity store (register_agent);
+    registry/<id>.json in the folder supplies only an encryption key, and that key is not signature-bound */
+ async function registered_agents(){
+  const db=await pb_local_identity.database,rows=await req(db.transaction('identities').objectStore('identities').getAll()),out=new Map();
+  for(const r of rows){
+   if(typeof r?.id!=='string'||!r.id.startsWith('agent:')||typeof r.identity?.id!=='string'||typeof r.identity?.session_id!=='string')continue;
+   if(r.id!=='agent:'+sha_hex(utf8(canonical_json({agent_id:r.identity.id,session_id:r.identity.session_id}))))continue;
+   if(!out.has(r.identity.id))out.set(r.identity.id,[]);
+   out.get(r.identity.id).push({session_id:r.identity.session_id,raw_hex:hex(b64u_decode(r.identity.public_key_raw_b64u))});
+  }
+  return out;
+ }
+ async function registry_key(registry,agent_id){
+  const text=await read_text(registry,agent_id+'.json');if(text===null)return {enc_pubkey:null,note:'no registry/'+agent_id+'.json'};
+  try{const p=parse_native_json(text);const k=typeof p.enc_pubkey==='string'?p.enc_pubkey.toLowerCase():null;
+   if(p.agent_id!=null&&p.agent_id!==agent_id)return {enc_pubkey:null,note:'registry/'+agent_id+'.json names agent '+String(p.agent_id).slice(0,80)};
+   if(!is_hex(k,64))return {enc_pubkey:null,note:'registry/'+agent_id+'.json has no 64-hex enc_pubkey'};
+   return {enc_pubkey:k,note:'enc_pubkey from registry/'+agent_id+'.json (bus folder file; not bound to the registered identity by a signature)'};
+  }catch(e){return {enc_pubkey:null,note:'registry/'+agent_id+'.json is not JSON'};}
+ }
+ function decrypt_payload(p,x_priv){
+  if(p.kx!==KX)throw new Error('unsupported kx '+String(p.kx).slice(0,80));
+  const eph=unhex(p.encapsulated_key),salt=unhex(p.kx_salt),nonce=unhex(p.nonce),data=unhex(p.ciphertext);
+  if(eph.length!==32||salt.length!==32||nonce.length!==12||data.length<16)throw new Error('encrypted payload field lengths');
+  const shared=xk.x25519_shared(x_priv,eph);if(shared.every(x=>x===0))throw new Error('low-order ephemeral key');
+  const key=hk.hkdf_sha256(shared,32,salt,utf8(KX));
+  return cc.chacha20poly1305_open(key,nonce,data.subarray(0,data.length-16),data.subarray(data.length-16),salt);
+ }
+ function encrypt_payload(plaintext,enc_hex){
+  const peer=unhex(enc_hex),eph=xk.x25519_keygen(native_random(32)),shared=xk.x25519_shared(eph.private_key,peer);
+  if(shared.every(x=>x===0))throw new Error('low-order recipient key');
+  const salt=native_random(32),nonce=native_random(12),key=hk.hkdf_sha256(shared,32,salt,utf8(KX)),s=cc.chacha20poly1305_seal(key,nonce,plaintext,salt);
+  const ct=new Uint8Array(s.ciphertext.length+16);ct.set(s.ciphertext);ct.set(s.tag,s.ciphertext.length);
+  return {encoding:'canonical-json',encrypted:true,kx:KX,ciphertext:hex(ct),encapsulated_key:hex(eph.public_key),nonce:hex(nonce),kx_salt:hex(salt),body:null,recipient_enc_pubkey:enc_hex};
+ }
+
+ /* (2) one determinate outcome per envelope; checks in this order */
+ function classify(text,regs,lineage,k){
+  const R=(outcome,reasons,extra={})=>({outcome,reasons,...extra});
+  let env;try{env=parse_native_json(text);}catch(e){return R('MALFORMED',['not strict JSON: '+String(e.message).slice(0,200)]);}
+  let env_hash;try{env_hash=chash(env);}catch(e){return R('MALFORMED',['not canonicalizable: '+String(e.message).slice(0,200)]);}
+  const X={env,env_hash};
+  if(!env||typeof env!=='object'||Array.isArray(env))return R('MALFORMED',['top level is not an object'],X);
+  if(typeof env.version!=='string')return R('MALFORMED',['version is missing or not a string'],X);
+  if(env.version!==AGENT)return R('UNSUPPORTED_VERSION',['version '+JSON.stringify(env.version).slice(0,80)+' is not '+AGENT],X);
+  const f=env.from,p=env.payload,bad=[];
+  if(!f||typeof f!=='object'||typeof f.agent_id!=='string'||!f.agent_id)bad.push('from.agent_id missing');
+  if(!f||!is_hex(f.pubkey,88)||!f.pubkey.startsWith(SPKI_ED))bad.push('from.pubkey is not a lowercase-hex Ed25519 SPKI');
+  if(!f||typeof f.key_fingerprint!=='string')bad.push('from.key_fingerprint missing');
+  if(!is_hex(env.signature,128))bad.push('signature is not 64 bytes of lowercase hex');
+  if(typeof env.prev_hash!=='string')bad.push('prev_hash is not a string');
+  if(!Array.isArray(env.recipients)||!env.recipients.length||env.recipients.length>64||!env.recipients.every(r=>typeof r==='string'&&SAFE_ID.test(r))||new Set(env.recipients).size!==env.recipients.length)bad.push('recipients must be 1..64 distinct ids matching '+SAFE_ID.source);
+  if(!p||typeof p!=='object'||typeof p.encrypted!=='boolean')bad.push('payload.encrypted missing');
+  else if(!p.encrypted&&(!is_hex(p.plaintext_hash,64)||!('body' in p)))bad.push('plaintext payload needs plaintext_hash (64 hex) and body');
+  else if(p.encrypted&&!['kx','ciphertext','encapsulated_key','nonce','kx_salt'].every(n=>typeof p[n]==='string'))bad.push('encrypted payload needs kx, ciphertext, encapsulated_key, nonce, kx_salt');
+  if(bad.length)return R('MALFORMED',bad,X);
+  const sessions=regs.get(f.agent_id);
+  if(!sessions)return R('SENDER_UNREGISTERED',['agent '+f.agent_id+' has no registration in this browser'],X);
+  const raw=f.pubkey.slice(SPKI_ED.length),fp=sha_hex(unhex(f.pubkey)).slice(0,32),km=[];
+  const match=sessions.find(s=>s.raw_hex===raw);
+  if(!match)km.push('from.pubkey is none of the '+sessions.length+' registered key(s) of '+f.agent_id);
+  if(f.key_fingerprint!==fp)km.push('key_fingerprint '+String(f.key_fingerprint).slice(0,40)+' != SHA-256(from.pubkey)[0:16] '+fp);
+  if(km.length)return R('KEY_MISMATCH',km,X);
+  let sig_ok=false;try{sig_ok=ed.verify(unhex(env.signature),utf8(canonical_json({...env,signature:null})),unhex(raw));}catch(e){sig_ok=false;}
+  if(!sig_ok)return R('SIGNATURE_INVALID',['Ed25519 signature does not verify under the registered key of '+f.agent_id+' (session '+match.session_id+')'],X);
+  if(!p.encrypted){const h=chash(p.body);if(h!==p.plaintext_hash)return R('PLAINTEXT_HASH_MISMATCH',['SHA-256(canonical_json(body)) '+h+' != plaintext_hash '+p.plaintext_hash],X);}
+  const tip=lineage.get(f.agent_id)||null,want_prev=tip?tip.hash:'genesis',want_seq=tip?tip.seq+1:0;
+  if(!Number.isSafeInteger(env.seq)||env.prev_hash!==want_prev||env.seq!==want_seq)return R('SEQUENCE_INVALID',['expected seq '+want_seq+' prev_hash '+want_prev+'; got seq '+JSON.stringify(env.seq)+' prev_hash '+String(env.prev_hash).slice(0,80)],X);
+  const advance={id:'lineage:'+f.agent_id,agent_id:f.agent_id,seq:env.seq,hash:env_hash};
+  const reasons=['signature verifies under the registered key of '+f.agent_id+' (session '+match.session_id+')','lineage seq '+env.seq+' accepted for '+f.agent_id];
+  const unreg=env.recipients.filter(r=>!regs.has(r));
+  if(unreg.length)return R('RECIPIENT_UNREGISTERED',[...reasons,'recipient(s) not registered in this browser: '+unreg.join(', ')],{...X,advance});
+  if(p.encrypted){
+   let pt;try{pt=decrypt_payload(p,k.x_priv);}catch(e){return R('DECRYPT_FAILED',[...reasons,'payload does not decrypt with this verifier\'s X25519 key: '+String(e.message).slice(0,160)],{...X,advance});}
+   let body;try{body=parse_native_json(strict_text(pt));}catch(e){return R('DECRYPT_FAILED',[...reasons,'decrypted payload is not strict UTF-8 JSON'],{...X,advance});}
+   const plaintext_sha256=sha_hex(pt);reasons.push('payload decrypted with this verifier\'s X25519 key; plaintext SHA-256 '+plaintext_sha256+(canonical_json(body)===strict_text(pt)?' (canonical JSON)':' (not canonical JSON)'));
+   return R('VERIFIED',reasons,{...X,advance,plaintext:pt,plaintext_sha256});
+  }
+  reasons.push('plaintext_hash matches canonical body');
+  return R('VERIFIED',reasons,{...X,advance});
+ }
+
+ /* (2)-(4) process the bus folder */
+ let busy=null;
+ function process(dir){if(busy)return busy;busy=run(dir).finally(()=>{busy=null;});return busy;}
+ async function run(dir){
+  const k=await init(),pub=await publish(dir);
+  const outbox=await dir.getDirectoryHandle('outbox',{create:true}),verdicts=await dir.getDirectoryHandle('verdicts',{create:true}),inbox=await dir.getDirectoryHandle('inbox',{create:true}),registry=await dir.getDirectoryHandle('registry',{create:true});
+  const regs=await registered_agents(),items=[];let skipped=0;
+  for await(const [name,h] of outbox.entries()){
+   if(h.kind!=='file'||!name.endsWith('.json'))continue;
+   const text=await (await h.getFile()).text();let key,seq=-1;
+   try{const e=parse_native_json(text);key=chash(e);if(Number.isSafeInteger(e?.seq))seq=e.seq;}catch(e){key='raw:'+sha_hex(utf8(text));}
+   if(await dget('processed',key)){skipped++;continue;}
+   if(items.some(x=>x.key===key)){skipped++;continue;}
+   items.push({name,text,key,seq});
+  }
+  items.sort((a,b)=>a.seq-b.seq||(a.name<b.name?-1:a.name>b.name?1:0));
+  const lineage=new Map((await dall('state')).filter(s=>s.id.startsWith('lineage:')).map(s=>[s.agent_id,s]));
+  let tip=(await dget('state','verdict-tip'))||{id:'verdict-tip',seq:-1,hash:'genesis'};
+  const results=[];
+  for(const it of items){
+   const r=classify(it.text,regs,lineage,k),env=r.env&&typeof r.env==='object'&&!Array.isArray(r.env)?r.env:null;
+   const seq=tip.seq+1,relay=[];
+   if(r.outcome==='VERIFIED'){
+    for(const rid of env.recipients){
+     if(!env.payload.encrypted){relay.push({recipient:rid,status:'delivered',mode:'as-received',file:'inbox/'+rid+'/'+seq+'.json'});continue;}
+     const rk=await registry_key(registry,rid);
+     if(rk.enc_pubkey)relay.push({recipient:rid,status:'delivered',mode:'re-encrypted',enc_pubkey:rk.enc_pubkey,note:rk.note,file:'inbox/'+rid+'/'+seq+'.json'});
+     else relay.push({recipient:rid,status:'held',mode:'as-received',note:rk.note+'; payload stays encrypted to the verifier',file:'inbox/'+rid+'/'+seq+'.json'});
+    }
+   }
+   const body={version:VERDICT,seq,prev_hash:tip.hash,envelope_hash:r.env_hash||it.key.replace(/^raw:/,''),envelope_hash_basis:r.env_hash?'sha256(canonical_json(envelope))':'sha256(raw file bytes)',source_file:'outbox/'+it.name,
+    from:env&&typeof env.from?.agent_id==='string'?env.from.agent_id:null,to:env&&Array.isArray(env.recipients)?env.recipients.filter(x=>typeof x==='string'):[],
+    envelope_seq:env&&Number.isSafeInteger(env.seq)?env.seq:null,outcome:r.outcome,reasons:r.reasons,plaintext_sha256:r.plaintext_sha256||null,relay,verifier_x25519_public_hex:k.public.x25519_public_hex,ts:new Date().toISOString()};
+   const record={...body,signatures:await dual_sign(VERDICT,body)};
+   await write_new(verdicts,seq+'.json',JSON.stringify(record,null,1));
+   for(const d of relay){
+    const box=await inbox.getDirectoryHandle(d.recipient,{create:true}),delivery={version:RELAY,status:d.status,recipient:d.recipient,verdict:record,envelope:env};
+    if(d.mode==='re-encrypted')delivery.reencrypted_payload=encrypt_payload(r.plaintext,d.enc_pubkey);
+    await write_new(box,seq+'.json',JSON.stringify(delivery,null,1));
+   }
+   const record_hash=chash(record);
+   try{if(typeof chain_append==='function')await chain_append('verify-relay',body.envelope_hash,r.outcome);}catch(e){console.warn('verify-relay chain_append failed',e);}
+   tip={id:'verdict-tip',seq,hash:record_hash};
+   const state=[tip];if(r.advance){lineage.set(r.advance.agent_id,r.advance);state.push(r.advance);}
+   await dput('state',state);
+   await dadd('processed',{key:it.key,envelope_hash:body.envelope_hash,verdict_seq:seq,outcome:r.outcome,source_file:body.source_file,processed_at:body.ts});
+   await dput('verdicts',[{seq,record_hash,outcome:r.outcome,from:body.from,to:body.to,envelope_hash:body.envelope_hash,source_file:body.source_file,ts:body.ts}]);
+   results.push({file:it.name,outcome:r.outcome,verdict_seq:seq,reasons:r.reasons,relay:relay.map(x=>x.recipient+':'+x.status+':'+x.mode)});
+  }
+  return {publish:pub,processed:results.length,skipped_already_processed:skipped,verdict_tip:{seq:tip.seq,hash:tip.hash},results};
+ }
+
+ /* connect_agent without an HTTP endpoint: confirms the local registration and returns the verifier's public keys */
+ async function connect_agent(agent_id,session_id){
+  const reg=await pb_local_identity.agent_registration(agent_id,session_id),doc=await verifier_document();
+  return {transport:'folder-verifier',identity:reg.identity,verifier:doc,note:'Write PB-AGENT-1 envelopes to outbox/ in the bus folder; encrypt payloads to verifier.x25519_public_hex; publish registry/'+agent_id+'.json {agent_id, enc_pubkey} to receive re-encrypted relays.'};
+ }
+
+ /* (5) UI card */
+ let bus=null;
+ const by=id=>document.getElementById(id);
+ function status(t){const el=by('pb-verifier-status');if(el)el.textContent=t;}
+ async function choose(){
+  if(!window.showDirectoryPicker){status('This browser has no folder access (showDirectoryPicker)');return;}
+  try{bus=await showDirectoryPicker({id:'proofbundle-verifier-bus',mode:'readwrite'});await pb_local_identity.put('folders',{id:'verifier-bus-folder',handle:bus});status('Bus folder: '+bus.name);await list();}
+  catch(e){if(e.name!=='AbortError')status(e.message);}
+ }
+ async function restore(){
+  try{const db=await pb_local_identity.database,v=await req(db.transaction('folders').objectStore('folders').get('verifier-bus-folder'));
+   if(v?.handle&&await v.handle.queryPermission({mode:'readwrite'})==='granted'){bus=v.handle;status('Bus folder: '+bus.name);await list();}}catch(e){}
+ }
+ async function process_now(){
+  if(!bus){status('Choose a bus folder first');return null;}
+  try{if(await bus.queryPermission?.({mode:'readwrite'})!=='granted'&&await bus.requestPermission?.({mode:'readwrite'})!=='granted'){status('Write access to the bus folder was not granted');return null;}}catch(e){}
+  status('Processing outbox/ …');
+  try{const r=await process(bus),c={};for(const x of r.results)c[x.outcome]=(c[x.outcome]||0)+1;
+   status('Processed '+r.processed+', skipped '+r.skipped_already_processed+' already processed · '+(Object.entries(c).map(([o,n])=>o+' '+n).join(' · ')||'nothing new')+' · verdict tip '+r.verdict_tip.seq);
+   await list();return r;}catch(e){status('Processing stopped: '+e.message);throw e;}
+ }
+ async function verdict_rows(dir=bus){
+  if(!dir)return (await dall('verdicts')).sort((a,b)=>b.seq-a.seq);
+  let v;try{v=await dir.getDirectoryHandle('verdicts');}catch(e){return [];}
+  const rows=[];for await(const [name,h] of v.entries()){if(h.kind!=='file'||!/^(0|[1-9][0-9]*)\.json$/.test(name))continue;try{const r=parse_native_json(await (await h.getFile()).text());rows.push({seq:r.seq,outcome:r.outcome,from:r.from,to:r.to,envelope_hash:r.envelope_hash,source_file:r.source_file,ts:r.ts});}catch(e){rows.push({seq:Number(name.slice(0,-5)),outcome:'unreadable verdict file',from:null,to:[],envelope_hash:'',source_file:'verdicts/'+name,ts:''});}}
+  return rows.sort((a,b)=>b.seq-a.seq);
+ }
+ async function list(){
+  const box=by('pb-verifier-verdicts');const rows=await verdict_rows();if(!box)return rows;box.replaceChildren();
+  if(!rows.length){box.textContent='No verdicts yet';return rows;}
+  const t=document.createElement('table');t.className='mini-table';const head=document.createElement('tr');for(const h of ['#','outcome','from','to','envelope sha256','source','time']){const th=document.createElement('th');th.textContent=h;head.append(th);}t.append(head);
+  for(const r of rows.slice(0,200)){const tr=document.createElement('tr');for(const v of [r.seq,r.outcome,r.from||'—',(r.to||[]).join(', '),String(r.envelope_hash||'').slice(0,16)+'…',r.source_file,r.ts]){const td=document.createElement('td');td.textContent=String(v);tr.append(td);}t.append(tr);}
+  box.append(t);return rows;
+ }
+ /* bridge console with no HTTP endpoint configured shows this verifier */
+ async function console_refresh(){
+  const tip=(await dget('state','verdict-tip'))||{seq:-1,hash:'genesis'},n=(await dall('verdicts')).length;
+  const st=by('bridge-status');if(st){st.replaceChildren();const b=document.createElement('span');b.className='badge badge-green';b.textContent='folder verifier';st.append(b,' in this browser · no HTTP endpoint configured · bus folder '+(bus?bus.name:'not chosen'));}
+  const set=(id,v)=>{const el=by(id);if(el)el.textContent=v;};
+  set('bridge-health-v','folder');set('bridge-entries-v',String(n));set('bridge-tip-v',tip.seq<0?'genesis':String(tip.seq));set('bridge-root-v',String(tip.hash).slice(0,20)+'…');set('bridge-flow-verifier','this browser · '+(bus?bus.name:'no bus folder'));
+  return {verdicts:n,tip};
+ }
+ setTimeout(()=>{void restore();},0);
+ return {OUTCOMES,init,publish,process,classify_text:async(text)=>{const k=await init();const lineage=new Map((await dall('state')).filter(s=>s.id.startsWith('lineage:')).map(s=>[s.agent_id,s]));const r=classify(text,await registered_agents(),lineage,k);return {outcome:r.outcome,reasons:r.reasons};},connect_agent,verifier_document,choose,restore,process_now,list,verdict_rows,console_refresh,status_text:()=>by('pb-verifier-status')?.textContent||''};
+})();
 
 </script>
 </body>

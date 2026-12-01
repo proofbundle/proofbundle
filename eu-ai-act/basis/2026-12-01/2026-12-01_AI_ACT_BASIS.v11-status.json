@@ -3,11 +3,11 @@
  "label": "v11",
  "derived_by": "claude-opus-5-5 (lane swarm-actpanel) 2026-12-01",
  "inputs": {
-  "basis": "/home/falsealias/ops-logs/2026-12-01_swarm-act-basis/2026-12-01_out/AI_ACT_BASIS.json",
+  "basis": "~/ops-logs/2026-12-01_swarm-act-basis/2026-12-01_out/AI_ACT_BASIS.json",
   "basis_sha256": "115bd47cfad2147179e2d6082ae35954fc437477a6ccddf3e46c7aafbc5e2d73",
   "structural_check": "2026-12-01_v11-act_structural-check_v11.run1.json",
   "structural_check_sha256": "dd979248fe766a5b612d77b941939138e1c17a0092f3737ac9b742d2c0223b12",
-  "client": "/home/falsealias/ops-logs/2026-12-01_claude-opus-5-5_client-build/2026-12-01_proofbundle-client_v11_act-basis-panel.html",
+  "client": "~/ops-logs/2026-12-01_claude-opus-5-5_client-build/2026-12-01_proofbundle-client_v11_act-basis-panel.html",
   "client_sha256": "a128a29ae741a266350b9a78268c28370688632a6ec64454eafeebfe064990d5",
   "checker_sha256": "c08601cbd2ebd306674f9674d067f8104921ba93d42b53630627c5e6ac19c009",
   "probe_sha256": "01d63952542ecbe3e100971d2253a20b6f3554e9270823568a3626c8dcc90b68",
@@ -51,7 +51,7 @@
   },
   "anchor": {
    "exercised": false,
-   "detail": "TypeError: Failed to fetch\n    at ots_submit_to_calendar (file:///home/falsealias/ops-logs/2026-12-01_claude-opus-5-5_client-build/2026-12-01_proofbundle-client_v11_act-basis-panel.html:44653:21)\n    at Object.anchor (file:///home/falsealias/ops-logs/2026-12-01_claude-opus-5-5_client-build/2026-12-01_proofbundle-client_v11_act-basis-panel.html:37952:23)\n    at async <anonymous>:85:88\n    at async ",
+   "detail": "TypeError: Failed to fetch\n    at ots_submit_to_calendar (file://~/ops-logs/2026-12-01_claude-opus-5-5_client-build/2026-12-01_proofbundle-client_v11_act-basis-panel.html:44653:21)\n    at Object.anchor (file://~/ops-logs/2026-12-01_claude-opus-5-5_client-build/2026-12-01_proofbundle-client_v11_act-basis-panel.html:37952:23)\n    at async <anonymous>:85:88\n    at async ",
    "calendar_allowed": true
   },
   "a50": {

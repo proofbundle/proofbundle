@@ -3,11 +3,11 @@
  "label": "v10",
  "derived_by": "claude-opus-5-5 (lane swarm-actpanel) 2026-12-01",
  "inputs": {
-  "basis": "/home/falsealias/ops-logs/2026-12-01_swarm-act-basis/2026-12-01_out/AI_ACT_BASIS.json",
+  "basis": "~/ops-logs/2026-12-01_swarm-act-basis/2026-12-01_out/AI_ACT_BASIS.json",
   "basis_sha256": "115bd47cfad2147179e2d6082ae35954fc437477a6ccddf3e46c7aafbc5e2d73",
   "structural_check": "2026-12-01_v11-act_structural-check_v10.run2.json",
   "structural_check_sha256": "c44e4abdc3d34aaa01bb7151fa37c601a3312661b186f1f3502dd3d66e7e5d8b",
-  "client": "/home/falsealias/ops-logs/2026-12-01_claude-opus-5-5_client-build/2026-12-01_proofbundle-client_v10_hold-relay-memory-ide.html",
+  "client": "~/ops-logs/2026-12-01_claude-opus-5-5_client-build/2026-12-01_proofbundle-client_v10_hold-relay-memory-ide.html",
   "client_sha256": "630e553f6bed3111ffdc6f0a9c9b29d669a595ae92543b423501e17cdcd3d7fb",
   "checker_sha256": "c08601cbd2ebd306674f9674d067f8104921ba93d42b53630627c5e6ac19c009",
   "probe_sha256": "01d63952542ecbe3e100971d2253a20b6f3554e9270823568a3626c8dcc90b68",
@@ -47,7 +47,7 @@
   },
   "anchor": {
    "exercised": false,
-   "detail": "TypeError: Failed to fetch\n    at ots_submit_to_calendar (file:///home/falsealias/ops-logs/2026-12-01_claude-opus-5-5_client-build/2026-12-01_proofbundle-client_v10_hold-relay-memory-ide.html:12732:21)\n    at <anonymous>:30:23\n    at async P (<anonymous>:7:141)\n    at async <anonymous>:28:3",
+   "detail": "TypeError: Failed to fetch\n    at ots_submit_to_calendar (file://~/ops-logs/2026-12-01_claude-opus-5-5_client-build/2026-12-01_proofbundle-client_v10_hold-relay-memory-ide.html:12732:21)\n    at <anonymous>:30:23\n    at async P (<anonymous>:7:141)\n    at async <anonymous>:28:3",
    "calendar_allowed": true
   },
   "a50": {

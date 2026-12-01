@@ -6,6 +6,14 @@ A local application for files, signed receipts, encryption, and verifiable histo
 
 ![ProofBundle application](assets/workspace.png)
 
+## Release of 2026-12-01
+
+The application is now itself the verifier for agent work. Agents register their own public keys with it and propose each action sealed and encrypted to it through a folder the application watches; every proposal receives one determinate outcome, the verdict is hash-chained and signed with both Ed25519 and ML-DSA-65, and the action proceeds only on a verified VERIFIED verdict. There is no HTTP port on this path. The agent workspace of 2026-11-24 is built in as its own tab, and a memory layer mirrors the reference memory.sqlite3 schema in the browser's own storage, so an agent's registrations, messages, seals and action-chain entries are kept and searchable offline. Build notes, checks and hashes are in [release/2026-12-01_client-v11](release/2026-12-01_client-v11/README.md), with the agent-side submitter and adapters in [release/2026-12-01_client-v10/agent-hold](release/2026-12-01_client-v10/agent-hold/).
+
+The EU AI Act panel is built on a classification of the whole Regulation (EU) 2024/1689 as consolidated on 27 July 2026: 1,466 text units across 119 articles and Annexes I to XIV, each with its class, family of obligation, addressees, scenarios and dependency order, and for the 482 units that bind an operator a status derived by calling the application's record functions. The basis, its generator, the fetch command and the expected source hash are in [eu-ai-act/basis/2026-12-01](eu-ai-act/basis/2026-12-01/README.md). Article 50(2) marking is carried in the output itself for text, PNG and JPEG and is signed only with a registered provider key. ProofBundle produces and verifies evidence records; it does not certify legal compliance.
+
+The algorithm registry of 2026-12-01 records 1,248 entries and 430,211 recorded results over 40,942 distinct vectors, with the counting formula in the matrix header: [registry/2026-12-01](registry/2026-12-01/2026-12-01_registry-README.md). Every file this release adds or changes is listed with its SHA-256, SHA3-384 and BLAKE3 digests, a Merkle root over that manifest, and an OpenTimestamps proof per file: [release/2026-12-01_attestation](release/2026-12-01_attestation/README.md).
+
 Open [`proofbundle.html`](proofbundle.html) in a modern browser. The standalone file embeds its cryptographic engine; ordinary file sealing, verification, local identity registration, and encryption require no server or Node runtime. Originals and source records remain separate from the receipts derived from them.
 
 ## The application

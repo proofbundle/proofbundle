@@ -1,0 +1,26 @@
+# uid regex	class	addressees	guard	family      ('=' keeps the value set so far; later lines win)
+^Art 5\(1\) ¶2	SCOPE			
+^Art 5\((1a|1b)\)	RULE			
+^Art 5\(1\)\(h\)	PROHIBITION	deployer	AIS and deployer and law_enforcement	ABSTAIN
+^Art 25\((1|3)\)	RULE			
+^Art 25\(2\)$	RULE			
+^Art 25\(2\) ¶	DUTY	provider	provider and HR and system_taken_over_by_new_provider	COOP
+^Art 25\(4\)$	DUTY	provider|third_party_supplier	HR and (provider or third_party_supplier)	DOC
+^Art 25\(4\) ¶2	AUTHORITY			
+^Art 25\(5\)	SCOPE			
+^Art 43\(3\) ¶2	NOTIFIED_BODY			
+^Art 49\(4\) ¶2	AUTHORITY			
+^Art 57\(12\)	RULE			
+^Art 60\(6\)	AUTHORITY			
+^Art 73\((9|10)\)	DUTY	provider	provider and HR	ACT
+^Art 75d\(2\)	RIGHT			
+^Art 79\(2\)	AUTHORITY			
+^Art 79\(4\)	DUTY	operator	AIS and risk_notified	ACT
+^Art 80\((4|5)\)	DUTY	provider	provider and reclassified_by_authority	ACT
+^Art 89\(2\)	RIGHT			
+^Art 9[12]\(5\)	DUTY	gpai_provider	gpai and information_requested	COOP
+^Art 95	AUTHORITY			
+^Art 95\(3\)	OPTION	provider|deployer	AIS and (provider or deployer) and not HR	DOC
+^Art 26\(10\) ¶7	AUTHORITY			
+^Art 60\(1\) ¶2	AUTHORITY			
+^Annex VII ¶(4|5|6|9|10|14|15|16|17|18|19|20|22|24)$	NOTIFIED_BODY			

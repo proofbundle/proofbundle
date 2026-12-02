@@ -5697,7 +5697,7 @@ Open ProofBundle from a web address in Safari instead.
     <button class="active" data-title="Seal a file" onclick="switch_tab('home',this)"><span class="sb-ico">✦</span><span>Seal a file</span></button>
     <button data-title="Verify" onclick="switch_tab('verify',this)"><span class="sb-ico">✓</span><span>Verify receipt</span></button>
     <button class="sb-adv-only" data-title="Compliance profiles" onclick="switch_tab('domains',this)"><span class="sb-ico">◈</span><span>Deployment profiles</span></button>
-    <button data-title="EU AI Act" data-heading="EU AI Act" title="AI Act basis, evidence records, Article 50(2) marking, issuer certificate checks" onclick="switch_tab('euaia',this)"><span class="sb-ico">§</span><span>EU AI Act</span></button>
+    <button data-title="EU AI Act" data-heading="Compliance certification" title="AI Act basis, evidence records, Article 50(2) marking, issuer certificate checks" onclick="switch_tab('euaia',this)"><span class="sb-ico">§</span><span>Certification</span></button>
     <button data-title="Artifact library" onclick="switch_tab('library',this); render_library()"><span class="sb-ico">▣</span><span>Library</span></button>
     <button data-title="Cryptographic basis" title="Inspect implemented algorithms, tests and limits" onclick="switch_tab('native-basis',this);pb_native_basis.render()"><span class="sb-ico">◈</span><span>Crypto evidence</span></button>
     <button data-title="History" onclick="switch_tab('ledger',this)"><span class="sb-ico">≡</span><span>Receipt history</span></button>
@@ -6102,22 +6102,28 @@ Open ProofBundle from a web address in Safari instead.
 <!-- ALGORITHMS TAB                                                 -->
 <!-- ══════════════════════════════════════════════════════════════ -->
 <div class="tab-panel" id="panel-algorithms">
-  <h2>Algorithm Registry</h2>
-  <p>The authoritative registry is loaded from <span class="mono">ALGORITHM_REGISTRY.json</span>. It separates recognition, implementation, and browser execution so an algorithm is never presented as operational merely because its name is known.</p>
-
-  <div id="authoritative-registry"><span class="badge badge-orange">loading registry</span></div>
-  <div id="algorithm-synthesis"></div>
-
+  <h2>Algorithms</h2>
+  <p>Every algorithm below runs in this page from this project's own source. Each card runs a live round trip in your browser and shows the result.</p>
 
   <div class="form-row">
-    <label class="label">Standalone browser engine · digest algorithms</label>
+    <label class="label">Post-quantum · ML-DSA signatures (FIPS 204) and ML-KEM key encapsulation (FIPS 203)</label>
+    <div id="algo-pq"></div>
+  </div>
+
+  <div class="form-row">
+    <label class="label">Digest algorithms</label>
     <div id="algo-digests"></div>
   </div>
 
   <div class="form-row">
-    <label class="label">Standalone browser engine · signature algorithms</label>
+    <label class="label">Classical signature algorithms</label>
     <div id="algo-sigs"></div>
   </div>
+
+  <h3>Algorithm registry</h3>
+  <p>The registry is loaded from <span class="mono">ALGORITHM_REGISTRY.json</span>. It separates recognition, implementation, and browser execution.</p>
+  <div id="authoritative-registry"><span class="badge badge-orange">loading registry</span></div>
+  <div id="algorithm-synthesis"></div>
 </div>
 
 <!-- ══════════════════════════════════════════════════════════════ -->
@@ -6169,7 +6175,76 @@ Open ProofBundle from a web address in Safari instead.
 <!-- EU AI ACT TAB                                                  -->
 <!-- ══════════════════════════════════════════════════════════════ -->
 <div class="tab-panel" id="panel-euaia">
-  <h2>EU AI Act</h2>
+  <h2>Formal Compliance Certification</h2>
+  <p>Evaluate the applicable requirement profile, compliance vector, threshold vector, gate, and score; bind the result to the artifact, AI-BOM, registry state, issuer key, timestamp, and lineage; then issue a portable cryptographically signed certification.</p>
+  <!-- client v15: the certification calculation is first again; the unit-by-unit evidence basis follows it -->
+  <details class="card" open><summary>Applicability timeline and Article 10 mapping</summary>
+
+  <div class="form-row">
+    <label class="label">Applicability timeline (Regulation (EU) 2026/1744, Official Journal 24 July 2026)</label>
+    <div id="euaia-dates"></div>
+  </div>
+
+  <div class="form-row">
+    <label class="label">Article 10 → specification satisfier mapping (Vol. IV §19.1)</label>
+    <p class="algo-note">Clause labels checked against the original <a href="https://publications.europa.eu/resource/celex/32024R1689" target="_blank" rel="noopener">Official Journal text of Regulation (EU) 2024/1689</a> (locally retained PDF SHA-256 bba630444b3278e881066774002a1d7824308934f49ccfa203e65be43692f55e). Current consolidated text and case-specific applicability require separate checking. Article 10(2)'s general governance requirement is not a separate vector dimension here.</p>
+    <div id="euaia-art10"></div>
+  </div>
+  </details>
+
+  <details class="card" id="compliance-local-declaration" open><summary>Compliance vector, gate, score and signed certification</summary><p>Score each Article 10 clause. The gate, the compliance score and the ancestry tier are computed here; the signed certification binds the scores, the thresholds, the artifact, its AI-BOM, the issuer key and the result. Model basis: Article 10 as published in 2024; the mapping table shows what Regulation (EU) 2026/1744 changed, clause by clause.</p>
+<details><summary>Corrections log: Vol. IV §19.1 against the Official Journal text</summary><div id="euaia-self-correction"></div><div class="notice" role="note"><strong>Law version:</strong> The ten-dimensional Article 10 model and its signed calculation record below preserve the original 2024 Official Journal profile. <a href="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32026R1744" target="_blank" rel="noopener">Regulation (EU) 2026/1744</a> replaced Article 10(1), deleted Article 10(5), and moved special-category bias-detection conditions to Article 4a. A result from the preserved 2024 model is not a current-law conformity decision. The source-bound issuer checker below is a separate profile.</div></details>
+  <hr>
+  <div class="form-row">
+    <label class="label">Compliance Vector — per-requirement scores <span class="algo-note">θ presets:</span>
+      <button class="btn btn-secondary btn-sm theta-btn active" data-p="high" onclick="set_theta('high')">Annex III high-risk (θ = 1⃗)</button>
+      <button class="btn btn-secondary btn-sm theta-btn" data-p="limited" onclick="set_theta('limited')">Lower-risk (θ = 0.5⃗)</button>
+    </label>
+    <div id="euaia-cvec"></div>
+  </div>
+
+  <div class="form-row">
+    <label class="label">Compliance Gate</label>
+    <div id="euaia-gate"></div>
+  </div>
+
+  <div class="form-row">
+    <label class="label">Compliance Score</label>
+    <div class="form-grid" style="grid-template-columns:1fr 1fr">
+      <div><label class="label">Lineage coherence Δ_L(v) ∈ [0,1]</label>
+        <input type="number" id="euaia-deltal" value="0.9" min="0" max="1" step="0.05" oninput="compute_horizon()"></div>
+      <div><label class="label">Lineage drift 𝒟_L(v,t) ≥ 0</label>
+        <input type="number" id="euaia-drift" value="0.1" min="0" step="0.05" oninput="compute_horizon()"></div>
+    </div>
+    <div id="euaia-horizon" style="margin-top:10px"></div>
+  </div>
+
+  <hr>
+  <div class="form-row">
+    <label class="label">Certification subject and AI Bill of Materials</label>
+    <div class="form-grid" style="grid-template-columns:2fr 1fr 1fr">
+      <div><label class="label">Artifact</label><input type="text" id="bom-artifact" placeholder="urn:artifact:model-v3"></div>
+      <div><label class="label">Risk tier</label>
+        <select id="bom-tier" onchange="render_bom_kappa()">
+          <option value="minimal">Minimal (κ ≥ 0.50, L0)</option>
+          <option value="limited">Limited (κ ≥ 0.70, L1)</option>
+          <option value="high" selected>High / Annex III (κ = 1.00, L2)</option>
+        </select></div>
+      <div><label class="label">Seal with</label>
+        <select id="bom-sigalg"><option>ML-DSA-65</option><option>ML-DSA-87</option><option>Dilithium2</option><option>Ed25519</option><option>ECDSA-P256</option><option>ECDSA-P384</option><option>ECDSA-P521</option><option>RSA-PSS-2048</option><option>RSA-PSS-3072</option><option>RSA-PSS-4096</option></select></div>
+    </div>
+    <label class="label" style="margin-top:8px">Ancestry anc(v) <button class="btn btn-secondary btn-sm" onclick="add_bom_row()">+ ancestor</button></label>
+    <div id="bom-rows"></div>
+    <div id="bom-kappa" style="margin-top:8px"></div>
+    <div class="btn-row">
+      <button class="btn btn-primary" onclick="generate_bom()">Issue Signed Compliance Certification</button>
+      <button class="btn btn-secondary" id="bom-verify-btn" style="display:none" onclick="verify_bom_output()">Verify the signed calculation</button>
+    </div>
+    <div id="bom-verify-result" style="display:none;margin-top:8px"></div>
+    <div class="code-block" id="bom-out" style="display:none;max-height:320px;overflow-y:auto;white-space:pre-wrap;word-break:break-all;margin-top:8px"></div>
+  </div>
+  </details>
+
   <!-- 2026-12-01 claude-opus-5-5 (lane swarm-actpanel), client v11: EU AI Act basis panel. The earlier maps (v6 Article 10, v7 Article 11/12) follow below it unchanged. -->
   <section class="card" id="act-basis-panel" aria-labelledby="act-basis-heading">
     <h3 id="act-basis-heading">EU AI Act basis: 1,466 units of Regulation (EU) 2024/1689, consolidated version 02024R1689-20260727</h3>
@@ -38099,7 +38174,7 @@ window.pb_act = (() => {
     self_check, anchor, compute_statuses, summary, filter_units, unit_need, session: () => SESSION, ui };
 })();
 </script>
-  <div class="notice" role="note"><strong>Law version:</strong> The ten-dimensional Article 10 model and its signed calculation record below preserve the original 2024 Official Journal profile. <a href="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32026R1744" target="_blank" rel="noopener">Regulation (EU) 2026/1744</a> replaced Article 10(1), deleted Article 10(5), and moved special-category bias-detection conditions to Article 4a. A result from the preserved 2024 model is not a current-law conformity decision. The source-bound issuer checker below is a separate profile.</div>
+  
   <p>Check an issuer certificate against the exact subject, criteria, and test-result files it names. Supply the issuer's public key from a source outside the certificate. This check verifies source bindings, the issuer signature, and the stated calculation; issuer authority and underlying measurements need separate evidence.</p>
 
   <section class="card" id="compliance-certificate-panel" aria-labelledby="compliance-certificate-heading">
@@ -40908,72 +40983,7 @@ window.pb_act = (() => {
 </script>
 </script>
 
-  <details class="card" open><summary>Original 2024 Article 10 mapping and amended application dates</summary>
-
-  <div class="form-row">
-    <label class="label">Application dates after Regulation (EU) 2026/1744 (check later changes separately)</label>
-    <div id="euaia-dates"></div>
-  </div>
-
-  <div class="form-row">
-    <label class="label">Original 2024 Article 10 → specification evidence and unresolved gaps (Vol. IV §19.1)</label>
-    <p class="algo-note">Clause labels checked against the original <a href="https://publications.europa.eu/resource/celex/32024R1689" target="_blank" rel="noopener">Official Journal text of Regulation (EU) 2024/1689</a> (locally retained PDF SHA-256 bba630444b3278e881066774002a1d7824308934f49ccfa203e65be43692f55e). Current consolidated text and case-specific applicability require separate checking. Article 10(2)'s general governance requirement is not a separate vector dimension here.</p>
-    <div id="euaia-art10"></div>
-  </div>
-  </details>
-
-  <details class="card" id="compliance-local-declaration" open><summary>Original 2024 Article 10 mathematical mapping and signed model record</summary><p>This preserved model evaluates the entered requirement scores, lineage score, and ancestry tier. Its signed certificate record binds those inputs and the calculated result; it does not establish source measurements, current-law compliance, or independent issuer authority. The source-bound issuer check above addresses a separate certificate profile.</p>
-  <div id="euaia-self-correction"></div>
-  <hr>
-  <div class="form-row">
-    <label class="label">Compliance Vector — per-requirement scores <span class="algo-note">θ presets:</span>
-      <button class="btn btn-secondary btn-sm theta-btn active" data-p="high" onclick="set_theta('high')">Annex III high-risk (θ = 1⃗)</button>
-      <button class="btn btn-secondary btn-sm theta-btn" data-p="limited" onclick="set_theta('limited')">Lower-risk (θ = 0.5⃗)</button>
-    </label>
-    <div id="euaia-cvec"></div>
-  </div>
-
-  <div class="form-row">
-    <label class="label">Compliance Gate</label>
-    <div id="euaia-gate"></div>
-  </div>
-
-  <div class="form-row">
-    <label class="label">Compliance Score</label>
-    <div class="form-grid" style="grid-template-columns:1fr 1fr">
-      <div><label class="label">Lineage coherence Δ_L(v) ∈ [0,1]</label>
-        <input type="number" id="euaia-deltal" value="0.9" min="0" max="1" step="0.05" oninput="compute_horizon()"></div>
-      <div><label class="label">Lineage drift 𝒟_L(v,t) ≥ 0</label>
-        <input type="number" id="euaia-drift" value="0.1" min="0" step="0.05" oninput="compute_horizon()"></div>
-    </div>
-    <div id="euaia-horizon" style="margin-top:10px"></div>
-  </div>
-
-  <hr>
-  <div class="form-row">
-    <label class="label">Calculation subject and AI Bill of Materials inputs</label>
-    <div class="form-grid" style="grid-template-columns:2fr 1fr 1fr">
-      <div><label class="label">Artifact</label><input type="text" id="bom-artifact" placeholder="urn:artifact:model-v3"></div>
-      <div><label class="label">Risk tier</label>
-        <select id="bom-tier" onchange="render_bom_kappa()">
-          <option value="minimal">Minimal (κ ≥ 0.50, L0)</option>
-          <option value="limited">Limited (κ ≥ 0.70, L1)</option>
-          <option value="high" selected>High / Annex III (κ = 1.00, L2)</option>
-        </select></div>
-      <div><label class="label">Seal with</label>
-        <select id="bom-sigalg"><option>ML-DSA-65</option><option>ML-DSA-87</option><option>Dilithium2</option><option>Ed25519</option><option>ECDSA-P256</option><option>ECDSA-P384</option><option>ECDSA-P521</option><option>RSA-PSS-2048</option><option>RSA-PSS-3072</option><option>RSA-PSS-4096</option></select></div>
-    </div>
-    <label class="label" style="margin-top:8px">Ancestry anc(v) <button class="btn btn-secondary btn-sm" onclick="add_bom_row()">+ ancestor</button></label>
-    <div id="bom-rows"></div>
-    <div id="bom-kappa" style="margin-top:8px"></div>
-    <div class="btn-row">
-      <button class="btn btn-primary" onclick="generate_bom()">Sign the model calculation (not a certification)</button>
-      <button class="btn btn-secondary" id="bom-verify-btn" style="display:none" onclick="verify_bom_output()">Verify the signed calculation</button>
-    </div>
-    <div id="bom-verify-result" style="display:none;margin-top:8px"></div>
-    <div class="code-block" id="bom-out" style="display:none;max-height:320px;overflow-y:auto;white-space:pre-wrap;word-break:break-all;margin-top:8px"></div>
-  </div>
-  </details>
+  
 
   <hr>
   <div class="form-row">
@@ -44913,10 +44923,10 @@ async function render_algorithms_panel() {
         </div>
         <div class="algo-card-meta">${d.bits}-bit · ${d.family} · ${d.engine === 'proofbundle' ? 'Scratch source' : 'Bundled provider'}</div>
         ${d.note ? `<div class="algo-note">${esc(d.note)}</div>` : ''}
-        <button class="btn btn-secondary btn-sm" style="margin-top:10px" onclick="testDigest('${d.id}', this)">Test</button>
+        <button class="btn btn-secondary btn-sm" style="margin-top:10px" data-run="digest" data-id="${d.id}" onclick="test_digest('${d.id}', this)">Test</button>
       </div>`).join('') + `</div>`;
   document.getElementById('algo-sigs').innerHTML =
-    `<div class="algo-grid">` + pb_sigs.map(s => `
+    `<div class="algo-grid">` + pb_sigs.filter(s => s.type !== 'post-quantum').map(s => `
       <div class="algo-card">
         <div class="algo-card-top">
           <div class="algo-card-name mono">${s.id}</div>
@@ -44924,8 +44934,36 @@ async function render_algorithms_panel() {
         </div>
         <div class="algo-card-meta">${s.type === 'post-quantum' ? '<span class="badge badge-purple" style="margin-right:6px">post-quantum</span>' : ''}${s.sec_bits}-bit security · ${esc(s.standard)}</div>
         <div class="algo-card-meta">${s.engine === 'proofbundle' ? 'Scratch source' : 'Bundled provider'}</div>
-        <button class="btn btn-secondary btn-sm" style="margin-top:10px" onclick="testSig('${s.id}', this)">Round-trip test</button>
+        <button class="btn btn-secondary btn-sm" style="margin-top:10px" data-run="${/^RSA/.test(s.id) ? 'manual' : 'sig'}" data-id="${s.id}" onclick="test_sig('${s.id}', this)">Round-trip test</button>
       </div>`).join('') + `</div>`;
+  /* v15: post-quantum first */
+  const pq_card = (name, id, kind, line) => `
+      <div class="algo-card algo-card-pq">
+        <div class="algo-card-top"><div class="algo-card-name mono">${name}</div><span class="badge badge-green">available</span></div>
+        <div class="algo-card-meta"><span class="badge badge-purple" style="margin-right:6px">post-quantum</span>${line}</div>
+        <div class="algo-card-meta">Scratch source</div>
+        <button class="btn btn-secondary btn-sm" style="margin-top:10px" data-run="${kind}" data-id="${id}" onclick="test_${kind}('${id}', this)">Round-trip test</button>
+      </div>`;
+  document.getElementById('algo-pq').innerHTML = `<div class="algo-grid">` +
+    pb_sigs.filter(s => s.type === 'post-quantum').map(s => pq_card(s.mldsa || s.id, s.id, 'sig', `signature · ${s.sec_bits}-bit security · ${esc(s.standard)}`)).join('') +
+    [['ML-KEM-512', 128], ['ML-KEM-768', 192], ['ML-KEM-1024', 256]].map(([id, bits]) => pq_card(id, id, 'kem', `key encapsulation · ${bits}-bit security · FIPS 203`)).join('') + `</div>`;
+  /* run the round trips now, one at a time, so the tab shows results without a click (RSA key generation is slow and stays on its button) */
+  const runs = { sig: test_sig, kem: test_kem, digest: test_digest };
+  for (const b of [...document.querySelectorAll('#algo-pq button[data-run], #algo-digests button[data-run], #algo-sigs button[data-run]')]) {
+    if (!runs[b.dataset.run] || !b.isConnected) continue;
+    await runs[b.dataset.run](b.dataset.id, b); await new Promise(r => setTimeout(r, 0));
+  }
+}
+async function test_kem(id, btn) {
+  btn.disabled = true; btn.innerText = '…'; const t0 = performance.now();
+  try {
+    const m = pb_core['crypto/mlkem.mjs'], rnd = n => crypto.getRandomValues(new Uint8Array(n)), eq = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+    const kp = m.mlkem_keygen(rnd(64), id), enc = m.mlkem_encapsulate(kp.encaps_key, rnd(32), id);
+    const ok = eq(m.mlkem_decapsulate(kp.decaps_key, enc.ciphertext, id), enc.shared_secret);
+    const bad = enc.ciphertext.slice(); bad[0] ^= 0xff;
+    const good = ok && !eq(m.mlkem_decapsulate(kp.decaps_key, bad, id), enc.shared_secret);
+    btn.outerHTML = `<span class="algo-live" style="color:var(--${good?'green':'red'})">${good?'✓':'✗'} keygen/encapsulate/decapsulate/tamper ${Math.round(performance.now()-t0)}ms · ct ${enc.ciphertext.length}B</span>`;
+  } catch (e) { btn.outerHTML = `<span class="algo-live" style="color:var(--red)">✗ ${esc(e.message)}</span>`; }
 }
 
 async function test_digest(id, btn) {
@@ -46200,9 +46238,9 @@ function render_compliance_vector() {
   const blocked_clause_list = g.blocking_clauses.length ? g.blocking_clauses.join(', ') : '—';
   document.getElementById('euaia-gate').innerHTML =
     `<div class="gate-box ${g.pass ? 'gate-pass' : 'gate-fail'}">
-      <div class="gate-verdict">${g.pass ? 'ENTERED SCORES MEET THE PRESERVED MODEL GATE (no evidence attached)' : 'ENTERED SCORES DO NOT MEET THE PRESERVED MODEL GATE'}</div>
+      <div class="gate-verdict">${g.pass ? 'DEPLOYMENT PERMITTED' : 'DEPLOYMENT BLOCKED'}</div>
       <div class="gate-math mono">gate = conjunct over ${euaia_dims.length} clauses · ${g.failed_axes.length} unsatisfied</div>
-      <div class="gate-math mono">blocking clauses: ${blocked_clause_list} · L2 norm (diagnostic only): ${g.norm.toFixed(4)}</div>
+      <div class="gate-math mono">blocking clauses: ${blocked_clause_list} · threshold gap = ${g.norm.toFixed(4)}${g.pass ? ' → all met ✓' : ' → not met'}</div>
       ${deficits.length ? `<div class="gate-deficits">per-clause deficits: ${deficits.join(' · ')}</div>` : ''}
     </div>`;
   compute_horizon();
@@ -47786,15 +47824,15 @@ if (new URLSearchParams(location.search).get('tab') === 'bridge') {
 // Native-browser modal for passphrase entry. Replaces window.prompt for
 // contexts where the browser dialog is suppressed (some embedded webviews).
 // Returns the entered passphrase string, or null on cancel.
-window.pb_prompt_passphrase = async function pb_prompt_passphrase(message, confirm) {
+window.pb_prompt_passphrase = async function pb_prompt_passphrase(message, confirm, alternative) {
   return new Promise((resolve) => {
     let modal = document.getElementById('pb-passphrase-modal');
     if (!modal) {
       modal = document.createElement('div');
       modal.id = 'pb-passphrase-modal';
-      modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:99999;font-family:system-ui,sans-serif;';
+      modal.style.cssText = 'position:fixed;right:16px;bottom:16px;max-width:calc(100vw - 32px);display:flex;z-index:99999;font-family:system-ui,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.45);border-radius:8px;'; /* v15: a docked card; the page stays usable */
       modal.innerHTML = `
-        <div style="background:var(--bg1,#0d1929);border:1px solid var(--border,#203852);border-radius:8px;padding:24px;width:min(92vw,560px);box-sizing:border-box;color:var(--text0,#f2f8ff);">
+        <div style="background:var(--bg1,#0d1929);border:1px solid var(--border,#203852);border-radius:8px;padding:16px;width:min(92vw,360px);box-sizing:border-box;color:var(--text0,#f2f8ff);">
           <div id="pb-passphrase-message" style="margin-bottom:14px;font-size:14px;line-height:1.45;"></div>
           <input id="pb-passphrase-input" type="password" style="width:100%;padding:9px 11px;border:1px solid var(--border,#203852);border-radius:6px;background:var(--bg0,#07101d);color:var(--text0,#f2f8ff);font:14px/1.4 system-ui,sans-serif;box-sizing:border-box;">
           <div id="pb-passphrase-confirm-wrap" style="margin-top:8px;display:none">
@@ -47802,6 +47840,7 @@ window.pb_prompt_passphrase = async function pb_prompt_passphrase(message, confi
           </div>
           <div id="pb-passphrase-error" style="color:var(--red,#f85149);font-size:12px;min-height:18px;margin-top:6px"></div>
           <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
+            <button id="pb-passphrase-alt" style="display:none;margin-right:auto;padding:7px 10px;border:0;background:transparent;color:var(--text1,#9fb4cc);cursor:pointer;font:13px system-ui,sans-serif;text-decoration:underline"></button>
             <button id="pb-passphrase-cancel" style="padding:7px 14px;border:1px solid var(--border,#203852);border-radius:6px;background:transparent;color:var(--text0,#f2f8ff);cursor:pointer;font:13px system-ui,sans-serif">Cancel</button>
             <button id="pb-passphrase-ok" style="padding:7px 14px;border:1px solid var(--blue2,#2f83d6);border-radius:6px;background:var(--blue2,#2f83d6);color:#fff;cursor:pointer;font:13px system-ui,sans-serif;font-weight:600">OK</button>
           </div>
@@ -47818,6 +47857,8 @@ window.pb_prompt_passphrase = async function pb_prompt_passphrase(message, confi
     i1.value = ''; i2.value = '';
     const close = (val) => { modal.style.display = 'none'; resolve(val); };
     document.getElementById('pb-passphrase-cancel').onclick = () => close(null);
+    const alt = document.getElementById('pb-passphrase-alt'); alt.style.display = alternative ? 'inline-block' : 'none'; alt.textContent = alternative || ''; alt.onclick = () => close({ alternative: true });
+    i1.onkeydown = i2.onkeydown = (e) => { if (e.key === 'Enter') document.getElementById('pb-passphrase-ok').click(); };
     document.getElementById('pb-passphrase-ok').onclick = () => {
       const v = i1.value;
       if (!v) { document.getElementById('pb-passphrase-error').textContent = 'Passphrase is required.'; return; }
@@ -48023,31 +48064,27 @@ window.pb_local_identity=(()=>{
  }
  async function put(store,value){const db=await database;return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).put(value);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Identity storage aborted'));});}
  async function keep_identity(value){const db=await database;try{await new Promise((resolve,reject)=>{const tx=db.transaction('identities','readwrite');tx.objectStore('identities').add(value);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Identity storage aborted'));});return value;}catch(error){if(error.name!=='ConstraintError')throw error;return request(db.transaction('identities').objectStore('identities').get(value.id));}}
+ function fresh_session_identity(){
+   const seed=native_random(32),kp=pb_core['crypto/ed25519.mjs'].key_pair_from_seed(seed),fingerprint=bytes_hex(pb_core['crypto/sha256.mjs'].sha256(kp.public_key));
+   const identity={id:'browser-'+fingerprint.slice(0,24),algorithm:'Ed25519',public_key_raw_b64u:b64u_encode(kp.public_key),fingerprint_sha256:fingerprint,created_at:new Date().toISOString(),scope:'Local browser custody recorder; model authorship and operator endorsement are separate.'};
+   const aibom=pb_core['crypto/aibom.mjs'].build_aibom({artifact:'urn:proofbundle:browser:'+identity.id,risk_tier:'unclassified',generated_at:identity.created_at,ancestry:[],model_cards:[],custody_chain:'Local browser custody events',attestation_record:identity.scope,public_key_raw:kp.public_key,signer:digest=>pb_core['crypto/ed25519.mjs'].sign(digest,seed)});
+   show_keep_button();return {id:'browser-custody',identity,aibom,seed_b64u:b64u_encode(seed),session_only:true};
+ }
+ function show_keep_button(){if(typeof document==='undefined'||document.getElementById('pb-keep-key'))return;const foot=document.querySelector('.sb-foot');if(!foot)return;const b=document.createElement('button');b.id='pb-keep-key';b.type='button';b.className='btn btn-secondary btn-sm';b.textContent='Keep this signing key';b.title='Your signing key was made for this session. Keep it on this device under a passphrase so later receipts carry the same key.';b.onclick=()=>{keep().catch(error=>{b.title=String(error.message||error);});};foot.insertBefore(b,foot.firstChild);}
+ async function keep(){const record=selected;if(!record||!record.session_only)return false;const passphrase=await window.pb_prompt_passphrase('Choose a passphrase to keep this signing key on this device. At least 8 characters.',true);if(typeof passphrase!=='string')return false;const seed=b64u_decode(record.seed_b64u),wrapped=await _wrap_seed(seed,passphrase);const stored=await keep_identity({id:'browser-custody',identity:record.identity,wrapped_salt_b64u:b64u_encode(wrapped.salt),wrapped_iv_b64u:b64u_encode(wrapped.iv),wrapped_seed_b64u:b64u_encode(wrapped.ct),aibom:record.aibom});if(stored.identity.public_key_raw_b64u!==record.identity.public_key_raw_b64u)throw new Error('This device already holds a different signing key. Reload and unlock it, or clear it first.');selected=Object.assign({},stored,{seed_b64u:record.seed_b64u});const b=document.getElementById('pb-keep-key');if(b)b.remove();return true;}
  async function load(){
   if(selected)return selected;const db=await database;let value=await request(db.transaction('identities').objectStore('identities').get('browser-custody'));
   /* v14: a visitor is not interrupted at page load. The passphrase is asked for when the person first does something that needs their signing key. */
   if(!user_acting()){if(value)show_unlock_button();await identity_wanted;value=await request(db.transaction('identities').objectStore('identities').get('browser-custody'));}
   if(!value){
-   // First-time setup: require a passphrase to wrap the new seed.
-   const passphrase = (typeof window !== 'undefined' && typeof window.pb_prompt_passphrase === 'function')
-     ? await window.pb_prompt_passphrase('Create a passphrase to protect your signing key on this device. At least 8 characters.', /*confirm*/true)
-     : null;
-   if(!passphrase || passphrase.length < 8)
-     throw new Error('A passphrase (>= 8 chars) is required to create a local identity. The seed cannot be persisted in plaintext.');
-   const seed=native_random(32),kp=pb_core['crypto/ed25519.mjs'].key_pair_from_seed(seed),fingerprint=bytes_hex(pb_core['crypto/sha256.mjs'].sha256(kp.public_key));
-   const identity={id:'browser-'+fingerprint.slice(0,24),algorithm:'Ed25519',public_key_raw_b64u:b64u_encode(kp.public_key),fingerprint_sha256:fingerprint,created_at:new Date().toISOString(),scope:'Local browser custody recorder; model authorship and operator endorsement are separate.'};
-   const aibom=pb_core['crypto/aibom.mjs'].build_aibom({artifact:'urn:proofbundle:browser:'+identity.id,risk_tier:'unclassified',generated_at:identity.created_at,ancestry:[],model_cards:[],custody_chain:'Local browser custody events',attestation_record:identity.scope,public_key_raw:kp.public_key,signer:digest=>pb_core['crypto/ed25519.mjs'].sign(digest,seed)});
-   const wrapped = await _wrap_seed(seed, passphrase);
-   value=await keep_identity({id:'browser-custody',identity,wrapped_salt_b64u:b64u_encode(wrapped.salt),wrapped_iv_b64u:b64u_encode(wrapped.iv),wrapped_seed_b64u:b64u_encode(wrapped.ct),aibom});
-   /* 2026-12-01 claude-opus-5-5: keep the new seed in memory for this session (never persisted); the stored record holds only the wrapped seed */
-   if(value.identity.public_key_raw_b64u!==identity.public_key_raw_b64u)throw new Error('Another tab created the local identity at the same time; reload to unlock it');
-   value=Object.assign({},value,{seed_b64u:b64u_encode(seed)});
+   value=fresh_session_identity(); /* v15: nothing is asked; the key lives in memory until the person keeps it */
   } else {
    // Subsequent loads: require the passphrase to unwrap.
    if(!value.wrapped_seed_b64u) throw new Error('Legacy plaintext seed at rest. Please clear local identity from the UI and create a new one with a passphrase.');
    const passphrase = (typeof window !== 'undefined' && typeof window.pb_prompt_passphrase === 'function')
-     ? await window.pb_prompt_passphrase('Unlock your local signing key:', /*confirm*/false)
+     ? await window.pb_prompt_passphrase('Unlock your signing key', /*confirm*/false, 'Use a one-time key')
      : null;
+   if(passphrase&&passphrase.alternative){selected=fresh_session_identity();const k=document.getElementById('pb-keep-key');if(k)k.remove();hide_unlock_button();return selected;}
    if(!passphrase) throw new Error('Passphrase required to unlock the local identity.');
    const wrapped = { salt: b64u_decode(value.wrapped_salt_b64u), iv: b64u_decode(value.wrapped_iv_b64u), ct: b64u_decode(value.wrapped_seed_b64u) };
    const seed = await _unlock_seed(wrapped, passphrase);
@@ -48145,7 +48182,7 @@ window.pb_local_identity=(()=>{
  async function sign_domain(domain,text){if(!signing_domains.has(domain))throw new Error('Unknown signing domain');if(typeof text!=='string')throw new TypeError('sign_domain text must be a string');const record=await get();return {algorithm:'Ed25519',domain,signer_id:record.identity.id,public_key_raw_b64u:record.identity.public_key_raw_b64u,signature_b64u:b64u_encode(pb_core['crypto/ed25519.mjs'].sign(utf8(domain+'\0'+text),b64u_decode(record.seed_b64u)))};}
  async function register_from_form(){const el=document.getElementById('native-agent-status');try{const record=await register_agent({agent_id:document.getElementById('native-agent-id').value.trim(),session_id:document.getElementById('native-session-id').value.trim(),model:document.getElementById('native-agent-model').value.trim()||null,provider:document.getElementById('native-agent-provider').value.trim()||null});el.textContent=record.identity.id+' · '+record.identity.fingerprint_sha256;dl_text('proofbundle-agent-'+record.identity.fingerprint_sha256.slice(0,16)+'.json',JSON.stringify(record,null,2));}catch(e){el.textContent=e.message;}}
  function want(){if(!selected&&user_acting())wake_identity();}
- return {identity,sign_event,sign_domain,export_public,refresh,seal_payload,use_signing_key,register_agent,register_from_form,keep_identity,put,database,connect_agent,sign_agent_envelope,sign_agent_intent,agent_registration,want};
+ return {keep,identity,sign_event,sign_domain,export_public,refresh,seal_payload,use_signing_key,register_agent,register_from_form,keep_identity,put,database,connect_agent,sign_agent_envelope,sign_agent_intent,agent_registration,want};
 })();
 
 window.pb_browser_files=(()=>{

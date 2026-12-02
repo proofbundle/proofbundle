@@ -11,6 +11,7 @@ import {parseJSON} from '../src/canonical/canonical-json.mjs';
      proofbundle seal <input.json> --digest SHA-256 --sig Ed25519 [--key keyfile.json] [--out sealed.json]
      proofbundle verify <bundle.json> [--context ctx.json]
      proofbundle keygen --sig Ed25519 [--out keyfile.json]
+     proofbundle ots stamp|upgrade|info|verify ...
 */
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -171,6 +172,7 @@ async function main() {
     case 'verify': return cmdVerify(args);
     case 'keygen': return cmdKeygen(args);
     case 'bridge-watch': return cmdBridgeWatch(rest);
+    case 'ots': { const { main: otsMain } = await import('./ots.mjs'); process.exitCode = await otsMain(rest); return; }
     default:
       console.log(`ProofBundle CLI
 
@@ -179,7 +181,8 @@ Usage:
   proofbundle keygen --sig Ed25519 [--out keyfile.json]
   proofbundle seal <input.json> --digest SHA-256 --sig Ed25519 [--key keyfile.json] [--out sealed.json]
   proofbundle verify <bundle.json> [--context ctx.json]
-  proofbundle bridge-watch [--from SEQ] [--agent ID] [--json]`);
+  proofbundle bridge-watch [--from SEQ] [--agent ID] [--json]
+  proofbundle ots stamp|upgrade|info|verify ...   (built-in OpenTimestamps client; run "proofbundle ots help")`);
       process.exit(cmd ? 2 : 0);
   }
 }

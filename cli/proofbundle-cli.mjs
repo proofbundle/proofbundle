@@ -66,7 +66,8 @@ async function closeEngine(win) {
   // window while that task is still running leaves it executing against a
   // dismantled document and can turn a successful CLI operation into a late
   // uncaught exception. Let the boot task settle before releasing the window.
-  for (let i = 0; i < 120 && !(win.pb_selftest || win.PB_SELFTEST); i++) {
+  // Client v14 and later do not start the self-tests at load (pb_selftest_at_load === false), so there is nothing to wait for.
+  for (let i = 0; win.pb_selftest_at_load !== false && i < 120 && !(win.pb_selftest || win.PB_SELFTEST); i++) {
     await new Promise((r) => setTimeout(r, 250));
   }
   win.close();
@@ -75,6 +76,8 @@ async function closeEngine(win) {
 async function cmdSelftest() {
   const win = await bootEngine();
   let st = null;
+  // Client v14 and later: the page no longer runs its self-tests at load, so this command runs them.
+  if (win.pb_selftest_at_load === false && typeof win.run_self_tests === 'function') await win.run_self_tests();
   for (let i = 0; i < 120 && !(st = (win.pb_selftest || win.PB_SELFTEST)); i++) await new Promise((r) => setTimeout(r, 250));
   if (!st) { console.error('FAIL: self-tests never completed'); process.exit(1); }
   const pass = st.filter((r) => r.ok).length;

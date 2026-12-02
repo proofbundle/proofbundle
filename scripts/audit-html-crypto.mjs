@@ -95,6 +95,10 @@ async function boot() {
 
   await new Promise((resolve) => dom.window.addEventListener('load', resolve));
   let selfTests = null;
+  // Client v14 and later do not run the boot self-tests on page load. Run them here, so this gate still has them.
+  if (dom.window.pb_selftest_at_load === false && typeof dom.window.run_self_tests === 'function') {
+    try { await dom.window.run_self_tests(); } catch (error) { engineErrors.push(`run_self_tests: ${error.message}`); }
+  }
   for (let i = 0; i < 120 && !(selfTests = (dom.window.pb_selftest || dom.window.PB_SELFTEST)); i++) {
     await new Promise((resolve) => setTimeout(resolve, 250));
   }

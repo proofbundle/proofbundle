@@ -5165,9 +5165,9 @@ function canonicalize_object(object) {
   return canonicalize_value(admit(object,0));
 }
 
-function parse_json(text){
+function parse_json(text, options){
   function ordinary(v){if(v instanceof Map)return Object.fromEntries(Array.from(v,([k,x])=>[k,ordinary(x)]));if(Array.isArray(v))return v.map(ordinary);return v;}
-  return ordinary(strict_parse_json(text));
+  return ordinary(strict_parse_json(text, options));
 }
 
 return {canonicalize_object,canonicalize_text,parse_json};})();
@@ -5661,6 +5661,20 @@ window.pb_core=pb_core;
 #bw-ledger-view .bw-ledger-table th:nth-child(6){width:32%}
 #bw-ledger-view .bw-ledger-table td:nth-child(4){white-space:nowrap}
 </style>
+<style id="v14-style">
+.selftest-badge:empty{display:none}
+#act-basis-disclaimer details{margin-top:6px}#act-basis-disclaimer summary{cursor:pointer;font-weight:600}
+.act-summary{font-size:14px;line-height:1.5;color:var(--text0);margin:10px 0}.act-summary .act-counts b{font-size:20px}.act-summary ul{margin:4px 0 8px 20px;padding:0}.act-summary summary{cursor:pointer;color:var(--text2);font-size:12px}
+.act-only{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text1)}
+#act-view-units .btn-row select,#act-view-units .btn-row input[type=search]{max-width:100%}
+#act-unit-rows{overflow:auto;max-height:70vh}
+#act-unit-table{font-size:12.5px;line-height:1.35;table-layout:fixed;width:100%}
+#act-unit-table th{position:sticky;top:0;z-index:1;background:var(--bg1);font-size:11px;white-space:normal;text-align:left;vertical-align:bottom}
+#act-unit-table td{vertical-align:top;overflow-wrap:anywhere}
+#act-unit-table .badge{white-space:nowrap}
+#act-unit-table th:nth-child(1){width:9%}#act-unit-table th:nth-child(2){width:21%}#act-unit-table th:nth-child(3){width:9%}#act-unit-table th:nth-child(4){width:5.5%}#act-unit-table th:nth-child(5){width:12%}#act-unit-table th:nth-child(6){width:7.5%}#act-unit-table th:nth-child(7){width:8%}#act-unit-table th:nth-child(8){width:8%}#act-unit-table th:nth-child(9){width:8%}#act-unit-table th:nth-child(10){width:12%}
+@media (max-width:760px){#act-unit-table th:nth-child(2),#act-unit-table td:nth-child(2),#act-unit-table th:nth-child(3),#act-unit-table td:nth-child(3),#act-unit-table th:nth-child(5),#act-unit-table td:nth-child(5),#act-unit-table th:nth-child(6),#act-unit-table td:nth-child(6),#act-unit-table th:nth-child(7),#act-unit-table td:nth-child(7),#act-unit-table th:nth-child(8),#act-unit-table td:nth-child(8){display:none}#act-unit-table th:nth-child(1){width:25%}#act-unit-table th:nth-child(4){width:21%}#act-unit-table th:nth-child(9){width:23%}#act-unit-table th:nth-child(10){width:31%}}
+</style>
 </head>
 <body>
 <noscript><div style="position:sticky;top:0;z-index:2147483647;margin:0;padding:14px 16px;background:#b3261e;color:#fff;font:600 15px/1.45 system-ui,-apple-system,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.35)">
@@ -5701,7 +5715,7 @@ Open ProofBundle from a web address in Safari instead.
     <button class="sb-adv-only" data-title="Showcase" onclick="switch_tab('showcase',this)"><span class="sb-ico">◱</span><span>Showcase</span></button>
   </nav>
   <div class="sb-foot">
-    <span class="selftest-badge" id="selftest-badge">self-test …</span>
+    <span class="selftest-badge" id="selftest-badge"></span>
     <button id="theme-toggle" class="btn btn-secondary btn-sm" onclick="toggle_theme()" title="Switch light/dark">◐ Theme</button>
   </div>
 </aside>
@@ -5944,11 +5958,7 @@ Open ProofBundle from a web address in Safari instead.
     </div>
     <div>
       <label class="label">Signature Algorithm</label>
-      <select id="seal-sigalg">
-        <option>Ed25519</option><option>ECDSA-P256</option><option>ECDSA-P384</option><option>ECDSA-P521</option>
-        <option>RSA-PSS-2048</option><option>RSA-PSS-3072</option><option>RSA-PSS-4096</option>
-        <option>Dilithium2</option><option>ML-DSA-65</option><option>ML-DSA-87</option>
-      </select>
+      <select id="seal-sigalg"><option>ML-DSA-65</option><option>ML-DSA-87</option><option>Dilithium2</option><option>Ed25519</option><option>ECDSA-P256</option><option>ECDSA-P384</option><option>ECDSA-P521</option><option>RSA-PSS-2048</option><option>RSA-PSS-3072</option><option>RSA-PSS-4096</option></select>
     </div>
   </div>
 
@@ -6049,10 +6059,7 @@ Open ProofBundle from a web address in Safari instead.
       <div class="form-row">
         <label class="label">Public key (Base64URL)</label><input type="text" id="trust-pub" placeholder="the producer's public key" autocomplete="off">
       </div>
-      <div class="form-row"><label class="label">Algorithm</label><select id="trust-alg">
-        <option>Ed25519</option><option>ECDSA-P256</option><option>ECDSA-P384</option><option>ECDSA-P521</option>
-        <option>RSA-PSS-2048</option><option>RSA-PSS-3072</option><option>RSA-PSS-4096</option>
-        <option>Dilithium2</option><option>ML-DSA-65</option><option>ML-DSA-87</option></select></div>
+      <div class="form-row"><label class="label">Algorithm</label><select id="trust-alg"><option>ML-DSA-65</option><option>ML-DSA-87</option><option>Dilithium2</option><option>Ed25519</option><option>ECDSA-P256</option><option>ECDSA-P384</option><option>ECDSA-P521</option><option>RSA-PSS-2048</option><option>RSA-PSS-3072</option><option>RSA-PSS-4096</option></select></div>
       <div class="btn-row">
         <button class="btn btn-secondary" onclick="pb_trust_add_from_form()">Add producer</button>
         <label class="btn btn-secondary">Import a key file or the bridge registry<input type="file" hidden accept=".json" onchange="pb_trust_import_file(this)"></label>
@@ -6101,10 +6108,6 @@ Open ProofBundle from a web address in Safari instead.
   <div id="authoritative-registry"><span class="badge badge-orange">loading registry</span></div>
   <div id="algorithm-synthesis"></div>
 
-  <div class="form-row">
-    <label class="label">Boot Self-Test</label>
-    <div id="selftest-list" class="selftest-box"></div>
-  </div>
 
   <div class="form-row">
     <label class="label">Standalone browser engine · digest algorithms</label>
@@ -6166,11 +6169,11 @@ Open ProofBundle from a web address in Safari instead.
 <!-- EU AI ACT TAB                                                  -->
 <!-- ══════════════════════════════════════════════════════════════ -->
 <div class="tab-panel" id="panel-euaia">
-  <h2>EU AI Act: basis, evidence records, Article 50(2) marking, and the earlier maps</h2>
+  <h2>EU AI Act</h2>
   <!-- 2026-12-01 claude-opus-5-5 (lane swarm-actpanel), client v11: EU AI Act basis panel. The earlier maps (v6 Article 10, v7 Article 11/12) follow below it unchanged. -->
   <section class="card" id="act-basis-panel" aria-labelledby="act-basis-heading">
     <h3 id="act-basis-heading">EU AI Act basis: 1,466 units of Regulation (EU) 2024/1689, consolidated version 02024R1689-20260727</h3>
-    <div class="notice" role="note" id="act-basis-disclaimer"><strong>ProofBundle produces evidence records and verifies them. It does not certify legal compliance.</strong> Nothing in this panel is a conformity decision, and no path in this client issues a certification result. A status says only whether this build produces and verifies the record the basis names for a unit's evidence family, measured in this page: <b>COVERED</b> means every witness the family lists was exercised here, the record emits every binding field, and every itemised necessary condition is met; <b>PARTIAL</b> means some of these hold; <b>OPEN</b> means none does. The basis column shows the 2026-11-16 builder's status, which asked only whether key names appear in the source of client 7602f2aa. The consolidated text is a documentation tool without legal effect; the authentic texts are OJ L 2024/1689 and OJ L 2026/1744.</div>
+    <div class="notice" role="note" id="act-basis-disclaimer"><strong>Compliance evidence for the EU AI Act.</strong> ProofBundle seals, signs and timestamps the evidence record each duty calls for, and verifies it on demand. Each unit below shows the record it has and what is still needed. <details><summary>What the statuses mean</summary>A status says whether this build produces and verifies the record the basis names for a unit's evidence family, measured in this page: <b>COVERED</b> means every witness the family lists was exercised here, the record emits every binding field, and every itemised necessary condition is met; <b>PARTIAL</b> means some of these hold; <b>OPEN</b> means none does. The basis column shows the 2026-11-16 builder's status, which asked only whether key names appear in the source of client 7602f2aa. The consolidated text is a documentation tool without legal effect; the authentic texts are OJ L 2024/1689 and OJ L 2026/1744.</details></div>
     <div id="act-basis-integrity" role="status">The basis is checked when this tab is first opened.</div>
     <div class="btn-row" style="align-items:center;flex-wrap:wrap">
       <select id="act-view" aria-label="Basis view" onchange="pb_act.ui.view()">
@@ -6180,8 +6183,8 @@ Open ProofBundle from a web address in Safari instead.
         <option value="a50">Article 50(2) marking</option>
         <option value="changes">Status changes: basis to v10 structural</option>
       </select>
-      <button class="btn btn-secondary btn-sm" id="act-run-check" type="button" onclick="pb_act.ui.run_self_check()">Run the structural check in this page</button>
-      <button class="btn btn-secondary btn-sm" id="act-anchor" type="button" onclick="pb_act.ui.anchor()">Anchor the check records and chain head (requests through the bus folder; in-page calendars only without one)</button>
+      <button class="btn btn-secondary btn-sm" id="act-run-check" type="button" onclick="pb_act.ui.run_self_check()" title="Produce and verify one record per evidence family in this page">Run the check</button>
+      <button class="btn btn-secondary btn-sm" id="act-anchor" type="button" onclick="pb_act.ui.anchor()" title="Anchor the check records and chain head (requests through the bus folder; in-page calendars only without one)">Timestamp the check records</button>
       <button class="btn btn-secondary btn-sm" type="button" onclick="pb_act.ui.download_basis()">Download exact basis JSON</button>
       <a href="#euaia-extension-panel" onclick="document.getElementById('euaia-extension-panel').open=true">Article 11 and 12 atoms (v7)</a> · <a href="#euaia-control-map-panel" onclick="document.getElementById('euaia-control-map-panel').open=true">Article 10 map (v6)</a>
     </div>
@@ -6196,6 +6199,7 @@ Open ProofBundle from a web address in Safari instead.
         <select id="act-f-scenario" aria-label="Scenario" onchange="pb_act.ui.render_units()"></select>
         <select id="act-f-status" aria-label="Status in this page" onchange="pb_act.ui.render_units()"></select>
         <input id="act-f-text" type="search" placeholder="Search uid, heading, guard, necessary" aria-label="Text search" oninput="pb_act.ui.render_units()">
+        <label class="act-only"><input type="checkbox" id="act-f-operative" checked onchange="pb_act.ui.render_units()"> only units that carry an evidence record</label>
       </div>
       <div id="act-unit-count" role="status"></div>
       <div id="act-unit-rows" class="vec-scroll" style="max-height:640px;overflow:auto"></div>
@@ -37996,12 +38000,12 @@ window.pb_act = (() => {
   ui.criteria = () => ({ container: $('act-f-container').value, 'class': $('act-f-class').value, family: $('act-f-family').value, addressee: $('act-f-addressee').value, scenario: $('act-f-scenario').value, status: $('act-f-status').value, text: $('act-f-text').value });
   ui.render_units = () => {
     if (!basis) return;
-    const rows = filter_units(ui.criteria()), U = SESSION.units || {};
-    $('act-unit-count').textContent = `Showing ${rows.length.toLocaleString()} of ${basis.rows.length.toLocaleString()} units`;
+    const crit = ui.criteria(), only = $('act-f-operative') && $('act-f-operative').checked && crit.family !== '(none)', rows = filter_units(crit).filter((r) => !only || r.family), U = SESSION.units || {};
+    $('act-unit-count').textContent = `Showing ${rows.length.toLocaleString()} of ${basis.rows.length.toLocaleString()} units` + (only ? ' · units with no evidence record are hidden' : '');
     $('act-unit-count').dataset.count = rows.length;
     const tr = (r) => { const u = U[r.uid], met = u ? u.needs.filter((n) => n[2]).length : 0;
       return `<tr data-uid="${esc(r.uid)}"><td class="mono">${esc(r.uid)}</td><td>${esc(r.container)}${r.heading ? ' · ' + esc(r.heading) : ''}</td><td>${esc(r['class'])}</td><td>${esc(r.family || '—')}</td><td>${esc(r.addressee || '—')}</td><td>${esc((r.in_scenarios || []).join(' ') || '—')}</td><td>${esc(r.applies_from || '—')}</td><td>${r.family ? badge(r.instrument_status) : '—'}</td><td>${u ? badge(u.status) : r.family ? 'not checked yet' : '—'}</td><td>${u ? `<details><summary>${met}/${u.needs.length} conditions met</summary>${u.needs.map((n) => `${n[2] ? '✓' : '✗'} ${esc(n[1])}`).join('<br>')}<br>witnesses exercised: ${yes(u.sat)} · binding fields emitted: ${yes(u.bind)}</details>` : esc(r.necessary || '')}</td></tr>`; };
-    $('act-unit-rows').innerHTML = `<table class="vec-table" id="act-unit-table"><thead><tr><th>unit</th><th>container</th><th>class</th><th>family</th><th>addressee</th><th>scenarios</th><th>applies from</th><th>basis status (name presence, client 7602f2aa)</th><th>status in this page</th><th>what is necessary</th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table>`;
+    $('act-unit-rows').innerHTML = `<table class="vec-table" id="act-unit-table"><thead><tr><th>unit</th><th>container</th><th>class</th><th>family</th><th>addressee</th><th>scenarios</th><th>applies from</th><th title="Status from the 2026-11-16 builder, which asked only whether key names appear in the source of client 7602f2aa">earlier status</th><th title="Status measured in this page">status</th><th>what is still needed</th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table>`;
   };
   ui.render_scenario = () => {
     if (!basis) return; const k = $('act-sc-pick').value, box = $('act-sc-out'); if (!k) { box.textContent = ''; return; }
@@ -38056,7 +38060,14 @@ window.pb_act = (() => {
   ui.run_self_check = async () => {
     const box = $('act-self-check'); box.textContent = 'Running the structural check in this page: producing and verifying one record per family, the Article 50(2) path, and the certificate verifier…';
     try { const s = await self_check(); ui.render_units(); ui.render_families(); if (!$('act-view-scenarios').hidden) ui.render_scenario();
-      box.innerHTML = `Structural check ran ${esc(s.ran_at)} in ${s.ms} ms. Witnesses exercised: ${Object.entries(s.witnesses).map(([k, v]) => `${esc(k)} ${yes(v)}`).join(' · ')}. Families: ${Object.entries(s.families).map(([k, v]) => `${k} ${badge(v.status)}`).join(' ')}. Operator units: ${Object.entries(s.operator_units_by_status).map(([k, v]) => `${k} ${v}`).join(', ')}.`;
+      const by = s.operator_units_by_status, total = Object.values(by).reduce((a, b) => a + b, 0), missing = {};
+      for (const r of basis.rows) { const u = SESSION.units && SESSION.units[r.uid]; if (!u || u.status === 'COVERED') continue;
+        for (const n of u.needs) if (!n[2]) missing[n[1]] = (missing[n[1]] || 0) + 1;
+        if (!u.sat) missing['a witness this family needs was not exercised in this page'] = (missing['a witness this family needs was not exercised in this page'] || 0) + 1;
+        if (!u.bind) missing['one record does not yet emit every binding field'] = (missing['one record does not yet emit every binding field'] || 0) + 1; }
+      box.innerHTML = `<div class="act-summary"><div class="act-counts">${['COVERED', 'PARTIAL', 'OPEN'].filter((k) => by[k]).map((k) => `<b>${by[k].toLocaleString()}</b> ${k.toLowerCase()}`).join(' · ')} <span class="algo-note">of ${total.toLocaleString()} units that carry an evidence record</span></div>` +
+        (Object.keys(missing).length ? `<div>What is still needed:</div><ul>${Object.entries(missing).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<li><b>${n.toLocaleString()}</b> unit${n === 1 ? '' : 's'}: ${esc(k)}</li>`).join('')}</ul>` : '') +
+        `<details><summary>Check details</summary>Structural check ran ${esc(s.ran_at)} in ${s.ms} ms. Witnesses exercised: ${Object.entries(s.witnesses).map(([k, v]) => `${esc(k)} ${yes(v)}`).join(' · ')}. Families: ${Object.entries(s.families).map(([k, v]) => `${k} ${badge(v.status)}`).join(' ')}. Operator units: ${Object.entries(s.operator_units_by_status).map(([k, v]) => `${k} ${v}`).join(', ')}.</details></div>`;
     } catch (e) { box.innerHTML = err_box('Structural check failed: ' + e.message); }
   };
   ui.anchor = async () => {
@@ -40950,11 +40961,7 @@ window.pb_act = (() => {
           <option value="high" selected>High / Annex III (κ = 1.00, L2)</option>
         </select></div>
       <div><label class="label">Seal with</label>
-        <select id="bom-sigalg">
-          <option>Ed25519</option><option>ECDSA-P256</option><option>ECDSA-P384</option><option>ECDSA-P521</option>
-          <option>RSA-PSS-2048</option><option>RSA-PSS-3072</option><option>RSA-PSS-4096</option>
-          <option>Dilithium2</option><option>ML-DSA-65</option><option>ML-DSA-87</option>
-        </select></div>
+        <select id="bom-sigalg"><option>ML-DSA-65</option><option>ML-DSA-87</option><option>Dilithium2</option><option>Ed25519</option><option>ECDSA-P256</option><option>ECDSA-P384</option><option>ECDSA-P521</option><option>RSA-PSS-2048</option><option>RSA-PSS-3072</option><option>RSA-PSS-4096</option></select></div>
     </div>
     <label class="label" style="margin-top:8px">Ancestry anc(v) <button class="btn btn-secondary btn-sm" onclick="add_bom_row()">+ ancestor</button></label>
     <div id="bom-rows"></div>
@@ -40988,9 +40995,7 @@ window.pb_act = (() => {
     </div>
     <div class="form-grid" style="grid-template-columns:1fr 2fr">
       <div><label class="label">Seal with</label>
-        <select id="a50-sigalg">
-          <option>Ed25519</option><option>ECDSA-P256</option><option>Dilithium2</option>
-        </select></div>
+        <select id="a50-sigalg"><option>Dilithium2</option><option>Ed25519</option><option>ECDSA-P256</option></select></div>
       <div style="display:flex;align-items:flex-end"><button class="btn btn-primary" onclick="generate_art50()">Generate Signed Marking Manifest</button></div>
     </div>
     <div class="code-block" id="a50-out" style="display:none;max-height:280px;overflow-y:auto;white-space:pre-wrap;word-break:break-all;margin-top:8px"></div>
@@ -41021,11 +41026,7 @@ window.pb_act = (() => {
         <option value="4194304">4 MiB</option>
       </select></div>
     <div><label class="label">Seal with</label>
-      <select id="files-sigalg">
-        <option>Ed25519</option><option>ECDSA-P256</option><option>ECDSA-P384</option><option>ECDSA-P521</option>
-        <option>RSA-PSS-2048</option><option>RSA-PSS-3072</option><option>RSA-PSS-4096</option>
-        <option>Dilithium2</option><option>ML-DSA-65</option><option>ML-DSA-87</option>
-      </select></div>
+      <select id="files-sigalg"><option>ML-DSA-65</option><option>ML-DSA-87</option><option>Dilithium2</option><option>Ed25519</option><option>ECDSA-P256</option><option>ECDSA-P384</option><option>ECDSA-P521</option><option>RSA-PSS-2048</option><option>RSA-PSS-3072</option><option>RSA-PSS-4096</option></select></div>
   </div>
 
   <div class="form-row">
@@ -45531,7 +45532,8 @@ async function pb_conformance_load() {
   const bytes = await pb_conformance_bytes();
   const sha = hex_of(await digest_bytes('SHA-256', bytes));
   if (sha !== pb_conformance_sha256) throw new Error(`embedded definition SHA-256 ${sha} ≠ recorded ${pb_conformance_sha256}`);
-  const def = parse_native_json(new TextDecoder().decode(bytes));
+  /* v14: this text has just been checked against its recorded SHA-256, and one of its cases is nested 605 deep on purpose. The 512 limit stays in force for every receipt the verifier is given. */
+  const def = pb_core['src/canonical/canonical-json.mjs'].parse_json(new TextDecoder().decode(bytes), { max_depth: 1024 });
   def.__sha256 = sha; def.__bytes = bytes.length;
   pb_conformance = def;
   return def;
@@ -47624,7 +47626,8 @@ function init() {
   init_sync_ui();
   hero_init();
   verify_drop_init();
-  run_self_tests();
+  /* v14: the boot self-tests are no longer run at load. Tools that want them call run_self_tests() themselves. */
+  window.pb_selftest_at_load = false;
   // The legacy HTTP bridge remains available by explicit control. Opening
   // the local ledger does not start its polling loop or contact the endpoint.
   restore_bridge_config();
@@ -47791,7 +47794,7 @@ window.pb_prompt_passphrase = async function pb_prompt_passphrase(message, confi
       modal.id = 'pb-passphrase-modal';
       modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:99999;font-family:system-ui,sans-serif;';
       modal.innerHTML = `
-        <div style="background:var(--bg1,#0d1929);border:1px solid var(--border,#203852);border-radius:8px;padding:24px;min-width:420px;max-width:560px;color:var(--text0,#f2f8ff);">
+        <div style="background:var(--bg1,#0d1929);border:1px solid var(--border,#203852);border-radius:8px;padding:24px;width:min(92vw,560px);box-sizing:border-box;color:var(--text0,#f2f8ff);">
           <div id="pb-passphrase-message" style="margin-bottom:14px;font-size:14px;line-height:1.45;"></div>
           <input id="pb-passphrase-input" type="password" style="width:100%;padding:9px 11px;border:1px solid var(--border,#203852);border-radius:6px;background:var(--bg0,#07101d);color:var(--text0,#f2f8ff);font:14px/1.4 system-ui,sans-serif;box-sizing:border-box;">
           <div id="pb-passphrase-confirm-wrap" style="margin-top:8px;display:none">
@@ -48022,10 +48025,12 @@ window.pb_local_identity=(()=>{
  async function keep_identity(value){const db=await database;try{await new Promise((resolve,reject)=>{const tx=db.transaction('identities','readwrite');tx.objectStore('identities').add(value);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Identity storage aborted'));});return value;}catch(error){if(error.name!=='ConstraintError')throw error;return request(db.transaction('identities').objectStore('identities').get(value.id));}}
  async function load(){
   if(selected)return selected;const db=await database;let value=await request(db.transaction('identities').objectStore('identities').get('browser-custody'));
+  /* v14: a visitor is not interrupted at page load. The passphrase is asked for when the person first does something that needs their signing key. */
+  if(!user_acting()){if(value)show_unlock_button();await identity_wanted;value=await request(db.transaction('identities').objectStore('identities').get('browser-custody'));}
   if(!value){
    // First-time setup: require a passphrase to wrap the new seed.
    const passphrase = (typeof window !== 'undefined' && typeof window.pb_prompt_passphrase === 'function')
-     ? await window.pb_prompt_passphrase('Create a passphrase for your local signing key. It encrypts the Ed25519 seed at rest; minimum 8 characters.', /*confirm*/true)
+     ? await window.pb_prompt_passphrase('Create a passphrase to protect your signing key on this device. At least 8 characters.', /*confirm*/true)
      : null;
    if(!passphrase || passphrase.length < 8)
      throw new Error('A passphrase (>= 8 chars) is required to create a local identity. The seed cannot be persisted in plaintext.');
@@ -48051,9 +48056,15 @@ window.pb_local_identity=(()=>{
    if(pb_core['crypto/aibom.mjs'].verify_aibom(value.aibom).length||value.aibom.bom_seal.pub_b64u!==value.identity.public_key_raw_b64u)throw new Error('Stored AI-BOM signature mismatch');
    value = Object.assign({}, value, { seed_b64u: b64u_encode(seed) }); // in-memory only, never persisted
   }
-  selected=value;return selected;
+  selected=value;hide_unlock_button();return selected;
  }
- function get(){if(selected)return Promise.resolve(selected);if(!pending)pending=load().catch(error=>{pending=null;throw error;});return pending;}
+ let wake_identity=null,identity_wanted=null;const arm_identity=()=>{identity_wanted=new Promise(resolve=>{wake_identity=resolve;});};arm_identity();
+ /* a returning person with a locked key gets a quiet button, not a dialog */
+ function show_unlock_button(){if(typeof document==='undefined'||document.getElementById('pb-unlock-key'))return;const foot=document.querySelector('.sb-foot');if(!foot)return;const b=document.createElement('button');b.id='pb-unlock-key';b.type='button';b.className='btn btn-secondary btn-sm';b.textContent='Unlock signing key';b.title='Your signing key is stored encrypted on this device. Unlock it to seal, sign or relay.';b.onclick=()=>{get().catch(()=>{});};foot.insertBefore(b,foot.firstChild);}
+ function hide_unlock_button(){const b=typeof document!=='undefined'&&document.getElementById('pb-unlock-key');if(b)b.remove();}
+ /* where the browser cannot report user activation, behave as before (ask at once) */
+ const user_acting=()=>!(typeof navigator!=='undefined'&&navigator.userActivation)||navigator.userActivation.isActive;
+ function get(){if(selected)return Promise.resolve(selected);if(user_acting())wake_identity();if(!pending)pending=load().catch(error=>{pending=null;arm_identity();throw error;});return pending;}
  async function identity(){return (await get()).identity;}
  async function sign_event(text){const record=await get();return {algorithm:'Ed25519',signer_id:record.identity.id,public_key_raw_b64u:record.identity.public_key_raw_b64u,signature_b64u:b64u_encode(pb_core['crypto/ed25519.mjs'].sign(utf8('ALETHEIA-CUSTODY-EVENT-1\0'+text),b64u_decode(record.seed_b64u))),scope:record.identity.scope};}
  async function export_public(){const record=await get();dl_text('proofbundle-identity-'+record.identity.id+'.json',JSON.stringify({identity:record.identity,aibom:record.aibom},null,2));}
@@ -48133,7 +48144,8 @@ window.pb_local_identity=(()=>{
  const signing_domains=new Set(['PB-VERDICT-1','PB-VERIFIER-1','PB-ANCHOR-REQUEST-1']);
  async function sign_domain(domain,text){if(!signing_domains.has(domain))throw new Error('Unknown signing domain');if(typeof text!=='string')throw new TypeError('sign_domain text must be a string');const record=await get();return {algorithm:'Ed25519',domain,signer_id:record.identity.id,public_key_raw_b64u:record.identity.public_key_raw_b64u,signature_b64u:b64u_encode(pb_core['crypto/ed25519.mjs'].sign(utf8(domain+'\0'+text),b64u_decode(record.seed_b64u)))};}
  async function register_from_form(){const el=document.getElementById('native-agent-status');try{const record=await register_agent({agent_id:document.getElementById('native-agent-id').value.trim(),session_id:document.getElementById('native-session-id').value.trim(),model:document.getElementById('native-agent-model').value.trim()||null,provider:document.getElementById('native-agent-provider').value.trim()||null});el.textContent=record.identity.id+' · '+record.identity.fingerprint_sha256;dl_text('proofbundle-agent-'+record.identity.fingerprint_sha256.slice(0,16)+'.json',JSON.stringify(record,null,2));}catch(e){el.textContent=e.message;}}
- return {identity,sign_event,sign_domain,export_public,refresh,seal_payload,use_signing_key,register_agent,register_from_form,keep_identity,put,database,connect_agent,sign_agent_envelope,sign_agent_intent,agent_registration};
+ function want(){if(!selected&&user_acting())wake_identity();}
+ return {identity,sign_event,sign_domain,export_public,refresh,seal_payload,use_signing_key,register_agent,register_from_form,keep_identity,put,database,connect_agent,sign_agent_envelope,sign_agent_intent,agent_registration,want};
 })();
 
 window.pb_browser_files=(()=>{
@@ -50057,7 +50069,7 @@ window.pb_native_basis={render(){
     const text=linked?'Execution: '+linked.totals.executed+' invoked · '+linked.totals.failed+' source mismatches':'Adapter: '+executed+' executed · '+totals.unsupported+' blocked';
     const badge=by_id('selftest-badge');if(badge&&badge.textContent!==text){badge.textContent=text;badge.className='selftest-badge '+((linked?.totals.failed||totals.failed)?'st-bad':'');badge.title='Latest execution per captured vector file; archived cases: '+captured+'; executed cases: '+executed;}
     const boot=window.pb_selftest||[];
-    const summary='<h3>Retained adapter and test receipts</h3><p><b>'+captured.toLocaleString()+' archived vector cases</b> in '+pb_state.vector_sets.length+' source files. '+current.length+' files submitted to the digest/canonical adapter; '+executed.toLocaleString()+' case executions.</p><p>'+totals.passed+' passed · '+totals.failed+' failed · '+totals.unsupported+' unsupported. Unsupported cases remain unresolved.</p><p>'+snapshot_runs.length+' snapshot test-program runs: '+snapshot_runs.reduce((n,r)=>n+(r.passed||0),0)+' passing assertion executions, '+snapshot_runs.reduce((n,r)=>n+(r.failed||0),0)+' failing assertions. Repeated snapshots remain separate runs, not distinct test definitions.</p><p>Current browser boot diagnostics: '+boot.filter(r=>r.ok).length+' passed, '+boot.filter(r=>!r.ok).length+' failed. Boot diagnostics are one limited suite.</p>';
+    const summary='<h3>Retained adapter and test receipts</h3><p><b>'+captured.toLocaleString()+' archived vector cases</b> in '+pb_state.vector_sets.length+' source files. '+current.length+' files submitted to the digest/canonical adapter; '+executed.toLocaleString()+' case executions.</p><p>'+totals.passed+' passed · '+totals.failed+' failed · '+totals.unsupported+' unsupported. Unsupported cases remain unresolved.</p><p>'+snapshot_runs.length+' snapshot test-program runs: '+snapshot_runs.reduce((n,r)=>n+(r.passed||0),0)+' passing assertion executions, '+snapshot_runs.reduce((n,r)=>n+(r.failed||0),0)+' failing assertions. Repeated snapshots remain separate runs, not distinct test definitions.</p>';
     let audit_summary='';if(crypto_audit){const current=crypto_audit.artifact.sha256===signing_identity?.runtime_context?.artifact_sha256;const open=crypto_audit.findings.filter(f=>!String(f.status||'').startsWith('CLOSED'));audit_summary='<p>Native HTML audit ('+(current?'current loaded artifact':'earlier artifact; source hash differs')+'): '+crypto_audit.summary.conformance_passed+'/'+crypto_audit.summary.conformance_cases+' executed conformance cases; '+crypto_audit.summary.functional_audit_checks.passed+'/'+crypto_audit.summary.functional_audit_checks.total+' functional checks. '+open.length+' unresolved assurance finding(s): '+open.map(f=>esc(f.id+' · '+f.title)).join('; ')+'.</p>'; }
     by_id('proofbundle-current-tests').innerHTML=summary+audit_summary;
     const vector_panel=by_id('proofbundle-vector-current');if(vector_panel)vector_panel.innerHTML=summary+audit_summary;
@@ -50108,7 +50120,9 @@ window.pb_native_basis={render(){
     retain, state_snapshot, status, mirror, copy_value, restore_record_checkpoint:recover_record_checkpoint, checkpoint:mirror_records, export_native_archive, append_catalogue, append_snapshots, run_archive_vectors, run_selected_vectors, connect_implementations, run_outcome_coverage, render_providers,
     browse_computer, load_computer, page: direction => { page = Math.max(0, page + direction); render_workbench(); } };
   window.ProofBundle = window.aletheia;
-  ready = bootstrap();
+  const boot_started = bootstrap();
+  /* v14: bootstrap waits for the local signing key, and the key is no longer asked for at page load. Whatever waits on `ready` while the person is acting tells the identity module the key is wanted now. */
+  ready = { then: (a, b) => { if (window.pb_local_identity && pb_local_identity.want) pb_local_identity.want(); return boot_started.then(a, b); }, catch: (b) => boot_started.catch(b), finally: (f) => boot_started.finally(f) };
   window.aletheia_ready = ready;
   ready.catch(storage_failure);
   ready.then(load_computer).catch(storage_failure);

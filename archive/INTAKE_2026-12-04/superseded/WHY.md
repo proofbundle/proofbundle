@@ -23,4 +23,3 @@ Kept so the correction is visible beside what it corrects.
 3. Commit identifiers were abbreviated to different lengths, and some were given with a release name and others
    with a date.
 4. One bullet described three files in a single sentence with a different count format from the bullets around it.
-5. A file name in it was truncated (`ecdh__a…mjs`); the file is `ecdh__59d726d7.mjs`.

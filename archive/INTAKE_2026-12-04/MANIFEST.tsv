@@ -629,7 +629,7 @@ df353bf51abbf09c1d9756e774a6a822e2ef37d04920891b9e924130d25bbf27	11033	already i
 dcbda70b3d5c5019a802b6df42af31e63a277f6d9bbe147eee22d02daa556e57	4882	already in repository	crypto/chacha20-poly1305-xchacha-20261115.mjs.ots	upload :: chacha20-poly1305-xchacha-20261115.mjs.ots
 3f451ad7dbdb6093f96a6b0f59c793b111479911712baa2e529aa0fcce165304	4537	already in repository	crypto/confidential.mjs	upload :: confidential.mjs
 256de0b9fa36d8e0e56ffc52a836a56caa4bc265dba89dd78642e5b5e83d177f	77536059	already in repository	conformance/pb-1.0.0/definition_2026-11-02_17822-cases.json	archive:conformance_1_0_0 :: conformance_1_0_0.json
-1c39a233d4fa1671c00c5d39820a1a8a7261b0774ae9edb3f0c6e5e9a84431e0	13071337	added	conformance/pb-1.0.0/conformance_1_0_0.json.gz	upload :: conformance_1_0_0.json.gz
+1c39a233d4fa1671c00c5d39820a1a8a7261b0774ae9edb3f0c6e5e9a84431e0	13071337	not filed	gzip of a file already tracked: its content has SHA-256 256de0b9fa36d8e0... and is conformance/pb-1.0.0/definition_2026-11-02_17822-cases.json	upload :: conformance_1_0_0.json.gz
 49d9b638c9b69d925ac3410b67dc33da60b1e2c5fca2553b4097c66333de9e0c	5000460	added	conformance/pb-1.0.0/conformance_1_0_0.results.json	upload :: conformance_1_0_0.results.json
 89cab036805e08c1966da0c77743551d16b780403214a5a2181550524a697fcd	5239843	held back	private: contains email, user	upload :: (name withheld)
 8e388fb431db94580a618221ebcd68d6c6a874d18fda67144a21c773ddeafe84	5609291	held back	private: disk inventory page (set is incomplete)	upload :: (name withheld)

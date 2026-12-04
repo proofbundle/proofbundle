@@ -1,0 +1,226 @@
+ECDSAP256Hostile.lean:47:169: error: Application type mismatch: The argument
+  ByteArray.mk
+has type
+  Array UInt8 → ByteArray
+but is expected to have type
+  ByteArray
+in the application
+  ecdsaVerifyFull
+    (Point.affine 112275702617501202611730368075725295382325629626331485308906578286822008771612
+      40770660864404052753066367396384813249532770106988238399893935168268972298595)
+    ByteArray.mk
+ECDSAP256Hostile.lean:54:169: error: Application type mismatch: The argument
+  ByteArray.mk
+has type
+  Array UInt8 → ByteArray
+but is expected to have type
+  ByteArray
+in the application
+  ecdsaVerifyFull
+    (Point.affine 112275702617501202611730368075725295382325629626331485308906578286822008771612
+      40770660864404052753066367396384813249532770106988238399893935168268972298595)
+    ByteArray.mk
+ECDSAP256Hostile.lean:61:169: error: Application type mismatch: The argument
+  ByteArray.mk
+has type
+  Array UInt8 → ByteArray
+but is expected to have type
+  ByteArray
+in the application
+  ecdsaVerifyFull
+    (Point.affine 112275702617501202611730368075725295382325629626331485308906578286822008771612
+      40770660864404052753066367396384813249532770106988238399893935168268972298595)
+    ByteArray.mk
+ECDSAP256Hostile.lean:68:169: error: Application type mismatch: The argument
+  ByteArray.mk
+has type
+  Array UInt8 → ByteArray
+but is expected to have type
+  ByteArray
+in the application
+  ecdsaVerifyFull
+    (Point.affine 112275702617501202611730368075725295382325629626331485308906578286822008771612
+      40770660864404052753066367396384813249532770106988238399893935168268972298595)
+    ByteArray.mk
+ECDSAP256Hostile.lean:75:169: error: Application type mismatch: The argument
+  ByteArray.mk
+has type
+  Array UInt8 → ByteArray
+but is expected to have type
+  ByteArray
+in the application
+  ecdsaVerifyFull
+    (Point.affine 112275702617501202611730368075725295382325629626331485308906578286822008771612
+      40770660864404052753066367396384813249532770106988238399893935168268972298595)
+    ByteArray.mk
+ECDSAP256Hostile.lean:82:169: error: Application type mismatch: The argument
+  ByteArray.mk
+has type
+  Array UInt8 → ByteArray
+but is expected to have type
+  ByteArray
+in the application
+  ecdsaVerifyFull
+    (Point.affine 112275702617501202611730368075725295382325629626331485308906578286822008771612
+      40770660864404052753066367396384813249532770106988238399893935168268972298595)
+    ByteArray.mk
+ECDSAP256Hostile.lean:89:169: error: Application type mismatch: The argument
+  ByteArray.mk
+has type
+  Array UInt8 → ByteArray
+but is expected to have type
+  ByteArray
+in the application
+  ecdsaVerifyFull
+    (Point.affine 112275702617501202611730368075725295382325629626331485308906578286822008771612
+      40770660864404052753066367396384813249532770106988238399893935168268972298595)
+    ByteArray.mk
+ECDSAP256Hostile.lean:96:169: error: Application type mismatch: The argument
+  ByteArray.mk
+has type
+  Array UInt8 → ByteArray
+but is expected to have type
+  ByteArray
+in the application
+  ecdsaVerifyFull
+    (Point.affine 112275702617501202611730368075725295382325629626331485308906578286822008771612
+      40770660864404052753066367396384813249532770106988238399893935168268972298595)
+    ByteArray.mk
+ECDSAP256Hostile.lean:103:169: error: Application type mismatch: The argument
+  ByteArray.mk
+has type
+  Array UInt8 → ByteArray
+but is expected to have type
+  ByteArray
+in the application
+  ecdsaVerifyFull
+    (Point.affine 84943242743227093769366816184055463615713274559543644893698672957832693310097
+      92243632482268367369025725893997634877835949784146977490027033960154344610930)
+    ByteArray.mk
+ECDSAP256Hostile.lean:113:165: error: Application type mismatch: The argument
+  ByteArray.mk
+has type
+  Array UInt8 → ByteArray
+but is expected to have type
+  ByteArray
+in the application
+  ecdsaVerify
+    (Point.affine 112275702617501202611730368075725295382325629626331485308906578286822008771612
+      40770660864404052753066367396384813249532770106988238399893935168268972298595)
+    ByteArray.mk
+ECDSAP256Hostile.lean:123:165: error: Application type mismatch: The argument
+  ByteArray.mk
+has type
+  Array UInt8 → ByteArray
+but is expected to have type
+  ByteArray
+in the application
+  ecdsaVerify
+    (Point.affine 112275702617501202611730368075725295382325629626331485308906578286822008771612
+      40770660864404052753066367396384813249532770106988238399893935168268972298595)
+    ByteArray.mk
+ECDSAP256Hostile.lean:130:169: error: Application type mismatch: The argument
+  ByteArray.mk
+has type
+  Array UInt8 → ByteArray
+but is expected to have type
+  ByteArray
+in the application
+  ecdsaVerifyFull
+    (Point.affine 112275702617501202611730368075725295382325629626331485308906578286822008771612
+      40770660864404052753066367396384813249532770106988238399893935168268972298596)
+    ByteArray.mk
+ECDSAP256Hostile.lean:137:43: error: Application type mismatch: The argument
+  ByteArray.mk
+has type
+  Array UInt8 → ByteArray
+but is expected to have type
+  ByteArray
+in the application
+  ecdsaVerifyFull (Point.affine 0 0) ByteArray.mk
+ECDSAP256Hostile.lean:144:169: error: Application type mismatch: The argument
+  ByteArray.mk
+has type
+  Array UInt8 → ByteArray
+but is expected to have type
+  ByteArray
+in the application
+  ecdsaVerifyFull
+    (Point.affine 112275702617501202611730368075725295382325629626331485308906578286822008771612
+      40770660864404052753066367396384813249532770106988238399893935168268972298595)
+    ByteArray.mk
+ECDSAP256Hostile.lean:151:169: error: Application type mismatch: The argument
+  ByteArray.mk
+has type
+  Array UInt8 → ByteArray
+but is expected to have type
+  ByteArray
+in the application
+  ecdsaVerifyFull
+    (Point.affine 112275702617501202611730368075725295382325629626331485308906578286822008771612
+      40770660864404052753066367396384813249532770106988238399893935168268972298595)
+    ByteArray.mk
+ECDSAP256Hostile.lean:158:169: error: Application type mismatch: The argument
+  ByteArray.mk
+has type
+  Array UInt8 → ByteArray
+but is expected to have type
+  ByteArray
+in the application
+  ecdsaVerifyFull
+    (Point.affine 112275702617501202611730368075725295382325629626331485308906578286822008771612
+      40770660864404052753066367396384813249532770106988238399893935168268972298595)
+    ByteArray.mk
+ECDSAP256Hostile.lean:165:169: error: Application type mismatch: The argument
+  ByteArray.mk
+has type
+  Array UInt8 → ByteArray
+but is expected to have type
+  ByteArray
+in the application
+  ecdsaVerifyFull
+    (Point.affine 112275702617501202611730368075725295382325629626331485308906578286822008771612
+      40770660864404052753066367396384813249532770106988238399893935168268972298595)
+    ByteArray.mk
+ECDSAP256Hostile.lean:170:169: error: Application type mismatch: The argument
+  ByteArray.mk
+has type
+  Array UInt8 → ByteArray
+but is expected to have type
+  ByteArray
+in the application
+  ecdsaVerifyFull
+    (Point.affine 112275702617501202611730368075725295382325629626331485308906578286822008771612
+      40770660864404052753066367396384813249532770106988238399893935168268972298595)
+    ByteArray.mk
+ECDSAP256Hostile.lean:175:169: error: Application type mismatch: The argument
+  ByteArray.mk
+has type
+  Array UInt8 → ByteArray
+but is expected to have type
+  ByteArray
+in the application
+  ecdsaVerifyFull
+    (Point.affine 60849783056166680135329044220388515978258753291781926911997290195403282446985
+      109452750588793166388223682396507296249523306408475716822786668156288630105785)
+    ByteArray.mk
+ECDSAP256Hostile.lean:192:165: error: Application type mismatch: The argument
+  ByteArray.mk
+has type
+  Array UInt8 → ByteArray
+but is expected to have type
+  ByteArray
+in the application
+  ecdsaVerify
+    (Point.affine 112275702617501202611730368075725295382325629626331485308906578286822008771612
+      40770660864404052753066367396384813249532770106988238399893935168268972298595)
+    ByteArray.mk
+ECDSAP256Hostile.lean:224:169: error: Application type mismatch: The argument
+  ByteArray.mk
+has type
+  Array UInt8 → ByteArray
+but is expected to have type
+  ByteArray
+in the application
+  ecdsaVerifyFull
+    (Point.affine 112275702617501

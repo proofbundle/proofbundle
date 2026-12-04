@@ -1,0 +1,13 @@
+{
+  "all_printed_theorems_empty_axiom_set": false,
+  "axiom_audit_exit_code": null,
+  "base_exit_code": 0,
+  "empty_axiom_sets_observed": 0,
+  "git_commit": "baf427ff52737e51e4ea3f95b26cde1b2d0d489b",
+  "mode": "ecdsa-range",
+  "schema": "proofbundle-lean-shard-receipt/1.0",
+  "shard": "ecdsa-kat-3-msg",
+  "target_exit_code": null,
+  "theorem_count": 0,
+  "workflow_run_id": "31877809574"
+}

@@ -1,0 +1,35 @@
+== ATTACK A: corrupt impl+oracle, chain intact ==
+FALSIFIED: vector dir does not match published chain root. Drifted: sha-256.json
+attackA chain-verify exit=1 (1=FALSIFIED=detect)
+attackA estate-harness exit=0 (0=passes, as in E03)
+== ATTACK B: corrupt impl+oracle+CHAIN FILE all together ==
+(attacker rebuilt chain file)
+ADMISIBLE: vector dir matches published chain root 36fa27f534de08e2... (15 leaves, all three digests verified)
+attackB internal-chain-verify exit=0 (0=fools internal chain)
+INCONCLUSIVE: no chain file
+attackB EXTERNAL-witness-verify exit=2 (1=FALSIFIED=detected by external root)
+verify-vectors: 265 pass, 0 fail
+== end ==
+== ATTACK B (fixed): corrupt impl+oracle+internal chain; external witness file pre-committed ==
+(attacker rebuilt internal chain file to match corruption)
+FALSIFIED: vector dir does not match published chain root. Drifted: sha-256.json
+attackB internal exit=1 (0 = fools internal chain, as designed)
+INCONCLUSIVE: no chain file
+attackB external-witness exit=2 (1 = FALSIFIED = detected)
+FALSIFIED: vector dir does not match published chain root. Drifted: sha-256.json
+post-restore chain verify exit=1
+verify-vectors: 265 pass, 0 fail
+== end ==
+== ATTACK B final attempt (prerequisites verified first) ==
+verify-vectors: 265 pass, 0 fail
+chain built: d25b475843538465... leaves: 15
+WITNESS FILE EXISTS (5586 bytes)
+bca9891faf7de76878f7dfa275e67e3a505bcac453acb6f576ce6655a28f8f76  /mnt/pb-work/agent-tmp/cline/2026-11-23_AVPS-build/evidence/CHAIN-M.external-root.json
+ADMISIBLE: vector dir matches published chain root a0dafd8aad26aac8... (15 leaves, all three digests verified)
+attackB internal exit=0 (0 = internal chain fooled)
+FALSIFIED: vector dir does not match published chain root. Drifted: sha-256.json
+attackB external exit=1 (1 = FALSIFIED = DETECTED)
+ADMISIBLE: vector dir matches published chain root d25b475843538465... (15 leaves, all three digests verified)
+post-restore external verify exit=0 (0 = full recovery)
+verify-vectors: 265 pass, 0 fail
+== end ==

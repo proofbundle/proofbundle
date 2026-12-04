@@ -1,0 +1,22 @@
+== E02: implementation corruption only (sha256 returns one flipped byte) ==
+21:  ['SHA-256', (b) => sha256(b)],
+E02 exit=1 9
+sha-256.json/long-1000: recomputed 40edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3 != recorded 41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3
+E02 VERDICT: DETECTED
+== E03: consistent impl+oracle corruption (both agree on wrong value) ==
+E03 exit=0 verify-vectors: 265 pass, 0 fail
+E03 VERDICT: NOT DETECTED — a consistently corrupted impl+oracle pair passes the full 265-vector suite
+== E04: corrupt ground-truths.json (registered prediction P3: unwired) ==
+E04a (vector harness) exit=0
+test/hostile/SHA384SUMS
+test/hostile/BLAKE3SUMS
+test/hostile/SHA256SUMS
+test/hostile/attest-manifest.json
+test/hostile/README.md
+test/hostile/per-file-signatures.json
+scripts/gen-external-ground-truths.mjs
+E04 VERDICT: DETECTED via 7 consumers
+restore exit=0  verify-vectors: 265 pass, 0 fail
+ef4ab9009e2bc88989cdc3fb13d64e90193ad0e61586a3798c2fda15a492a2b9  vectors/digest/sha-256.json
+313d112adc1100f2ca1ef63e46e99d82c4c62dcc2417ca7e84c258fafa4748a5  src/digest/digest.mjs
+== end ==

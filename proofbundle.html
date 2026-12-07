@@ -54324,7 +54324,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  *
  * Bus folder layout (chosen with showDirectoryPicker, readwrite):
  *   outbox/<any>.json             PB-AGENT-1 envelopes written by agents
- *   registry/<agent_id>.json      optional {agent_id, enc_pubkey: 64 hex X25519} used for re-encryption
+ *   registry/<agent_id>.json      optional agent-signed X25519 key binding for re-encryption
  *   verifier.json                 this verifier's public keys, dual-signed (written once)
  *   verdicts/<seq>.json           PB-VERDICT-1 records, hash-chained, Ed25519 custody + ML-DSA-65
  *   inbox/<recipient>/<seq>.json  PB-RELAY-1 deliveries of VERIFIED envelopes
@@ -54370,7 +54370,7 @@ window.pb_verifier=(()=>{
    const ct=new Uint8Array(sealed.ciphertext.length+16);ct.set(sealed.ciphertext);ct.set(sealed.tag,sealed.ciphertext.length);
    const pub={version:VERIFIER,created_at:new Date().toISOString(),custody_signer_id:custody.id,ed25519_custody_public_key_raw_b64u:custody.public_key_raw_b64u,ed25519_custody_spki_hex:SPKI_ED+hex(b64u_decode(custody.public_key_raw_b64u)),x25519_public_hex:hex(x.public_key),kx:KX,mldsa65_public_b64u:b64u_encode(m.public_key),mldsa_parameter:ML,
     verdict_signing:'Ed25519 (custody) and ML-DSA-65 each over UTF-8(domain || 0x00 || canonical_json(record without signatures)); domain PB-VERDICT-1 for verdicts, PB-VERIFIER-1 for this file',
-    relay_encryption:'agents encrypt payloads to x25519_public_hex with '+KX+' (AAD = kx_salt); VERIFIED payloads are re-encrypted to registry/<agent_id>.json enc_pubkey'};
+    relay_encryption:'agents encrypt payloads to x25519_public_hex with '+KX+' (AAD = kx_salt); VERIFIED payloads are re-encrypted only to an agent-signed registry/<agent_id>.json X25519 key'};
    rec=await pb_local_identity.keep_identity({id:KEY_ID,public:pub,wrap_scheme:WRAP+'/HKDF-SHA256(custody sign_event)/AES-256-GCM',wrap_salt_b64u:b64u_encode(salt),wrap_iv_b64u:b64u_encode(iv),wrapped_private_b64u:b64u_encode(ct)});
   }
   if(rec.public.ed25519_custody_public_key_raw_b64u!==custody.public_key_raw_b64u)throw new Error('Verifier keys were sealed under a different custody key');
@@ -54406,24 +54406,34 @@ window.pb_verifier=(()=>{
   return {file:alt,state:'verifier.json in this folder holds other keys; left unchanged; this verifier published as '+alt};
  }
 
- /* the agent registry the verifier trusts is this browser's pb_local_identity store (register_agent);
-    registry/<id>.json in the folder supplies only an encryption key, and that key is not signature-bound */
+ /* The agent registry is this browser's pb_local_identity store. A recipient's
+    encryption key must be signed by the registered Ed25519 key for its session. */
  async function registered_agents(){
   const db=await pb_local_identity.database,rows=await req(db.transaction('identities').objectStore('identities').getAll()),out=new Map();
   for(const r of rows){
    if(typeof r?.id!=='string'||!r.id.startsWith('agent:')||typeof r.identity?.id!=='string'||typeof r.identity?.session_id!=='string')continue;
    if(r.id!=='agent:'+sha_hex(utf8(canonical_json({agent_id:r.identity.id,session_id:r.identity.session_id}))))continue;
+   const i=r.identity,sp=r.state_packet,b=sp?.body;
+   let raw,sig;
+   try{raw=b64u_decode(i.public_key_raw_b64u);sig=b64u_decode(sp.signature_b64u);}catch(e){continue;}
+   if(i.algorithm!=='Ed25519'||raw.length!==32||sig.length!==64||i.fingerprint_sha256!==sha_hex(raw))continue;
+   if(b?.schema!=='ProofBundleAgentStatePacket/v1'||b.agent_id!==i.id||b.session_id!==i.session_id||b.public_key_raw_b64u!==i.public_key_raw_b64u)continue;
+   if(sp.digest_alg!=='SHA3-384'||sp.signature_algorithm!=='Ed25519')continue;
+   if(!ed.verify(sig,pb_core['crypto/keccak.mjs'].sha3_384(utf8(canonical_json(b))),raw))continue;
    if(!out.has(r.identity.id))out.set(r.identity.id,[]);
-   out.get(r.identity.id).push({session_id:r.identity.session_id,raw_hex:hex(b64u_decode(r.identity.public_key_raw_b64u))});
+   out.get(r.identity.id).push({session_id:r.identity.session_id,raw_hex:hex(raw)});
   }
   return out;
  }
- async function registry_key(registry,agent_id){
+ async function registry_key(registry,agent_id,registered){
   const text=await read_text(registry,agent_id+'.json');if(text===null)return {enc_pubkey:null,note:'no registry/'+agent_id+'.json'};
-  try{const p=parse_native_json(text);const k=typeof p.enc_pubkey==='string'?p.enc_pubkey.toLowerCase():null;
-   if(p.agent_id!=null&&p.agent_id!==agent_id)return {enc_pubkey:null,note:'registry/'+agent_id+'.json names agent '+String(p.agent_id).slice(0,80)};
-   if(!is_hex(k,64))return {enc_pubkey:null,note:'registry/'+agent_id+'.json has no 64-hex enc_pubkey'};
-   return {enc_pubkey:k,note:'enc_pubkey from registry/'+agent_id+'.json (bus folder file; not bound to the registered identity by a signature)'};
+  try{const p=parse_native_json(text),k=p.enc_pubkey;
+   if(p.version!=='PB-AGENT-ENC-KEY-1'||p.agent_id!==agent_id||typeof p.session_id!=='string'||!is_hex(k,64)||!is_hex(p.signature,128))return {enc_pubkey:null,note:'registry/'+agent_id+'.json has no valid signed key binding'};
+   const keys=registered.get(agent_id)||[],actor=keys.find(x=>x.session_id===p.session_id);
+   if(!actor)return {enc_pubkey:null,note:'registry/'+agent_id+'.json session is not registered for this agent'};
+   const body={version:p.version,agent_id:p.agent_id,session_id:p.session_id,enc_pubkey:k};
+   if(!ed.verify(unhex(p.signature),utf8('PB-AGENT-ENC-KEY-1\0'+canonical_json(body)),unhex(actor.raw_hex)))return {enc_pubkey:null,note:'registry/'+agent_id+'.json signature does not match the registered agent key'};
+   return {enc_pubkey:k,note:'agent-signed X25519 key binding from registry/'+agent_id+'.json; session '+p.session_id};
   }catch(e){return {enc_pubkey:null,note:'registry/'+agent_id+'.json is not JSON'};}
  }
  function decrypt_payload(p,x_priv){
@@ -54513,7 +54523,7 @@ window.pb_verifier=(()=>{
    if(r.outcome==='VERIFIED'){
     for(const rid of env.recipients){
      if(!env.payload.encrypted){relay.push({recipient:rid,status:'delivered',mode:'as-received',file:'inbox/'+rid+'/'+seq+'.json'});continue;}
-     const rk=await registry_key(registry,rid);
+     const rk=await registry_key(registry,rid,regs);
      if(rk.enc_pubkey)relay.push({recipient:rid,status:'delivered',mode:'re-encrypted',enc_pubkey:rk.enc_pubkey,note:rk.note,file:'inbox/'+rid+'/'+seq+'.json'});
      else relay.push({recipient:rid,status:'held',mode:'as-received',note:rk.note+'; payload stays encrypted to the verifier',file:'inbox/'+rid+'/'+seq+'.json'});
     }
@@ -54548,7 +54558,7 @@ window.pb_verifier=(()=>{
  /* connect_agent without an HTTP endpoint: confirms the local registration and returns the verifier's public keys */
  async function connect_agent(agent_id,session_id){
   const reg=await pb_local_identity.agent_registration(agent_id,session_id),doc=await verifier_document();
-  return {transport:'folder-verifier',identity:reg.identity,verifier:doc,note:'Write PB-AGENT-1 envelopes to outbox/ in the bus folder; encrypt payloads to verifier.x25519_public_hex; publish registry/'+agent_id+'.json {agent_id, enc_pubkey} to receive re-encrypted relays.'};
+  return {transport:'folder-verifier',identity:reg.identity,verifier:doc,note:'Write PB-AGENT-1 envelopes to outbox/ in the bus folder; encrypt payloads to verifier.x25519_public_hex; publish an agent-signed PB-AGENT-ENC-KEY-1 record at registry/'+agent_id+'.json to receive re-encrypted relays.'};
  }
 
  /* (5) UI card */

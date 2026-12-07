@@ -1,0 +1,55 @@
+#!/usr/bin/env node
+// Public X25519 receive-key binding signed by the agent-held Ed25519 key.
+// The CLI reads raw 32-byte keys only when explicitly invoked by their owner;
+// neither private key is written to the output record or printed.
+import { readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { canonicalizeObject } from '../src/canonical/canonical-json.mjs';
+import { keyPairFromSeed, sign, verify } from '../crypto/ed25519.mjs';
+import { x25519Keygen } from '../crypto/x25519.mjs';
+
+const VERSION = 'PB-AGENT-ENC-KEY-1';
+const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._@:+-]{0,159}$/;
+const text = new TextEncoder();
+const hex = bytes => Buffer.from(bytes).toString('hex');
+const bytes = value => Uint8Array.from(value);
+const signingBytes = body => text.encode(VERSION + '\0' + new TextDecoder().decode(canonicalizeObject(body)));
+
+export function createEncryptionKeyBinding({ agentId, sessionId, ed25519Seed, x25519Private, registeredEd25519PublicHex }) {
+  if (!SAFE_ID.test(agentId) || typeof sessionId !== 'string' || !sessionId.trim() || sessionId.length > 160)
+    throw new Error('Invalid agent or session identifier');
+  if (ed25519Seed?.length !== 32 || x25519Private?.length !== 32)
+    throw new Error('Signing and encryption private inputs must each be 32 raw bytes');
+  const publicKey = keyPairFromSeed(bytes(ed25519Seed)).publicKey;
+  if (hex(publicKey) !== registeredEd25519PublicHex)
+    throw new Error('Signing key does not match the registered agent public key');
+  const body = { version: VERSION, agent_id: agentId, session_id: sessionId,
+    enc_pubkey: hex(x25519Keygen(bytes(x25519Private)).publicKey) };
+  return { ...body, signature: hex(sign(signingBytes(body), bytes(ed25519Seed))) };
+}
+
+export function verifyEncryptionKeyBinding(record, registeredPublicKey) {
+  if (!record || record.version !== VERSION || !SAFE_ID.test(record.agent_id) ||
+      typeof record.session_id !== 'string' || !record.session_id.trim() || record.session_id.length > 160 ||
+      !/^[0-9a-f]{64}$/.test(record.enc_pubkey) || !/^[0-9a-f]{128}$/.test(record.signature) ||
+      registeredPublicKey?.length !== 32) return false;
+  const { version, agent_id, session_id, enc_pubkey } = record;
+  return verify(Buffer.from(record.signature, 'hex'), signingBytes({ version, agent_id, session_id, enc_pubkey }), bytes(registeredPublicKey));
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  try {
+    const flags = Object.fromEntries(process.argv.slice(2).filter((_, i) => i % 2 === 0).map((x, i) => [x, process.argv[3 + i * 2]]));
+    const required = ['--agent-id', '--session-id', '--ed25519-seed-file', '--x25519-private-file', '--registered-ed25519-public-hex', '--out'];
+    if (process.argv.length !== 2 + required.length * 2 || required.some(k => !flags[k])) throw new Error('Required: ' + required.join(' '));
+    const record = createEncryptionKeyBinding({ agentId: flags['--agent-id'], sessionId: flags['--session-id'],
+      ed25519Seed: await readFile(flags['--ed25519-seed-file']), x25519Private: await readFile(flags['--x25519-private-file']),
+      registeredEd25519PublicHex: flags['--registered-ed25519-public-hex'] });
+    await writeFile(flags['--out'], JSON.stringify(record, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
+    process.stdout.write('Signed public encryption-key binding written.\n');
+  } catch (error) {
+    process.stderr.write(error.message + '\n');
+    process.exitCode = 1;
+  }
+}

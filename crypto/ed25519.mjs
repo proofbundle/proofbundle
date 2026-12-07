@@ -126,7 +126,9 @@ function encodePoint(P) {
 function decodePoint(bytes) {
   if (bytes.length !== 32) throw new Error('ed25519: point must be 32 bytes');
   const signBit = (bytes[31] & 0x80) !== 0;
-  const yBytes = bytes.slice();
+  // Buffer.slice() aliases its input, unlike Uint8Array.slice(). Always copy:
+  // verification must not clear the sign bit of a caller-owned public key.
+  const yBytes = Uint8Array.from(bytes);
   yBytes[31] &= 0x7f;
   const y = bytesToLE(yBytes);
   if (y >= p) throw new Error('ed25519: invalid point (y >= p)');

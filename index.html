@@ -54411,7 +54411,7 @@ window.pb_verifier=(()=>{
  async function registered_agents(){
   const db=await pb_local_identity.database,rows=await req(db.transaction('identities').objectStore('identities').getAll()),out=new Map();
   for(const r of rows){
-   if(typeof r?.id!=='string'||!r.id.startsWith('agent:')||typeof r.identity?.id!=='string'||typeof r.identity?.session_id!=='string')continue;
+   if(typeof r?.id!=='string'||!r.id.startsWith('agent:')||typeof r.identity?.id!=='string'||!SAFE_ID.test(r.identity.id)||typeof r.identity?.session_id!=='string'||!r.identity.session_id.trim()||r.identity.session_id.length>160)continue;
    if(r.id!=='agent:'+sha_hex(utf8(canonical_json({agent_id:r.identity.id,session_id:r.identity.session_id}))))continue;
    const i=r.identity,sp=r.state_packet,b=sp?.body;
    let raw,sig;
@@ -54428,7 +54428,7 @@ window.pb_verifier=(()=>{
  async function registry_key(registry,agent_id,registered){
   const text=await read_text(registry,agent_id+'.json');if(text===null)return {enc_pubkey:null,note:'no registry/'+agent_id+'.json'};
   try{const p=parse_native_json(text),k=p.enc_pubkey;
-   if(p.version!=='PB-AGENT-ENC-KEY-1'||p.agent_id!==agent_id||typeof p.session_id!=='string'||!is_hex(k,64)||!is_hex(p.signature,128))return {enc_pubkey:null,note:'registry/'+agent_id+'.json has no valid signed key binding'};
+   if(p.version!=='PB-AGENT-ENC-KEY-1'||p.agent_id!==agent_id||typeof p.session_id!=='string'||!p.session_id.trim()||p.session_id.length>160||!is_hex(k,64)||!is_hex(p.signature,128))return {enc_pubkey:null,note:'registry/'+agent_id+'.json has no valid signed key binding'};
    const keys=registered.get(agent_id)||[],actor=keys.find(x=>x.session_id===p.session_id);
    if(!actor)return {enc_pubkey:null,note:'registry/'+agent_id+'.json session is not registered for this agent'};
    const body={version:p.version,agent_id:p.agent_id,session_id:p.session_id,enc_pubkey:k};

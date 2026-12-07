@@ -41,10 +41,11 @@ test('the browser registry excludes malformed and unproven agent identities', as
     identity, state_packet: { body, digest_alg: 'SHA3-384', signature_algorithm: 'Ed25519',
       signature_b64u: Buffer.from(ed.sign(sha3_384(utf8(canonical(body))), signingSeed)).toString('base64url') } };
   let rows = [row];
-  const registry = new Function('pb_local_identity', 'req', 'sha_hex', 'utf8', 'canonical_json',
+  const registry = new Function('pb_local_identity', 'req', 'sha_hex', 'utf8', 'canonical_json', 'SAFE_ID',
     'b64u_decode', 'pb_core', 'ed', 'hex', html.slice(start, end) + '\nreturn registered_agents;')(
     { database: Promise.resolve({ transaction: () => ({ objectStore: () => ({ getAll: () => null }) }) }) },
-    async () => rows, digest, utf8, canonical, value => Uint8Array.from(Buffer.from(value, 'base64url')),
+    async () => rows, digest, utf8, canonical, /^[A-Za-z0-9][A-Za-z0-9._@:+-]{0,159}$/,
+    value => Uint8Array.from(Buffer.from(value, 'base64url')),
     { 'crypto/keccak.mjs': { sha3_384 } }, ed, value => Buffer.from(value).toString('hex'));
   assert.equal((await registry()).get('receiver')?.[0].raw_hex, registeredEd25519PublicHex);
   rows = [{ ...row, state_packet: { ...row.state_packet, signature_b64u: Buffer.alloc(64).toString('base64url') } }];

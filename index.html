@@ -48103,6 +48103,7 @@ window.pb_local_identity=(()=>{
  const user_acting=()=>!(typeof navigator!=='undefined'&&navigator.userActivation)||navigator.userActivation.isActive;
  function get(){if(selected)return Promise.resolve(selected);if(user_acting())wake_identity();if(!pending)pending=load().catch(error=>{pending=null;arm_identity();throw error;});return pending;}
  async function identity(){return (await get()).identity;}
+ async function custody_persistent(){const record=await get();return !record.session_only&&typeof record.wrapped_seed_b64u==='string';}
  async function sign_event(text){const record=await get();return {algorithm:'Ed25519',signer_id:record.identity.id,public_key_raw_b64u:record.identity.public_key_raw_b64u,signature_b64u:b64u_encode(pb_core['crypto/ed25519.mjs'].sign(utf8('ALETHEIA-CUSTODY-EVENT-1\0'+text),b64u_decode(record.seed_b64u))),scope:record.identity.scope};}
  async function export_public(){const record=await get();dl_text('proofbundle-identity-'+record.identity.id+'.json',JSON.stringify({identity:record.identity,aibom:record.aibom},null,2));}
  async function refresh(){const record=await get(),el=document.getElementById('native-identity-summary');if(el)el.textContent=record.identity.id+' · '+record.identity.fingerprint_sha256;}
@@ -48182,7 +48183,7 @@ window.pb_local_identity=(()=>{
  async function sign_domain(domain,text){if(!signing_domains.has(domain))throw new Error('Unknown signing domain');if(typeof text!=='string')throw new TypeError('sign_domain text must be a string');const record=await get();return {algorithm:'Ed25519',domain,signer_id:record.identity.id,public_key_raw_b64u:record.identity.public_key_raw_b64u,signature_b64u:b64u_encode(pb_core['crypto/ed25519.mjs'].sign(utf8(domain+'\0'+text),b64u_decode(record.seed_b64u)))};}
  async function register_from_form(){const el=document.getElementById('native-agent-status');try{const record=await register_agent({agent_id:document.getElementById('native-agent-id').value.trim(),session_id:document.getElementById('native-session-id').value.trim(),model:document.getElementById('native-agent-model').value.trim()||null,provider:document.getElementById('native-agent-provider').value.trim()||null});el.textContent=record.identity.id+' · '+record.identity.fingerprint_sha256;dl_text('proofbundle-agent-'+record.identity.fingerprint_sha256.slice(0,16)+'.json',JSON.stringify(record,null,2));}catch(e){el.textContent=e.message;}}
  function want(){if(!selected&&user_acting())wake_identity();}
- return {keep,identity,sign_event,sign_domain,export_public,refresh,seal_payload,use_signing_key,register_agent,register_from_form,keep_identity,put,database,connect_agent,sign_agent_envelope,sign_agent_intent,agent_registration,want};
+ return {keep,identity,custody_persistent,sign_event,sign_domain,export_public,refresh,seal_payload,use_signing_key,register_agent,register_from_form,keep_identity,put,database,connect_agent,sign_agent_envelope,sign_agent_intent,agent_registration,want};
 })();
 
 window.pb_browser_files=(()=>{
@@ -54364,6 +54365,7 @@ window.pb_verifier=(()=>{
   const custody=await pb_local_identity.identity();
   let rec=await identity_record(KEY_ID);
   if(!rec){
+   if(!await pb_local_identity.custody_persistent())throw new Error('Keep this signing key under a passphrase before initializing the verifier. The verifier keys must survive a browser restart.');
    const x_priv=native_random(32),x=xk.x25519_keygen(x_priv),m_seed=native_random(32),m=mldsa.mldsa_keygen(m_seed,ML);
    const salt=native_random(16),iv=native_random(12),k=await wrap_key(salt);
    const sealed=gcm.aes256gcm_seal(k,iv,utf8(canonical_json({x25519_private_hex:hex(x_priv),mldsa65_seed_hex:hex(m_seed)})),utf8(WRAP+'\0'+KEY_ID));
@@ -54373,7 +54375,7 @@ window.pb_verifier=(()=>{
     relay_encryption:'agents encrypt payloads to x25519_public_hex with '+KX+' (AAD = kx_salt); VERIFIED payloads are re-encrypted only to an agent-signed registry/<agent_id>.json X25519 key'};
    rec=await pb_local_identity.keep_identity({id:KEY_ID,public:pub,wrap_scheme:WRAP+'/HKDF-SHA256(custody sign_event)/AES-256-GCM',wrap_salt_b64u:b64u_encode(salt),wrap_iv_b64u:b64u_encode(iv),wrapped_private_b64u:b64u_encode(ct)});
   }
-  if(rec.public.ed25519_custody_public_key_raw_b64u!==custody.public_key_raw_b64u)throw new Error('Verifier keys were sealed under a different custody key');
+  if(rec.public.ed25519_custody_public_key_raw_b64u!==custody.public_key_raw_b64u)throw new Error('Verifier keys were sealed under a different custody key. Unlock the original browser custody key; do not replace it or overwrite the verifier record.');
   const k=await wrap_key(b64u_decode(rec.wrap_salt_b64u)),ct=b64u_decode(rec.wrapped_private_b64u);
   const secret=parse_native_json(strict_text(gcm.aes256gcm_open(k,b64u_decode(rec.wrap_iv_b64u),ct.subarray(0,ct.length-16),ct.subarray(ct.length-16),utf8(WRAP+'\0'+KEY_ID))));
   const x_priv=unhex(secret.x25519_private_hex),m=mldsa.mldsa_keygen(unhex(secret.mldsa65_seed_hex),ML);

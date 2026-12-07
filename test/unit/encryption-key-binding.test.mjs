@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createEncryptionKeyBinding, verifyEncryptionKeyBinding } from '../../agent/encryption-key-binding.mjs';
+import { createEncryptionKeyBinding, decodePrivateKeyFile, verifyEncryptionKeyBinding } from '../../agent/encryption-key-binding.mjs';
 import * as ed from '../../crypto/ed25519.mjs';
 import { sha256 } from '../../crypto/sha256.mjs';
 import { sha3_384 } from '../../crypto/keccak.mjs';
@@ -11,6 +11,12 @@ const signingSeed = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 const receiveSecret = Uint8Array.from({ length: 32 }, (_, i) => i + 33);
 const publicKey = ed.keyPairFromSeed(signingSeed).publicKey;
 const registeredEd25519PublicHex = Buffer.from(publicKey).toString('hex');
+
+test('key file decoder accepts pb-act hex seed and raw private bytes', () => {
+  assert.deepEqual(decodePrivateKeyFile(Buffer.from(signingSeed)), Buffer.from(signingSeed));
+  assert.deepEqual(decodePrivateKeyFile(Buffer.from(Buffer.from(signingSeed).toString('hex') + '\n')), Buffer.from(signingSeed));
+  assert.throws(() => decodePrivateKeyFile(Buffer.from('00'.repeat(31))), /32 raw bytes or 64 hex digits/);
+});
 
 test('agent-held signing key binds the receive key and session', () => {
   const record = createEncryptionKeyBinding({ agentId: 'receiver', sessionId: 'session-1',

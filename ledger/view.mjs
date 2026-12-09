@@ -86,6 +86,7 @@ by('ots').onchange = checkProof;
 by('headers').oninput = checkProof;
 
 by('open-review').onclick = async () => {
+  by('files').reset();
   reset();
   const run = revision;
   const base = './review-20261209/';

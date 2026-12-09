@@ -174,7 +174,7 @@ async function ledgerProviderPin() {
   const issuerSeed = randomBytes(32);
   const trust = operatorTrust(ledgerId, ed25519Seed, mldsa65Seed);
   const record = signRecord({ version: RECORD_VERSION, visibility: 'public', ledger_id: ledgerId, kind: 'identity',
-    issuer: provider, ed25519_public_hex: pin[provider], mldsa65_public_hex: hex(mldsaKeygen(issuerSeed).publicKey),
+    issuer: provider, ed25519_public_hex: pin[provider], mldsa65_public_hex: hex(mldsaKeygen(issuerSeed, 'ML-DSA-65').publicKey),
     mlkem768_receive_public_hex: keys[provider].receivePublic }, keys[provider].seed, issuerSeed);
   const witness = JSON.parse(await fs.readFile(new URL('../../formal/si-second/source-record/witness.json', import.meta.url)));
   const snapshot = createSnapshot({ ledgerId, records: [record], witness, ed25519Seed, mldsa65Seed });

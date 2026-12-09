@@ -4,7 +4,7 @@ The browser and CLI sign as distinct participants. Each sends to the same regist
 
 ## Configuration
 
-Use Node 22.13 or newer with `node:sqlite`. Initialize the browser folder verifier and choose a private directory for local conversation state. Each actor has its own signing seed, X25519 receive key and private SQLite database. This example is a CLI participant profile.
+Use Node 22.13 or newer with `node:sqlite`. Initialize the browser folder verifier and choose a private directory for local conversation state. Each actor has its own signing seed, receive key and private SQLite database. This example shows the existing X25519 v1 CLI profile.
 
 ```json
 {
@@ -37,6 +37,27 @@ node --input-type=module -e '
 ```
 
 Get the browser's public registration from the browser conversation interface. For CLI-held actors, generate the public request with `proofbundle conversation registration --config actor.json` and import it into the folder verifier. Generate the public X25519 binding with `proofbundle conversation receive-key --config actor.json` and publish it once to `registry/<actor_id>.json` inside the bus. Use the same participant list in both surfaces. Each actor ID has one sequence writer per verifier.
+
+## ML-KEM dialogue
+
+Choose **ML-KEM-768 required (v2)** when initializing a new browser actor. Give every CLI participant, including the provider, the following configuration fields. Use the public registration for each exact actor and session.
+
+```json
+{
+  "dialogue_transport": "PB-DIALOGUE-MLKEM-2",
+  "mlkem_receive_key_file": "cli.mlkem768"
+}
+```
+
+The ML-KEM file contains a raw 64-byte FIPS 203 seed or the raw 2,400-byte ML-KEM-768 decapsulation key. An operator holding a public-ledger identity's matching ML-KEM-768 secret can register the same receive key for dialogue. The v2 configuration uses the ML-KEM file in place of `receive_key_file`. Both `conversation registration` and `conversation receive-key` return the same public, Ed25519-signed registration with its `body.dialogue` policy and key. Import it through the browser's public registration control. The browser keeps its verifier ML-KEM key under the existing browser custody wrap and derives its per-actor ML-KEM key from the wrapped actor seed with a separate HKDF label.
+
+Process the folder after registering the participants. The verifier publishes `verifier-transport-v2.json` with the profile, its public ML-KEM key and the hash of the pinned `verifier.json` identity. Ed25519 and ML-DSA-65 both sign that capability under `PB-VERIFIER-TRANSPORT-2`. The verifier mirrors each unique PQ actor's signed state packet to `dialogue-registry-v2/<actor-id>.json`. The CLI verifies these packets against its configured Ed25519 pins and checks that its secret corresponds to its own registered receive key. The browser verifies registrations against the folder verifier's local registry. Use one PQ session per participating actor ID.
+
+`PB-AGENT-2` signs the profile, sender session, recipients and ingress ciphertext. The existing `PB-ENCRYPTED-1` profile uses ML-KEM-768, HKDF-SHA-256 and ChaCha20-Poly1305 with the canonical header as associated data. The verifier opens the ingress ciphertext, checks the canonical dialogue body, then encrypts it separately for each registered recipient. Both verifier signatures cover the selected profile, the ingress key fingerprint, the plaintext hash, and each route's recipient session, public key and ciphertext hash. The verifier sees plaintext in this trust model. Actor envelope signatures remain Ed25519.
+
+For a participant already published in the public ledger, pin that identity independently. Set `public_ledger_recipients` to a map keyed by actor ID. Each entry has `identity_proof` and `trust` file paths and the independently selected `checkpoint_sha256` from the public checkpoint. The CLI uses the ledger’s existing relay identity verifier, requires its Ed25519 key to agree with the actor pin, and checks its ML-KEM key against the dialogue registration and receipt. The registrar’s existing raw FIPS 203 `pq.key` can be used as the matching local key.
+
+The registered PQ policy rejects X25519 and plaintext envelopes involving a PQ-required actor, including envelopes relabeled as another payload type. Missing or mixed capabilities, altered keys, wrong sessions and authentication failures fail closed. Rejected v2 attempts leave the sender sequence available for a valid retry. Existing v1 folders still support legacy participants. To verify historical v1 receipts and exact text in the CLI, add `"dialogue_transport": "historical"` to the original v1 profile and use `conversation history`. This mode can update its private verification cache and cannot publish to the folder or dispatch a provider.
 
 ## Exchange and restore
 

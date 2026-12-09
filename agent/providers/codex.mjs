@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // JSON stdin/stdout adapter for the ProofBundle conversation worker.
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { CONVERSATION, hash, MAX_RECORD } from '../conversation-wire.mjs';
 import { mkdir, readFile, writeFile, unlink } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -13,15 +13,15 @@ async function main() {
   let size = 0;
   for await (const chunk of process.stdin) {
     size += chunk.length;
-    if (size > 4 * 1024 * 1024) throw Error('Adapter input too large');
+    if (size > MAX_RECORD) throw Error('Adapter input too large');
     parts.push(chunk);
   }
   const job = JSON.parse(Buffer.concat(parts));
-  if (job.schema !== 'PB-CONVERSATION-1' || job.mode !== 'provider-native' ||
+  if (job.schema !== CONVERSATION || job.mode !== 'provider-native' ||
       ![job.conversation_id, job.agent_id, job.agent_session_id].every(s => typeof s === 'string' && s.length > 0) ||
       typeof job.request?.text !== 'string' || !job.request.text.length) throw Error('Invalid native conversation request');
   const identity = [job.conversation_id, job.agent_id, job.agent_session_id];
-  const id = createHash('sha256').update(JSON.stringify(identity)).digest('hex');
+  const id = hash(identity);
   const dir = join(state, id);
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, 'thread.json');

@@ -72,3 +72,5 @@ A custom `argv` resolves to one locally configured process. It receives one JSON
 ## Isolated test
 
 Run `test/browser/conversation-continuation.mjs` with `PB_QA_ROOT` set to isolated scratch space, `PB_CHROME` pointing to Chrome, and an installed `playwright-core` or its module path in `PB_PLAYWRIGHT_MODULE`. This exercises the shipped browser verifier offline with an OS-backed test directory handle. Set `PB_FIXTURE_MODE=provider-native` to exercise the native-reference contract with the fixture adapter. The native browser picker and live provider continuity have separate acceptance tests.
+
+The [Codex CLI provider adapter](CODEX-CONVERSATION.md) also supports a provider-native thread with a local binding to the registered actor and conversation.

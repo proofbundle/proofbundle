@@ -1,6 +1,6 @@
 # Using a Codex provider in a ProofBundle conversation
 
-The browser and terminal send messages through the verifier. A provider worker receives the verified user turn and signs its reply with the registered provider actor's identity. The adapter in `agent/bin/codex-conversation.mjs` runs an installed, authenticated Codex CLI. Configure it explicitly on the provider worker that should receive messages. Messages sent to that actor go to the configured Codex provider.
+The browser and terminal send messages through the verifier. A provider worker receives the verified user turn and signs its reply with the registered provider actor's identity. The adapter in `agent/providers/codex.mjs` runs an installed, authenticated Codex CLI. Configure it explicitly on the provider worker that should receive messages. Messages sent to that actor go to the configured Codex provider.
 
 Set the provider name to `codex`, set its mode to `provider-native`, and supply the executable and two absolute paths in `provider.argv`. For example, with the repository installed at `/srv/proofbundle` and a private state directory owned by the local operator:
 
@@ -10,7 +10,7 @@ Set the provider name to `codex`, set its mode to `provider-native`, and supply 
   "mode": "provider-native",
   "argv": [
     "node",
-    "/srv/proofbundle/agent/bin/codex-conversation.mjs",
+    "/srv/proofbundle/agent/providers/codex.mjs",
     "/srv/proofbundle-private/codex-conversations"
   ]
 }

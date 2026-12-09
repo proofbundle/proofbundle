@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
-const adapter = fileURLToPath(new URL('../../agent/bin/codex-conversation.mjs', import.meta.url));
+const adapter = fileURLToPath(new URL('../../agent/providers/codex.mjs', import.meta.url));
 
 test('native adapter binds one provider thread across fresh invocations', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'pb-codex-adapter-'));

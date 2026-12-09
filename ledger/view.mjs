@@ -12,6 +12,7 @@ function reset() {
   by('state').textContent = '';
   by('anchor').textContent = '';
   by('ots').value = '';
+  by('headers').value = '';
   by('save').disabled = by('ots').disabled = true;
 }
 function download(name, bytes) {
@@ -57,7 +58,7 @@ by('files').addEventListener('submit', async event => {
 });
 by('save').onclick = () => download('checkpoint.json', encodeCheckpoint(current.snapshot.checkpoint));
 let lastProof = 0;
-by('ots').onchange = async () => {
+async function checkProof() {
   const run = revision, proofId = ++lastProof, file = by('ots').files[0];
   by('anchor').textContent = '';
   if (!current || !file) return;
@@ -65,7 +66,15 @@ by('ots').onchange = async () => {
     if (file.size > 262144) throw Error('Proof exceeds the supported size.');
     const {snapshot,trust} = current;
     const bundle = importCheckpointProof(snapshot.checkpoint,new Uint8Array(await file.arrayBuffer()),trust);
-    const result = await verifyCheckpointProof(bundle,trust);
+    const headers = new Map();
+    for (const line of by('headers').value.split(/\r?\n/).map(line => line.trim()).filter(Boolean)) {
+      const match = /^(0|[1-9][0-9]{0,9}):([0-9a-fA-F]{160})$/.exec(line);
+      if (!match || headers.has(Number(match[1]))) throw Error('Supply each block height once with 80 bytes of header hex.');
+      headers.set(Number(match[1]),Uint8Array.from(match[2].match(/../g), byte => parseInt(byte,16)));
+    }
+    const result = await verifyCheckpointProof(bundle,trust,{headers});
     if (revision===run && lastProof===proofId) by('anchor').textContent = result.status+' · '+result.checkpoint_sha256;
   } catch (error) { if (revision===run && lastProof===proofId) by('anchor').textContent = error.message; }
-};
+}
+by('ots').onchange = checkProof;
+by('headers').oninput = checkProof;

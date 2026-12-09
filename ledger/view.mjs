@@ -1,3 +1,4 @@
+import { parseJSON } from '../src/canonical/canonical-json.mjs';
 import { verifySnapshot, createInclusionProof, verifyInclusionProof, encodeCheckpoint } from '../src/ledger/public-ledger.mjs';
 import { importCheckpointProof, verifyCheckpointProof } from '../src/ledger/checkpoint-ots.mjs';
 
@@ -25,7 +26,9 @@ function download(name, bytes) {
 }
 async function read(id) {
   const file = by(id).files[0];
-  return file ? JSON.parse(await file.text()) : null;
+  if (!file) return null;
+  if (!file.size || file.size > 32 * 1024 * 1024) throw Error('Select a nonempty file of at most 32 MiB.');
+  return parseJSON(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()));
 }
 by('files').addEventListener('change', reset);
 by('files').addEventListener('submit', async event => {

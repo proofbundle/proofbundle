@@ -55177,7 +55177,7 @@ window.pb_folder_conversation=(()=>{
    try{
     if(!chosen||!room||room!==pb_verifier.bus_handle())throw Error('Open the matching conversation first.');
     if(file.size>8*1024*1024)throw Error('Trace exceeds 8 MiB.');
-    const trace=JSON.parse(await file.text());
+    const trace=parse_native_json(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()));
     if(file!==by('memory-file').files[0]||room!==connected||chosen!==selection)return;
     if(trace.schema!=='PB-MEMORY-TRACE-1'||trace.conversation_id!==chosen.conversation_id||
       trace.agent_id!==chosen.agent_id||trace.agent_session_id!==chosen.agent_session_id||!Array.isArray(trace.actions))

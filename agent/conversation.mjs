@@ -1,0 +1,411 @@
+import { constants, closeSync, existsSync, fsyncSync, fstatSync, linkSync, mkdirSync,
+  openSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
+import { canonicalizeObject } from '../src/canonical/canonical-json.mjs';
+import { randomUUID } from '../crypto/random.mjs';
+import { createEncryptionKeyBinding } from './encryption-key-binding.mjs';
+import { CONVERSATION, MAX_RECORD, MAX_TEXT, decode, hash, isHash, isId, isLabel, isSequence,
+  loadActor, parse, publicRegistration, readRecord, requireWire, signEnvelope,
+  verifyDelivery, verifyVerdict, verifyVerifier } from './conversation-wire.mjs';
+
+const seqName = /^(0|[1-9][0-9]*)\.json$/;
+const advanced = new Set(['VERIFIED', 'RECIPIENT_UNREGISTERED', 'DECRYPT_FAILED']);
+const modes = new Set(['provider-native', 'verifier-restored']);
+
+function loadConfig(path) {
+  const c = readRecord(path).value;
+  requireWire(isId(c?.conversation_id) && isId(c.actor_id) && isLabel(c.actor_session_id) &&
+    isId(c.agent_id) && isLabel(c.agent_session_id) && isHash(c.verifier_pin) &&
+    c.actors && typeof c.actors === 'object' && !Array.isArray(c.actors),
+    'Conversation, agent, session and verifier pin are required');
+  const ids = Object.keys(c.actors);
+  requireWire(ids.length >= 2 && ids.length <= 64 && ids.includes(c.agent_id) &&
+    ids.includes(c.actor_id) && ids.every(id => isId(id) && isHash(c.actors[id])) &&
+    new Set(Object.values(c.actors)).size === ids.length,
+    'Supply distinct registered Ed25519 pins for the provider and all conversation participants');
+  requireWire(c.actor_id !== c.agent_id || c.actor_session_id === c.agent_session_id,
+    'Provider actor must use the registered provider session');
+  for (const key of ['bus', 'database', 'signing_seed_file', 'receive_key_file']) {
+    requireWire(typeof c[key] === 'string' && c[key].length > 0, 'Missing path: ' + key);
+    c[key] = resolve(dirname(resolve(path)), c[key]);
+  }
+  c.bus = realpathSync(c.bus);
+  c.recipients = ids.sort();
+  if (c.provider !== undefined) {
+    const p = c.provider;
+    requireWire(c.agent_id === c.actor_id && isLabel(p?.name) && modes.has(p.mode) &&
+      Array.isArray(p.argv) && p.argv.length > 0 &&
+      p.argv.every(arg => typeof arg === 'string' && !arg.includes('\0')) && !!p.argv[0],
+      'Provider configuration requires the provider actor, name, mode and a local command argv');
+    requireWire(p.conversation_ref === undefined || (p.mode === 'provider-native' && isLabel(p.conversation_ref)),
+      'A provider conversation reference must belong to native mode');
+  }
+  return c;
+}
+
+function openDatabase(path) {
+  const fd = openSync(path, constants.O_CREAT | constants.O_RDWR | constants.O_NOFOLLOW, 0o600);
+  try {
+    const st = fstatSync(fd);
+    requireWire(st.isFile() && (st.mode & 0o077) === 0, 'Conversation database must be a private regular file');
+  } finally {
+    closeSync(fd);
+  }
+  const db = new DatabaseSync(path);
+  try {
+    db.exec('PRAGMA busy_timeout = 90000; PRAGMA synchronous = FULL;');
+    const version = db.prepare('PRAGMA user_version').get().user_version;
+    if (version === 1) return db;
+    requireWire(version === 0, 'Unsupported conversation database version');
+    transaction(db, () => db.exec(`
+    CREATE TABLE IF NOT EXISTS binding (id INTEGER PRIMARY KEY CHECK(id = 1), digest TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS receipts (seq INTEGER PRIMARY KEY, hash TEXT NOT NULL, original BLOB NOT NULL);
+    CREATE TABLE IF NOT EXISTS actor_head (id INTEGER PRIMARY KEY CHECK(id = 1), seq INTEGER NOT NULL, hash TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS turns (
+      seq INTEGER PRIMARY KEY, envelope_hash TEXT UNIQUE NOT NULL, receipt_hash TEXT NOT NULL,
+      sender TEXT NOT NULL, recipients TEXT NOT NULL, body TEXT NOT NULL, delivery BLOB NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS observations (seq INTEGER PRIMARY KEY, issue TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS outgoing (
+      id INTEGER PRIMARY KEY, body TEXT NOT NULL, envelope BLOB, envelope_hash TEXT UNIQUE,
+      verdict_seq INTEGER, outcome TEXT
+    );
+    CREATE TABLE IF NOT EXISTS provider_calls (request_hash TEXT PRIMARY KEY, state TEXT NOT NULL);
+    PRAGMA user_version = 1;
+    `));
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+function transaction(db, run) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = run();
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+function putNew(path, bytes) {
+  if (existsSync(path)) {
+    requireWire(readRecord(path).source.equals(bytes), 'Outbox path contains different bytes');
+    return;
+  }
+  const stage = path + '.' + randomUUID() + '.staged';
+  const fd = openSync(stage, 'wx', 0o600);
+  try {
+    writeFileSync(fd, bytes);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  try {
+    linkSync(stage, path);
+  } catch (error) {
+    if (error.code !== 'EEXIST' || !readRecord(path).source.equals(bytes)) throw error;
+  }
+  const directory = openSync(dirname(path), 'r');
+  try {
+    fsyncSync(directory);
+  } finally {
+    closeSync(directory);
+  }
+}
+
+function makeBody(c, role, text, reply_to, continuation) {
+  const body = { schema: CONVERSATION, conversation_id: c.conversation_id,
+    agent_id: c.agent_id, agent_session_id: c.agent_session_id, role, text, reply_to, continuation };
+  requireWire(validBody(body), 'Invalid conversation text, reply linkage or continuation metadata');
+  canonicalizeObject(body);
+  return body;
+}
+
+function validBody(body) {
+  if (typeof body.text !== 'string' || !body.text.length || Buffer.byteLength(body.text) > MAX_TEXT ||
+    (body.reply_to !== null && !isHash(body.reply_to))) return false;
+  if (body.role === 'user') return body.continuation === null;
+  const info = body.continuation;
+  return body.role === 'assistant' && isHash(body.reply_to) && !!info && isLabel(info.provider) &&
+    modes.has(info.mode) && (info.mode === 'provider-native' ? isLabel(info.conversation_ref) :
+      info.conversation_ref === null || isLabel(info.conversation_ref));
+}
+
+function turnOf(row) {
+  return { ...JSON.parse(row.body), seq: row.seq, envelope_hash: row.envelope_hash,
+    receipt_hash: row.receipt_hash, sender: row.sender, recipients: JSON.parse(row.recipients) };
+}
+
+export class Conversation {
+  constructor(configPath) {
+    this.config = loadConfig(configPath);
+    this.actor = loadActor(this.config);
+    const c = this.config;
+    try {
+      this.verifier = readRecord(join(c.bus, 'verifier.json')).value;
+      verifyVerifier(this.verifier, c.verifier_pin);
+      this.db = openDatabase(c.database);
+      const binding = hash({ bus: c.bus, conversation: c.conversation_id, agent: c.agent_id,
+        agent_session: c.agent_session_id, actor: c.actor_id, actor_session: c.actor_session_id,
+        actors: c.actors, verifier_pin: c.verifier_pin, receive_key: this.actor.receivePublic });
+      const stored = this.db.prepare('SELECT digest FROM binding WHERE id = 1');
+      if (!stored.get()) this.db.prepare('INSERT OR IGNORE INTO binding VALUES (1, ?)').run(binding);
+      requireWire(stored.get().digest === binding,
+        'Conversation database belongs to a different actor, registration set or bus');
+    } catch (error) {
+      this.close();
+      throw error;
+    }
+  }
+
+  close() {
+    this.actor?.seed.fill(0);
+    this.actor?.receiveKey.fill(0);
+    this.db?.close();
+  }
+
+  note(seq, issue) {
+    this.db.prepare('INSERT INTO observations VALUES (?, ?)').run(seq, issue);
+  }
+
+  importTurn(verdict, receiptHash, record, body) {
+    const c = this.config;
+    if (body?.schema !== CONVERSATION || body.conversation_id !== c.conversation_id) return;
+    const previous = body.reply_to && this.db.prepare('SELECT body FROM turns WHERE envelope_hash = ?')
+      .get(body.reply_to);
+    const priorRole = previous && JSON.parse(previous.body).role;
+    const matchesRole = (verdict.from === c.agent_id) === (body.role === 'assistant');
+    if (body.agent_id !== c.agent_id || body.agent_session_id !== c.agent_session_id ||
+      !matchesRole || !validBody(body) || hash([...verdict.to].sort()) !== hash(c.recipients) ||
+      (body.reply_to && (!previous || (body.role === 'assistant' && priorRole !== 'user')))) {
+      this.note(verdict.seq, 'Conversation participants, role, payload or reply linkage is invalid');
+      return;
+    }
+    if (body.role === 'assistant' && this.db.prepare(
+      "SELECT 1 FROM turns WHERE json_extract(body, '$.role') = 'assistant' AND json_extract(body, '$.reply_to') = ?"
+    ).get(body.reply_to)) {
+      this.note(verdict.seq, 'Provider reply already recorded for this request');
+      return;
+    }
+    this.db.prepare('INSERT INTO turns VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(verdict.seq, verdict.envelope_hash, receiptHash, verdict.from,
+        JSON.stringify(verdict.to), JSON.stringify(body), record.source);
+  }
+
+  importReceipt(seq, prev) {
+    const c = this.config;
+    const { source, value: verdict } = readRecord(join(c.bus, 'verdicts', seq + '.json'));
+    verifyVerdict(this.verifier, verdict, seq, prev);
+    const receiptHash = hash(verdict);
+    const route = verdict.relay.find(entry => entry.recipient === c.actor_id);
+    if (Object.hasOwn(c.actors, verdict.from) && route?.status === 'delivered') {
+      const path = join(c.bus, 'inbox', c.actor_id, seq + '.json');
+      requireWire(route.file === 'inbox/' + c.actor_id + '/' + seq + '.json', 'Invalid signed delivery locator');
+      if (!existsSync(path)) return false;
+      const record = readRecord(path);
+      const body = verifyDelivery(c, this.actor, verdict, record.value, route);
+      this.importTurn(verdict, receiptHash, record, body);
+    } else if (Object.hasOwn(c.actors, verdict.from) && route?.status === 'held') {
+      this.note(seq, 'Verifier held this delivery pending a valid receive-key binding');
+    }
+    if (verdict.from === c.actor_id && advanced.has(verdict.outcome)) {
+      requireWire(isSequence(verdict.envelope_seq), 'Invalid actor position in verdict');
+      this.db.prepare('INSERT OR REPLACE INTO actor_head VALUES (1, ?, ?)')
+        .run(verdict.envelope_seq, verdict.envelope_hash);
+    }
+    this.db.prepare('UPDATE outgoing SET verdict_seq = ?, outcome = ? WHERE envelope_hash = ?')
+      .run(seq, verdict.outcome, verdict.envelope_hash);
+    this.db.prepare('INSERT INTO receipts VALUES (?, ?, ?)').run(seq, receiptHash, source);
+    return true;
+  }
+
+  stageOutgoing() {
+    const pending = this.db.prepare('SELECT * FROM outgoing WHERE verdict_seq IS NULL ORDER BY id LIMIT 1').get();
+    if (!pending || pending.envelope) return pending;
+    const tip = this.db.prepare('SELECT seq, hash FROM actor_head WHERE id = 1').get();
+    const envelope = signEnvelope(this.config, this.actor, this.verifier, JSON.parse(pending.body),
+      this.config.recipients, tip ? tip.seq + 1 : 0, tip?.hash ?? 'genesis');
+    const envelopeHash = hash(envelope);
+    const bytes = canonicalizeObject(envelope);
+    this.db.prepare('UPDATE outgoing SET envelope = ?, envelope_hash = ? WHERE id = ?')
+      .run(bytes, envelopeHash, pending.id);
+    return { id: pending.id, envelope_hash: envelopeHash, envelope: bytes };
+  }
+
+  sync({ publish = true } = {}) {
+    const c = this.config;
+    const synced = transaction(this.db, () => {
+      const folder = join(c.bus, 'verdicts');
+      const tip = this.db.prepare('SELECT seq, hash FROM receipts ORDER BY seq DESC LIMIT 1').get();
+      const last = tip?.seq ?? -1;
+      let previous = tip?.hash ?? 'genesis';
+      let seq = last + 1;
+      let blocked = null;
+      const names = existsSync(folder) ? readdirSync(folder) : [];
+      const available = names.filter(name => seqName.test(name)).map(name => Number(name.slice(0, -5)))
+        .filter(isSequence).filter(n => n >= seq).sort((a, b) => a - b);
+      for (const next of available) {
+        if (next !== seq || !this.importReceipt(seq, previous)) {
+          blocked = seq;
+          break;
+        }
+        previous = this.db.prepare('SELECT hash FROM receipts WHERE seq = ?').get(seq).hash;
+        seq++;
+      }
+      return { through: seq - 1, imported: seq - 1 - last, blocked,
+        pending: blocked === null && publish ? this.stageOutgoing() : null };
+    });
+    const { pending, ...position } = synced;
+    if (pending) {
+      const outbox = join(c.bus, 'outbox');
+      mkdirSync(outbox, { recursive: true, mode: 0o700 });
+      const path = join(outbox, pending.envelope_hash + '.json');
+      putNew(path, pending.envelope);
+      return { ...position, awaiting_verdict: pending.envelope_hash };
+    }
+    return { ...position, awaiting_verdict: null };
+  }
+
+  queueUser(text, replyTo = null) {
+    const c = this.config;
+    requireWire(c.actor_id !== c.agent_id, 'Use a conversation participant to submit a user turn');
+    return transaction(this.db, () => {
+      if (replyTo) requireWire(this.db.prepare('SELECT 1 FROM turns WHERE envelope_hash = ?').get(replyTo),
+        'Requested reply target is not present in verified local history');
+      const body = makeBody(c, 'user', text, replyTo, null);
+      return Number(this.db.prepare('INSERT INTO outgoing (body) VALUES (?)').run(JSON.stringify(body)).lastInsertRowid);
+    });
+  }
+
+  history() {
+    return {
+      turns: this.db.prepare('SELECT * FROM turns ORDER BY seq').all().map(turnOf),
+      observations: this.db.prepare('SELECT * FROM observations ORDER BY seq').all(),
+      outgoing: this.db.prepare('SELECT id, envelope_hash, verdict_seq, outcome FROM outgoing ORDER BY id').all(),
+      provider_calls: this.db.prepare('SELECT * FROM provider_calls ORDER BY rowid').all(),
+    };
+  }
+
+  prepareProvider() {
+    const position = this.sync();
+    if (position.blocked !== null || position.awaiting_verdict) return { state: 'waiting-for-verifier', ...position };
+    return transaction(this.db, () => {
+      const active = this.db.prepare("SELECT request_hash FROM provider_calls WHERE state = 'running'").get();
+      if (active) return { state: 'provider-outcome-unresolved', ...active };
+      const provider = this.config.provider;
+      const turns = this.history().turns;
+      const users = turns.filter(turn => turn.role === 'user');
+      const replies = new Map(turns.filter(turn => turn.role === 'assistant').map(turn => [turn.reply_to, turn]));
+      const index = users.findIndex(turn => !replies.has(turn.envelope_hash));
+      if (index < 0) return { state: 'idle' };
+      const request = users[index];
+      if (this.db.prepare('SELECT 1 FROM provider_calls WHERE request_hash = ?').get(request.envelope_hash)) {
+        return { state: 'provider-reply-unresolved', request_hash: request.envelope_hash };
+      }
+      // Prior completed calls belong to context even when their reply received a verdict after this input.
+      const context = users.slice(0, index).flatMap(turn => [turn, replies.get(turn.envelope_hash)]);
+      const previous = context.filter(turn => turn.role === 'assistant').at(-1)?.continuation;
+      if (previous) requireWire(previous.provider === provider.name && previous.mode === provider.mode,
+        'Provider or continuation mode differs from verified conversation history');
+      this.db.prepare("INSERT INTO provider_calls VALUES (?, 'running')").run(request.envelope_hash);
+      return { state: 'ready', request, context, conversation_ref: previous?.conversation_ref ??
+        this.config.provider.conversation_ref ?? null };
+    });
+  }
+
+  runProvider() {
+    const c = this.config;
+    requireWire(c.provider, 'Configure the local provider adapter on the registered provider actor');
+    const job = this.prepareProvider();
+    if (job.state !== 'ready') return job;
+    const input = JSON.stringify({ schema: CONVERSATION, conversation_id: c.conversation_id,
+      agent_id: c.agent_id, agent_session_id: c.agent_session_id,
+      mode: c.provider.mode, conversation_ref: job.conversation_ref,
+      request: job.request, context: job.context });
+    requireWire(Buffer.byteLength(input) <= MAX_RECORD, 'Verified provider context exceeds the adapter input limit');
+    const [command, ...args] = c.provider.argv;
+    const child = spawnSync(command, args, { input, timeout: 180000, maxBuffer: MAX_RECORD });
+    requireWire(!child.error && child.status === 0,
+      'Provider outcome unresolved. Adapter failed or timed out; the request remains claimed');
+    const result = parse(child.stdout);
+    requireWire(result?.mode === c.provider.mode && result.provider === c.provider.name &&
+      (result.mode !== 'provider-native' || job.conversation_ref === null ||
+        result.conversation_ref === job.conversation_ref),
+      'Provider outcome unresolved. Adapter continuation does not match the configured or resumed session');
+    const reply = makeBody(c, 'assistant', result.text, job.request.envelope_hash,
+      { mode: result.mode, provider: result.provider, conversation_ref: result.conversation_ref });
+    transaction(this.db, () => {
+      this.db.prepare('INSERT INTO outgoing (body) VALUES (?)').run(JSON.stringify(reply));
+      this.db.prepare("UPDATE provider_calls SET state = 'produced' WHERE request_hash = ?").run(job.request.envelope_hash);
+    });
+    return { state: 'provider-reply-queued', reply_to: job.request.envelope_hash, ...this.sync() };
+  }
+}
+
+async function stdinText() {
+  const parts = [];
+  let bytes = 0;
+  for await (const part of process.stdin) {
+    bytes += part.length;
+    requireWire(bytes <= MAX_TEXT, 'Conversation text exceeds the input limit');
+    parts.push(part);
+  }
+  return decode(Buffer.concat(parts));
+}
+
+const usage = 'Usage: proofbundle conversation send|sync|history|run|registration|receive-key --config FILE [--reply-to ENVELOPE_HASH]';
+
+export async function main(args) {
+  if (args.length === 0 || (args.length === 1 && args[0] === 'help')) {
+    console.log(usage);
+    return 0;
+  }
+  const [command, option, file, replyOption, reply] = args;
+  requireWire(option === '--config' && file && (args.length === 3 ||
+    (args.length === 5 && command === 'send' && replyOption === '--reply-to' && isHash(reply))), usage);
+  if (command === 'registration' || command === 'receive-key') {
+    const config = loadConfig(file);
+    const actor = loadActor(config);
+    try {
+      const record = command === 'registration' ? publicRegistration(config, actor) :
+        createEncryptionKeyBinding({ agentId: config.actor_id, sessionId: config.actor_session_id,
+          ed25519Seed: actor.seed, x25519Private: actor.receiveKey,
+          registeredEd25519PublicHex: config.actors[config.actor_id] });
+      console.log(JSON.stringify(record));
+      return 0;
+    } finally {
+      actor.seed.fill(0);
+      actor.receiveKey.fill(0);
+    }
+  }
+  requireWire(['send', 'sync', 'history', 'run'].includes(command), usage);
+  const text = command === 'send' ? await stdinText() : null;
+  const session = new Conversation(file);
+  try {
+    let result;
+    if (command === 'run') {
+      result = session.runProvider();
+    } else {
+      const position = session.sync({ publish: command === 'sync' });
+      if (command === 'send') {
+        const id = session.queueUser(text, reply ?? null);
+        const updated = session.sync();
+        const submitted = session.history().outgoing.find(row => row.id === id);
+        result = { ...updated, submission: submitted, retained: true };
+      } else {
+        result = command === 'history' ? { ...position, ...session.history() } : position;
+      }
+    }
+    console.log(JSON.stringify(result, null, 2));
+    return result.state?.endsWith('-unresolved') ? 1 : 0;
+  } finally {
+    session.close();
+  }
+}

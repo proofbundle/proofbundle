@@ -13,7 +13,6 @@ import {parseJSON} from '../src/canonical/canonical-json.mjs';
      proofbundle keygen --sig Ed25519 [--out keyfile.json]
      proofbundle ots stamp|upgrade|info|verify ...
 */
-import { JSDOM, VirtualConsole } from 'jsdom';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import {randomBytes,randomUUID} from '../crypto/random.mjs';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +34,7 @@ function parseArgs(argv) {
 }
 
 async function bootEngine() {
+  const { JSDOM, VirtualConsole } = await import('jsdom');
   if (!existsSync(ENGINE_PATH)) {
     console.error(`Engine file not found: ${ENGINE_PATH}`);
     console.error(`Set PROOFBUNDLE_ENGINE=/path/to/proofbundle.html or run from the repo root.`);
@@ -172,6 +172,11 @@ async function main() {
     case 'verify': return cmdVerify(args);
     case 'keygen': return cmdKeygen(args);
     case 'bridge-watch': return cmdBridgeWatch(rest);
+    case 'conversation': {
+      const { main: conversationMain } = await import('../agent/conversation.mjs');
+      process.exitCode = await conversationMain(rest);
+      return;
+    }
     case 'ots': { const { main: otsMain } = await import('./ots.mjs'); process.exitCode = await otsMain(rest); return; }
     default:
       console.log(`ProofBundle CLI
@@ -182,6 +187,7 @@ Usage:
   proofbundle seal <input.json> --digest SHA-256 --sig Ed25519 [--key keyfile.json] [--out sealed.json]
   proofbundle verify <bundle.json> [--context ctx.json]
   proofbundle bridge-watch [--from SEQ] [--agent ID] [--json]
+  proofbundle conversation send|sync|history|run --config FILE
   proofbundle ots stamp|upgrade|info|verify ...   (built-in OpenTimestamps client; run "proofbundle ots help")`);
       process.exit(cmd ? 2 : 0);
   }

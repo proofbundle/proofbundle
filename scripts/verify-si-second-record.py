@@ -30,6 +30,24 @@ ledger = [json.loads(line) for line in (root / 'CORRECTION_LEDGER.jsonl').read_t
 scopes = {row['scope'] for row in ledger}
 signals = ('FAIL', 'DEFECT', 'SORRY', 'MALFORMED', 'NEGATIVE', 'TAMPER', 'ERROR')
 expected = {e['repository_path'] for e in doc['entries'] if any(s in e['member'].upper() for s in signals)}
+# The source patch has three individually adjudicated hunks, including one
+# proposal explicitly rejected for the current verifier interface.
+patch = 'formal/si-second/source-record/2026-09-22_identity_fixes.patch'
+fragments = {
+    'canonicalJSON-domain': 'accepted-source-repair',
+    'verification-trace-shape': 'accepted-source-repair',
+    'ed25519-fallback-kat-argument-order': 'version-incompatible-proposed-repair',
+}
+source_hashes = {e['repository_path']: e['sha256'] for e in doc['entries']}
+if len(scopes) != len(ledger):
+    raise SystemExit('duplicate correction ledger scope')
+for row in ledger:
+    source, separator, fragment = row['scope'].partition('#')
+    if source_hashes.get(source) != row['source_sha256']:
+        raise SystemExit(f'correction source digest mismatch: {source}')
+    if separator and (source != patch or row['classification'] != fragments.get(fragment)):
+        raise SystemExit(f'unrecognized correction disposition: {row["scope"]}')
+expected.update(patch + '#' + fragment for fragment in fragments)
 if scopes != expected:
     raise SystemExit(f'correction ledger coverage mismatch: missing={sorted(expected-scopes)} extra={sorted(scopes-expected)}')
 

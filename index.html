@@ -54987,6 +54987,7 @@ window.pb_folder_conversation=(()=>{
  }
  function show_bus(){
   const folder=pb_verifier.bus_handle();
+  if(folder!==connected){by('memory').replaceChildren();by('memory-file').value='';}
   by('folder').textContent=folder?'Bus folder '+folder.name:'Choose the shared bus folder to open a conversation.';
   by('reconnect').hidden=!!folder||!pb_verifier.remembered_bus();
   by('initialize').disabled=!folder;
@@ -55083,7 +55084,7 @@ window.pb_folder_conversation=(()=>{
    await pb_verifier.check_conversation_provider(next.agent_id,next.agent_session_id);
    if(dir!==pb_verifier.bus_handle())throw Error('The bus folder changed while opening the conversation');
    localStorage.setItem(settings_key,canonical_json(next));
-   selection=next;connected=dir;history.clear();by('proof').textContent='Select a receipt in the conversation.';set_reply(null);show_messages();
+   selection=next;connected=dir;history.clear();by('memory').replaceChildren();by('memory-file').value='';by('proof').textContent='Select a receipt in the conversation.';set_reply(null);show_messages();
    await pb_verifier.process(dir);
    await refresh();by('setup').open=false;report('Open · '+next.conversation_id+' · '+next.agent_id+' · '+next.agent_session_id);
   });
@@ -55102,7 +55103,7 @@ window.pb_folder_conversation=(()=>{
    try{await pb_verifier.process(dir);await refresh();}
    catch(error){report('Input retained in outbox · '+sent.envelope_hash+' · '+error.message);return;}
    const actual=[...history.values()].find(turn=>turn.envelope_hash===sent.envelope_hash);
-   if(actual)report('Your last send · verified and delivered · #'+actual.seq+' · '+actual.receipt);
+   if(actual)report('Your last send · Verified and delivered · #'+actual.seq+' · '+actual.receipt);
    else report('Signed input retained · '+sent.envelope_hash+' · delivery unavailable');
   });
  }
@@ -55129,6 +55130,7 @@ window.pb_folder_conversation=(()=>{
     </div>
    </form>
   </details>
+  <p><a style="color:var(--room-gold)" href="./ledger/">Public identity and attestation ledger</a></p>
   <div class="pc-grid"><div class="pc-stream"><button id="pc-refresh" class="btn btn-secondary" type="button">Check for new turns</button>
   <p id="pc-status" role="status"></p><p id="pc-issues" role="status"></p>
   <div id="pc-messages" class="pb-room-feed" role="log" aria-label="Verified conversation">Open a conversation to view its verified turns.</div>
@@ -55141,6 +55143,7 @@ window.pb_folder_conversation=(()=>{
   <aside class="pc-inspector" aria-label="Room inspector"><h3>Participants</h3>
    <ul id="pc-roster"><li>Open a room to see its actors.</li></ul>
    <h3>Relay</h3><p id="pc-head">Awaiting a verified turn.</p>
+   <h3>Private memory</h3><label>Local trace <input id="pc-memory-file" type="file" accept=".json"></label><div id="pc-memory" aria-live="polite"></div>
    <h3>Receipt inspector</h3><p id="pc-proof">Select a receipt in the conversation.</p>
   </aside></div>`;
   workspace.append(box);
@@ -55166,6 +55169,34 @@ window.pb_folder_conversation=(()=>{
    event.target.value='';report(outcomes.join(' / '));
   });
   by('select').onsubmit=open;by('compose').onsubmit=send;
+  by('memory-file').onchange=async()=>{
+   const chosen=selection,room=connected,file=by('memory-file').files[0],out=by('memory');
+   out.replaceChildren();
+   if(!file)return;
+   try{
+    if(!chosen||!room||room!==pb_verifier.bus_handle())throw Error('Open the matching conversation first.');
+    if(file.size>8*1024*1024)throw Error('Trace exceeds 8 MiB.');
+    const trace=JSON.parse(await file.text());
+    if(file!==by('memory-file').files[0]||room!==connected||chosen!==selection)return;
+    if(trace.schema!=='PB-MEMORY-TRACE-1'||trace.conversation_id!==chosen.conversation_id||
+      trace.agent_id!==chosen.agent_id||trace.agent_session_id!==chosen.agent_session_id||!Array.isArray(trace.actions))
+      throw Error('Trace identity or session differs from the open conversation.');
+    const turns=new Map([...history.values()].filter(t=>t.body.conversation_id===chosen.conversation_id&&t.body.agent_id===chosen.agent_id&&t.body.agent_session_id===chosen.agent_session_id).map(t=>[t.envelope_hash,t]));
+    const info=document.createElement('p');info.textContent='Local export · '+trace.actions.length+' actions';out.append(info);
+    for(const a of trace.actions){
+     const details=document.createElement('details'),summary=document.createElement('summary');
+     summary.textContent='Action '+a.action_id+' · '+a.outcome;details.append(summary);
+     const status=document.createElement('p');status.textContent='Recorded context SHA-256 '+a.context_sha256;details.append(status);
+     for(const input of a.inputs){
+      const turn=turns.get(input.source_id),row=document.createElement('p');
+      row.textContent=turn&&turn.verdict_hash===input.receipt_hash&&turn.seq===input.source_seq?
+       'Verified source #'+turn.seq+' · '+turn.body.text:'Source unavailable in verified conversation';
+      details.append(row);
+     }
+     out.append(details);
+    }
+   }catch(error){out.textContent=error.message;}
+  };
   by('refresh').onclick=()=>busy(async()=>{await pb_verifier.process(connected);await refresh();});
   by('cancel-reply').onclick=()=>set_reply(null);
   window.addEventListener('pb-folder-bus',event=>{

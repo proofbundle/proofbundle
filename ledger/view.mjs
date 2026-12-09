@@ -30,6 +30,27 @@ async function read(id) {
   if (!file.size || file.size > 32 * 1024 * 1024) throw Error('Select a nonempty file of at most 32 MiB.');
   return parseJSON(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()));
 }
+function render(snapshot, trust, previous) {
+  const verified = verifySnapshot(snapshot, trust, { previous });
+  const lineage = verified.previous_checkpoint_verified;
+  by('state').textContent = verified.size+' verified records · '+trust.ledger_id+' · '+(lineage===null?'Genesis checkpoint':lineage?'Previous checkpoint verified':'Previous checkpoint required for lineage')+'\nCheckpoint SHA-256 '+verified.checkpoint_sha256;
+  current = { snapshot, trust };
+  by('save').disabled = by('ots').disabled = false;
+  for (const entry of snapshot.entries) {
+    const body = entry.record.body;
+    const row = document.createElement('li');
+    row.textContent = [body.kind,body.issuer,body.subject,body.predicate,body.artifact_sha256].filter(Boolean).join(' · ')+' ';
+    const button = document.createElement('button');
+    button.textContent = 'Save inclusion proof';
+    button.onclick = () => {
+      const proof = createInclusionProof(snapshot, trust, entry.seq);
+      verifyInclusionProof(proof, trust);
+      download('inclusion-'+entry.seq+'.json', JSON.stringify(proof));
+    };
+    row.append(button);
+    by('entries').append(row);
+  }
+}
 by('files').addEventListener('change', reset);
 by('files').addEventListener('submit', async event => {
   event.preventDefault();
@@ -38,25 +59,7 @@ by('files').addEventListener('submit', async event => {
   try {
     const [snapshot, trust, previous] = await Promise.all(['snapshot', 'trust', 'previous'].map(read));
     if (run !== revision) return;
-    const verified = verifySnapshot(snapshot, trust, { previous });
-    const lineage = verified.previous_checkpoint_verified;
-    by('state').textContent = verified.size+' verified records · '+trust.ledger_id+' · '+(lineage===null?'Genesis checkpoint':lineage?'Previous checkpoint verified':'Previous checkpoint required for lineage')+'\nCheckpoint SHA-256 '+verified.checkpoint_sha256;
-    current = { snapshot, trust };
-    by('save').disabled = by('ots').disabled = false;
-    for (const entry of snapshot.entries) {
-      const body = entry.record.body;
-      const row = document.createElement('li');
-      row.textContent = [body.kind,body.issuer,body.subject,body.predicate,body.artifact_sha256].filter(Boolean).join(' · ')+' ';
-      const button = document.createElement('button');
-      button.textContent = 'Save inclusion proof';
-      button.onclick = () => {
-        const proof = createInclusionProof(snapshot, trust, entry.seq);
-        verifyInclusionProof(proof, trust);
-        download('inclusion-'+entry.seq+'.json', JSON.stringify(proof));
-      };
-      row.append(button);
-      by('entries').append(row);
-    }
+    render(snapshot,trust,previous);
   } catch (error) { if (run === revision) {reset();by('state').textContent = error.message;} }
 });
 by('save').onclick = () => download('checkpoint.json', encodeCheckpoint(current.snapshot.checkpoint));
@@ -81,3 +84,23 @@ async function checkProof() {
 }
 by('ots').onchange = checkProof;
 by('headers').oninput = checkProof;
+
+by('open-review').onclick = async () => {
+  reset();
+  const run = revision;
+  const base = './review-20261209/';
+  try {
+    const responses = await Promise.all(['operator-trust.json','snapshot.json','checkpoint.json.ots'].map(name=>fetch(base+name)));
+    if (responses.some(response=>!response.ok)) throw Error('Review ledger download failed.');
+    const [keys, snapshotBytes, proofBytes] = await Promise.all(responses.map(response=>response.arrayBuffer()));
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256',keys));
+    if (Array.from(digest,byte=>byte.toString(16).padStart(2,'0')).join('') !== '5b22178400c1c2f6c1f40b4867006825cab995cc7acd6bbfcb4603f8981579f7') throw Error('Review authority file differs from the pinned digest.');
+    const decoder = new TextDecoder('utf-8',{fatal:true});
+    const trust = parseJSON(decoder.decode(keys)), snapshot = parseJSON(decoder.decode(snapshotBytes));
+    const proof = importCheckpointProof(snapshot.checkpoint,new Uint8Array(proofBytes),trust);
+    const anchor = await verifyCheckpointProof(proof,trust);
+    if (revision!==run) return;
+    render(snapshot,trust,null);
+    by('anchor').textContent = anchor.status+' · '+anchor.checkpoint_sha256;
+  } catch (error) { if (revision===run) {reset();by('state').textContent=error.message;} }
+};

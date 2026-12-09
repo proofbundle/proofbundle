@@ -52,3 +52,13 @@ import {
 ```
 
 Trust is `{ledger_id, ed25519_public_hex, mldsa65_public_hex, bitcoin_block_hashes?}`. `verifySnapshot(snapshot, trust, {previous})` returns `{checkpoint_sha256, size, si_second_nat, previous_checkpoint_verified}`. The previous flag is true when verified, false when linked without a supplied predecessor, or null for a first checkpoint. `createInclusionProof(snapshot, trust, seq)` and `verifyInclusionProof(proof, trust)` use the types above. `importCheckpointProof(checkpoint, otsBytes, trust)` returns the portable package. `await verifyCheckpointProof(package, trust, {headers})` accepts a `Map<number, Uint8Array>` keyed by block height and returns the checkpoint summary and `{status, bitcoin, pending, other}`. Verification errors throw. The proof status reports valid partial evidence as well as independently verified Bitcoin anchors.
+
+## Verification tests
+
+```sh
+node --test test/unit/public-ledger.test.mjs test/unit/ots-cli.test.mjs test/unit/ots-status.test.mjs
+node test/browser/public-ledger-modules.mjs
+PB_LEAN=/path/to/lean node test/formal/verify-public-ledger-witness.mjs
+```
+
+The browser test uses `playwright-core` or `PB_PLAYWRIGHT_MODULE` and Chrome from `PB_CHROME`. The Lean test consumes the manifest-pinned witness digits and checks their count with standard `Nat` and an empty axiom set.

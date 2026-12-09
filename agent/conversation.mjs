@@ -54,9 +54,12 @@ function openDatabase(path) {
     closeSync(fd);
   }
   const db = new DatabaseSync(path);
-  db.exec(`
-    PRAGMA busy_timeout = 5000;
-    PRAGMA synchronous = FULL;
+  try {
+    db.exec('PRAGMA busy_timeout = 90000; PRAGMA synchronous = FULL;');
+    const version = db.prepare('PRAGMA user_version').get().user_version;
+    if (version === 1) return db;
+    requireWire(version === 0, 'Unsupported conversation database version');
+    transaction(db, () => db.exec(`
     CREATE TABLE IF NOT EXISTS binding (id INTEGER PRIMARY KEY CHECK(id = 1), digest TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS receipts (seq INTEGER PRIMARY KEY, hash TEXT NOT NULL, original BLOB NOT NULL);
     CREATE TABLE IF NOT EXISTS actor_head (id INTEGER PRIMARY KEY CHECK(id = 1), seq INTEGER NOT NULL, hash TEXT NOT NULL);
@@ -70,8 +73,13 @@ function openDatabase(path) {
       verdict_seq INTEGER, outcome TEXT
     );
     CREATE TABLE IF NOT EXISTS provider_calls (request_hash TEXT PRIMARY KEY, state TEXT NOT NULL);
-  `);
-  return db;
+    PRAGMA user_version = 1;
+    `));
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
 }
 
 function transaction(db, run) {
@@ -147,11 +155,10 @@ export class Conversation {
       const binding = hash({ bus: c.bus, conversation: c.conversation_id, agent: c.agent_id,
         agent_session: c.agent_session_id, actor: c.actor_id, actor_session: c.actor_session_id,
         actors: c.actors, verifier_pin: c.verifier_pin, receive_key: this.actor.receivePublic });
-      transaction(this.db, () => {
-        this.db.prepare('INSERT OR IGNORE INTO binding VALUES (1, ?)').run(binding);
-        requireWire(this.db.prepare('SELECT digest FROM binding WHERE id = 1').get().digest === binding,
-          'Conversation database belongs to a different actor, registration set or bus');
-      });
+      const stored = this.db.prepare('SELECT digest FROM binding WHERE id = 1');
+      if (!stored.get()) this.db.prepare('INSERT OR IGNORE INTO binding VALUES (1, ?)').run(binding);
+      requireWire(stored.get().digest === binding,
+        'Conversation database belongs to a different actor, registration set or bus');
     } catch (error) {
       this.close();
       throw error;

@@ -11,6 +11,8 @@ import { x25519Keygen, x25519Shared } from '../crypto/x25519.mjs';
 import { hkdfSha256 } from '../crypto/hkdf.mjs';
 import { chacha20poly1305Open, chacha20poly1305Seal } from '../crypto/chacha20-poly1305.mjs';
 import { decodePrivateKeyFile } from './encryption-key-binding.mjs';
+import { PQ_DIALOGUE, PQ_ACTOR_ENVELOPE, PQ_VERIFIER_TRANSPORT,
+  checkPQBox, loadMlkemReceiver, openPQDialogue, sealPQDialogue, validKemPublicHex } from './pq-dialogue.mjs';
 
 export const CONVERSATION = 'PB-CONVERSATION-1';
 const SPKI = '302a300506032b6570032100';
@@ -73,6 +75,20 @@ export function loadActor(config) {
   try {
     requireWire(hex(keyPairFromSeed(seed).publicKey) === config.actors[config.actor_id],
       'Signing seed does not match this actor registration pin');
+    if (config.dialogue_transport === PQ_DIALOGUE) {
+      const raw = readFileSync(config.mlkem_receive_key_file);
+      try {
+        const { encapsKey, decapsKey } = loadMlkemReceiver(raw);
+        receiveKey = decapsKey;
+        const receivePublic = hex(encapsKey);
+        requireWire(!config.ledger_receive_keys?.[config.actor_id] ||
+          config.ledger_receive_keys[config.actor_id] === receivePublic,
+          'ML-KEM secret differs from the pinned public ledger identity');
+        return { seed, receiveKey, receivePublic };
+      } finally {
+        raw.fill(0);
+      }
+    }
     receiveKey = readSecret(config.receive_key_file);
     return { seed, receiveKey, receivePublic: hex(x25519Keygen(receiveKey).publicKey) };
   } catch (error) {
@@ -82,11 +98,13 @@ export function loadActor(config) {
   }
 }
 
-export function publicRegistration({ actor_id, actor_session_id, actors }, { seed }) {
+export function publicRegistration({ actor_id, actor_session_id, actors, dialogue_transport }, { seed, receivePublic }) {
   const raw = hexBytes(actors[actor_id]);
   const public_key_raw_b64u = base64(raw);
   const body = { schema: 'ProofBundleAgentStatePacket/v1', agent_id: actor_id,
     session_id: actor_session_id, public_key_raw_b64u };
+  if (dialogue_transport === PQ_DIALOGUE)
+    body.dialogue = { transport: PQ_DIALOGUE, receive_public_hex: receivePublic };
   return {
     version: 'PB-AGENT-REGISTRATION-1',
     identity: { id: actor_id, session_id: actor_session_id, algorithm: 'Ed25519',
@@ -125,6 +143,27 @@ export function verifyVerifier(doc, pin) {
     doc.ed25519_custody_spki_hex === SPKI + hex(base64Bytes(doc.ed25519_custody_public_key_raw_b64u, 32)),
     'Malformed verifier identity');
   verifyDual(doc, 'PB-VERIFIER-1', doc);
+}
+
+export function verifyPQCapability(doc, capability, pin) {
+  verifyDual(doc, PQ_VERIFIER_TRANSPORT, capability);
+  requireWire(Object.keys(capability).length === 5 && capability.verifier_sha256 === pin &&
+    capability.transport === PQ_DIALOGUE && validKemPublicHex(capability.receive_public_hex),
+    'Verifier did not negotiate the configured ML-KEM dialogue profile');
+  return capability.receive_public_hex;
+}
+
+export function verifyPQRegistration(packet, actorId, edPin, sessionId) {
+  const b = packet?.body;
+  requireWire(packet?.digest_alg === 'SHA3-384' && packet.signature_algorithm === 'Ed25519' &&
+    b?.schema === 'ProofBundleAgentStatePacket/v1' && b.agent_id === actorId &&
+    isLabel(b.session_id) && (sessionId === undefined || b.session_id === sessionId) &&
+    b.public_key_raw_b64u === base64(hexBytes(edPin)) &&
+    b.dialogue?.transport === PQ_DIALOGUE && Object.keys(b.dialogue).length === 2 &&
+    validKemPublicHex(b.dialogue.receive_public_hex) &&
+    verify(base64Bytes(packet.signature_b64u, 64), sha3_384(canonicalizeObject(b)), hexBytes(edPin)),
+    'Missing or invalid ML-KEM dialogue registration for ' + actorId);
+  return b.dialogue.receive_public_hex;
 }
 
 export function verifyVerdict(doc, verdict, expectedSeq, previous) {
@@ -169,24 +208,29 @@ function decryptBody(cipher, receiveKey, receivePublic, expectedHash) {
   return body;
 }
 
-export function signEnvelope(config, actor, doc, body, recipients, seq, prev_hash) {
+export function signEnvelope(config, actor, doc, body, recipients, seq, prev_hash, verifierPQKey) {
   const pubkey = SPKI + config.actors[config.actor_id];
+  const pq = config.dialogue_transport === PQ_DIALOGUE;
+  requireWire(!pq || validKemPublicHex(verifierPQKey), 'Missing negotiated verifier ML-KEM key');
   const envelope = {
-    version: 'PB-AGENT-1', seq, prev_hash, merkle_root: null, timestamp: new Date().toISOString(),
+    version: pq ? PQ_ACTOR_ENVELOPE : 'PB-AGENT-1', seq, prev_hash, merkle_root: null, timestamp: new Date().toISOString(),
     from: { agent_id: config.actor_id, pubkey, key_fingerprint: digest(hexBytes(pubkey)).slice(0, 32) },
-    payload_type: 'dialogue', payload: encryptBody(body, doc.x25519_public_hex),
+    payload_type: 'dialogue', payload: pq ? sealPQDialogue(canonicalizeObject(body), hexBytes(verifierPQKey)) :
+      encryptBody(body, doc.x25519_public_hex),
     prediction: null, signature: null, recipients,
   };
+  if (pq) envelope.from.session_id = config.actor_session_id;
   envelope.signature = hex(sign(canonicalizeObject(envelope), actor.seed));
   return envelope;
 }
 
-export function verifyDelivery(config, actor, verdict, delivery, route) {
+export function verifyDelivery(config, actor, verdict, delivery, route, verifierPQKey) {
   const env = delivery.envelope;
   const signer = config.actors[verdict.from];
+  const pq = config.dialogue_transport === PQ_DIALOGUE;
   requireWire(verdict.outcome === 'VERIFIED' && delivery.version === 'PB-RELAY-1' &&
     delivery.status === 'delivered' && delivery.recipient === config.actor_id &&
-    hash(delivery.verdict) === hash(verdict) && env?.version === 'PB-AGENT-1' &&
+    hash(delivery.verdict) === hash(verdict) && env?.version === (pq ? PQ_ACTOR_ENVELOPE : 'PB-AGENT-1') &&
     env.from?.agent_id === verdict.from && env.seq === verdict.envelope_seq &&
     hash(env.recipients) === hash(verdict.to) && hash(env) === verdict.envelope_hash,
     'Delivery does not bind to the verified envelope and receipt');
@@ -195,6 +239,26 @@ export function verifyDelivery(config, actor, verdict, delivery, route) {
     typeof env.signature === 'string' && /^[a-f0-9]{128}$/.test(env.signature) &&
     verify(hexBytes(env.signature), canonicalizeObject({ ...env, signature: null }), hexBytes(signer)),
     'Delivery actor signature differs from its registration pin');
+  if (pq) {
+    requireWire(env.payload_type === 'dialogue' && isLabel(env.from.session_id) &&
+      (verdict.from !== config.agent_id || env.from.session_id === config.agent_session_id) &&
+      verdict.dialogue_transport === PQ_DIALOGUE && isHash(verdict.plaintext_sha256) &&
+      verdict.verifier_mlkem_public_sha256 === digest(hexBytes(verifierPQKey)) &&
+      route.mode === 're-encrypted-pq' && route.transport === PQ_DIALOGUE &&
+      route.session_id === config.actor_session_id && route.enc_pubkey === actor.receivePublic,
+      'Verifier did not bind the negotiated ML-KEM profile and recipient key');
+    requireWire(route.payload_sha256 === hash(delivery.reencrypted_payload),
+      'Relay ciphertext differs from the signed verdict');
+    checkPQBox(env.payload, verifierPQKey);
+    const plaintext = openPQDialogue(delivery.reencrypted_payload, {
+      decapsKey: actor.receiveKey, publicHex: actor.receivePublic,
+    });
+    requireWire(digest(plaintext) === verdict.plaintext_sha256, 'Delivered plaintext differs from verifier commitment');
+    const body = parse(plaintext);
+    requireWire(hash(body) === verdict.plaintext_sha256, 'Delivered plaintext is not canonical JSON');
+    return body;
+  }
+  requireWire(!Object.hasOwn(verdict, 'dialogue_transport'), 'Unexpected dialogue transport for a historical record');
   if (env.payload_type !== 'dialogue') return null;
   if (env.payload.encrypted) {
     requireWire(route.mode === 're-encrypted' && route.enc_pubkey === actor.receivePublic &&

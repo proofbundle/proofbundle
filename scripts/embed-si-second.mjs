@@ -56,7 +56,7 @@ ${module}
     for (const [term, value] of [
       ['Caesium-133 periods per SI second', result.periods],
       ['Ground-state levels', 'F = 3 and F = 4'],
-      ['Evidence scope', 'Reference definition and artifact integrity. No measured time or external timestamp is asserted.'],
+      ['Evidence scope', 'Form-only reference definition and signed artifact integrity.'],
       ['Witness SHA-256', result.reference.witness_sha256],
       ['Receipt SHA-256', result.reference.receipt_sha256],
       ['Pinned Ed25519 public key', result.signer],
@@ -69,14 +69,24 @@ ${module}
     }
     details.hidden = false;
   }
-  async function verifyFrom(check) {
+  let request = 0;
+  function resetResult() {
+    request++;
     by('result').hidden = true;
+    by('status').textContent = '';
+  }
+  async function verifyFrom(check) {
+    resetResult();
+    const started = request;
     by('status').textContent = 'Verifying SI-second witness…';
-    try { report(await check()); }
-    catch (error) {
-      by('status').textContent = (error.code || 'UNAVAILABLE') + ' · ' + error.message;
+    try {
+      const result = await check();
+      if (started === request) report(result);
+    } catch (error) {
+      if (started === request) by('status').textContent = (error.code || 'UNAVAILABLE') + ' · ' + error.message;
     }
   }
+  by('witness').onchange = by('receipt').onchange = resetResult;
   by('bundled').onclick = () => verifyFrom(verifyBundledWitness);
   by('form').onsubmit = event => {
     event.preventDefault();

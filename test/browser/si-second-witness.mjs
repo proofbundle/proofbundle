@@ -51,6 +51,8 @@ try {
     await page.screenshot({ path: join(run, url.endsWith('index.html?tab=verify') ? 'index.png' : 'proofbundle.png'), fullPage: true });
 
     await page.locator('#si-second-receipt').setInputFiles(input('witness_tampered_root.pb.json'));
+    assert(await page.locator('#si-second-result').isHidden());
+    assert.equal(await page.locator('#si-second-status').textContent(), '');
     await page.getByRole('button', { name: 'Verify supplied SI-second witness', exact: true }).click();
     await page.waitForFunction(() => document.querySelector('#si-second-status').textContent.includes('DIGEST_MISMATCH'));
     assert(await page.locator('#si-second-result').isHidden());

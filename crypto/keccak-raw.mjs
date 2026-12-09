@@ -161,7 +161,7 @@ export function selfTest() {
   return { pass, fail };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (typeof process !== 'undefined' && import.meta.url === `file://${process.argv?.[1]}`) {
   const { pass, fail } = selfTest();
   console.log(`Keccak raw self-test: ${pass} pass, ${fail} fail`);
   process.exit(fail > 0 ? 1 : 0);

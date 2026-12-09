@@ -178,6 +178,16 @@ async function main() {
       return;
     }
     case 'ots': { const { main: otsMain } = await import('./ots.mjs'); process.exitCode = await otsMain(rest); return; }
+    case 'ledger': {
+      const { main: ledgerMain } = await import('./ledger.mjs');
+      try {
+        process.exitCode = await ledgerMain(rest);
+      } catch (error) {
+        console.error(error.message);
+        process.exitCode = 2;
+      }
+      return;
+    }
     default:
       console.log(`ProofBundle CLI
 
@@ -188,6 +198,7 @@ Usage:
   proofbundle verify <bundle.json> [--context ctx.json]
   proofbundle bridge-watch [--from SEQ] [--agent ID] [--json]
   proofbundle conversation send|sync|history|run --config FILE
+  proofbundle ledger help   (public signed identities, attestations and checkpoint proofs)
   proofbundle ots stamp|upgrade|info|verify ...   (built-in OpenTimestamps client; run "proofbundle ots help")`);
       process.exit(cmd ? 2 : 0);
   }

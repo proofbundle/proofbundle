@@ -16,7 +16,8 @@ import { randomBytes } from '../crypto/random.mjs';
 
 export const MAGIC = Uint8Array.from([0x00, 0x4f, 0x70, 0x65, 0x6e, 0x54, 0x69, 0x6d, 0x65, 0x73, 0x74, 0x61, 0x6d, 0x70, 0x73, 0x00, 0x00, 0x50, 0x72, 0x6f, 0x6f, 0x66, 0x00, 0xbf, 0x89, 0xe2, 0xe8, 0x84, 0xe8, 0x92, 0x94]);
 const TYPE_PENDING = '83dfe30d2ef90c8e', TYPE_BITCOIN = '0588960d73d71901', TYPE_LITECOIN = '06869a0d73d71b45';
-const MAX_ARG = 4096, MAX_PAYLOAD = 8192, MAX_URI = 1000, MAX_DEPTH = 256, MAX_NODES = 100000, MAX_RESPONSE = 10000;
+const MAX_ARG = 4096, MAX_MSG = 4096, MAX_PAYLOAD = 8192, MAX_URI = 1000, MAX_DEPTH = 256, MAX_NODES = 100000, MAX_RESPONSE = 10000;
+const MAX_TREE_MESSAGE_BYTES = 16 * 1024 * 1024;
 export const DEFAULT_CALENDARS = ['https://a.pool.opentimestamps.org', 'https://b.pool.opentimestamps.org', 'https://a.pool.eternitywall.com'];
 export const DEFAULT_WHITELIST = [/^https:\/\/[a-z0-9.-]+\.calendar\.opentimestamps\.org$/, /^https:\/\/[a-z0-9.-]+\.calendar\.eternitywall\.com$/, /^https:\/\/[a-z0-9.-]+\.calendar\.catallaxy\.com$/];
 
@@ -75,12 +76,18 @@ const OPS = new Map([[0x02, ['sha1', 20]], [0x03, ['ripemd160', 20]], [0x08, ['s
 const TAG = new Map([...OPS].map(([t, [n]]) => [n, t]));
 const HASH = { sha1, ripemd160, sha256: (m) => Uint8Array.from(sha256(m)), keccak256: (m) => Uint8Array.from(keccak256(m)) };
 export function applyOp(op, arg, msg) {
-  if (HASH[op]) return HASH[op](msg);
-  if (op === 'append') return cat(msg, arg);
-  if (op === 'prepend') return cat(arg, msg);
+  if (!(msg instanceof Uint8Array) || msg.length > MAX_MSG) throw new OtsError('operation input too long or invalid');
+  if (Object.hasOwn(HASH, op)) return HASH[op](msg);
+  if (op === 'append' || op === 'prepend') {
+    if (!(arg instanceof Uint8Array) || !arg.length || msg.length + arg.length > MAX_MSG) throw new OtsError('invalid append/prepend operation length');
+    return op === 'append' ? cat(msg, arg) : cat(arg, msg);
+  }
   if (msg.length === 0) throw new OtsError(`${op} of an empty message`);
   if (op === 'reverse') return Uint8Array.from(msg).reverse();
-  if (op === 'hexlify') return new TextEncoder().encode(hex(msg));
+  if (op === 'hexlify') {
+    if (msg.length * 2 > MAX_MSG) throw new OtsError('hexlify operation output too long');
+    return new TextEncoder().encode(hex(msg));
+  }
   throw new OtsError(`unknown op ${op}`);
 }
 
@@ -90,7 +97,17 @@ class Reader {
   get left() { return this.b.length - this.at; }
   take(n) { if (n > this.left) throw new OtsError('truncated'); const s = this.b.subarray(this.at, this.at + n); this.at += n; return s; }
   u8() { return this.take(1)[0]; }
-  varuint() { let v = 0, m = 1; for (let i = 0; i < 8; i++) { const c = this.u8(); v += (c & 0x7f) * m; if (!(c & 0x80)) return v; m *= 128; } throw new OtsError('varuint too long'); }
+  varuint() {
+    let v = 0, m = 1;
+    for (let i = 0; i < 8; i++) {
+      const c = this.u8();
+      v += (c & 0x7f) * m;
+      if (!Number.isSafeInteger(v)) throw new OtsError('varuint exceeds the safe integer range');
+      if (!(c & 0x80)) return v;
+      m *= 128;
+    }
+    throw new OtsError('varuint too long');
+  }
   varbytes(max) { const n = this.varuint(); if (n > max) throw new OtsError('field too long'); return this.take(n); }
 }
 function putVaruint(out, v) { if (!Number.isSafeInteger(v) || v < 0) throw new OtsError('bad varuint'); do { let c = v % 128; v = Math.floor(v / 128); if (v > 0) c |= 0x80; out.push(c); } while (v > 0); }
@@ -117,8 +134,10 @@ function writeAttestation(out, a) {
   putBytes(out, unhex(a.kind === 'pending' ? TYPE_PENDING : a.kind === 'bitcoin' ? TYPE_BITCOIN : a.kind === 'litecoin' ? TYPE_LITECOIN : a.type));
   putVaruint(out, payload.length); putBytes(out, payload);
 }
-export function readTimestamp(r, msg, depth = 0, budget = { n: 0 }) {
+export function readTimestamp(r, msg, depth = 0, budget = { n: 0, bytes: 0 }) {
   if (depth > MAX_DEPTH) throw new OtsError('timestamp nested too deeply');
+  budget.bytes = (budget.bytes ?? 0) + msg.length;
+  if (budget.bytes > MAX_TREE_MESSAGE_BYTES) throw new OtsError('timestamp messages exceed the memory limit');
   const node = newNode(msg);
   for (;;) {
     if (++budget.n > MAX_NODES) throw new OtsError('timestamp too large');
@@ -226,7 +245,9 @@ export function parseHeader(header) {
 }
 async function explorerHeader(base, height, { fetchImpl = globalThis.fetch, timeout = 15000 } = {}) {
   const get = async (p) => { const res = await fetchImpl(base.replace(/\/+$/, '') + p, { signal: AbortSignal.timeout(timeout) }); if (!res.ok) throw new OtsError(`${base}${p}: HTTP ${res.status}`); return (await res.text()).trim(); };
-  const hash = await get(`/block-height/${height}`), header = parseHeader(unhex(await get(`/block/${hash}/header`)));
+  const hash = await get(`/block-height/${height}`);
+  if (!/^[a-f0-9]{64}$/.test(hash)) throw new OtsError('explorer returned an invalid block hash');
+  const header = parseHeader(unhex(await get(`/block/${hash}/header`)));
   if (header.hash !== hash) throw new OtsError(`explorer returned a header that does not hash to ${hash}`);
   return header;
 }
@@ -315,7 +336,9 @@ export async function main(argv, { log = console.log, fetchImpl = globalThis.fet
   log(HELP); return cmd && cmd !== 'help' && cmd !== '--help' ? 2 : 0;
 }
 
-const { pathToFileURL } = await import('node:url');
-if (typeof process !== 'undefined' && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (e) => { console.error(`${e.name}: ${e.message}`); process.exitCode = 2; });
+if (typeof process !== 'undefined' && process.argv?.[1]) {
+  const { pathToFileURL } = await import('node:url');
+  if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+    main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (e) => { console.error(`${e.name}: ${e.message}`); process.exitCode = 2; });
+  }
 }

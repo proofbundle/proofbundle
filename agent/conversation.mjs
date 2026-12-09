@@ -9,6 +9,7 @@ import { createEncryptionKeyBinding } from './encryption-key-binding.mjs';
 import { CONVERSATION, MAX_RECORD, MAX_TEXT, decode, hash, isHash, isId, isLabel, isSequence,
   loadActor, parse, publicRegistration, readRecord, requireWire, signEnvelope,
   verifyDelivery, verifyVerdict, verifyVerifier } from './conversation-wire.mjs';
+import { Memory, migrateMemory, MEMORY_VERSION, recall } from './memory.mjs';
 
 const seqName = /^(0|[1-9][0-9]*)\.json$/;
 const advanced = new Set(['VERIFIED', 'RECIPIENT_UNREGISTERED', 'DECRYPT_FAILED']);
@@ -57,9 +58,9 @@ function openDatabase(path) {
   try {
     db.exec('PRAGMA busy_timeout = 90000; PRAGMA synchronous = FULL;');
     const version = db.prepare('PRAGMA user_version').get().user_version;
-    if (version === 1) return db;
-    requireWire(version === 0, 'Unsupported conversation database version');
-    transaction(db, () => db.exec(`
+    if (version === MEMORY_VERSION) return db;
+    requireWire(version === 0 || version === 1, 'Unsupported conversation database version');
+    if (version === 0) transaction(db, () => db.exec(`
     CREATE TABLE IF NOT EXISTS binding (id INTEGER PRIMARY KEY CHECK(id = 1), digest TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS receipts (seq INTEGER PRIMARY KEY, hash TEXT NOT NULL, original BLOB NOT NULL);
     CREATE TABLE IF NOT EXISTS actor_head (id INTEGER PRIMARY KEY CHECK(id = 1), seq INTEGER NOT NULL, hash TEXT NOT NULL);
@@ -75,6 +76,8 @@ function openDatabase(path) {
     CREATE TABLE IF NOT EXISTS provider_calls (request_hash TEXT PRIMARY KEY, state TEXT NOT NULL);
     PRAGMA user_version = 1;
     `));
+    // Additive migration only: memory tables are created, no existing row is rewritten.
+    transaction(db, () => migrateMemory(db));
     return db;
   } catch (error) {
     db.close();
@@ -159,6 +162,8 @@ export class Conversation {
       if (!stored.get()) this.db.prepare('INSERT OR IGNORE INTO binding VALUES (1, ?)').run(binding);
       requireWire(stored.get().digest === binding,
         'Conversation database belongs to a different actor, registration set or bus');
+      this.memory = new Memory(this.db, { agentId: c.agent_id, agentSessionId: c.agent_session_id,
+        conversationId: c.conversation_id });
     } catch (error) {
       this.close();
       throw error;
@@ -197,6 +202,10 @@ export class Conversation {
     this.db.prepare('INSERT INTO turns VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(verdict.seq, verdict.envelope_hash, receiptHash, verdict.from,
         JSON.stringify(verdict.to), JSON.stringify(body), record.source);
+    // A returning message is attached to the action that requested it; the action row is not edited.
+    if (body.role === 'assistant' && body.reply_to)
+      this.memory.linkReply(body.reply_to, { envelopeHash: verdict.envelope_hash, seq: verdict.seq,
+        receiptHash });
   }
 
   importReceipt(seq, prev) {
@@ -293,6 +302,14 @@ export class Conversation {
     };
   }
 
+  memoryTrace(options) {
+    return this.memory.exportTrace(options);
+  }
+
+  memorySummary() {
+    return this.memory.summary();
+  }
+
   prepareProvider() {
     const position = this.sync();
     if (position.blocked !== null || position.awaiting_verdict) return { state: 'waiting-for-verifier', ...position };
@@ -309,13 +326,23 @@ export class Conversation {
       if (this.db.prepare('SELECT 1 FROM provider_calls WHERE request_hash = ?').get(request.envelope_hash)) {
         return { state: 'provider-reply-unresolved', request_hash: request.envelope_hash };
       }
-      // Prior completed calls belong to context even when their reply received a verdict after this input.
-      const context = users.slice(0, index).flatMap(turn => [turn, replies.get(turn.envelope_hash)]);
+      // Prior completed calls belong to context even when their reply received a verdict after
+      // this input. The set is bounded and traced by the memory layer; see agent/memory.mjs.
+      const retrieval = recall(this.db, { agentId: this.config.agent_id,
+        agentSessionId: this.config.agent_session_id, requestHash: request.envelope_hash });
+      const context = retrieval.context;
       const previous = context.filter(turn => turn.role === 'assistant').at(-1)?.continuation;
       if (previous) requireWire(previous.provider === provider.name && previous.mode === provider.mode,
         'Provider or continuation mode differs from verified conversation history');
       this.db.prepare("INSERT INTO provider_calls VALUES (?, 'running')").run(request.envelope_hash);
-      return { state: 'ready', request, context, conversation_ref: previous?.conversation_ref ??
+      const action = this.memory.recordAction({ request, retrieval, provider: provider.name,
+        mode: provider.mode,
+        conversationRef: previous?.conversation_ref ?? provider.conversation_ref ?? null,
+        context });
+      return { state: 'ready', request, context, action_id: action.action_id,
+        retrieval: { admitted: retrieval.admitted, rejected: retrieval.rejected,
+          bytes: retrieval.bytes, truncated: retrieval.truncated },
+        conversation_ref: previous?.conversation_ref ??
         this.config.provider.conversation_ref ?? null };
     });
   }
@@ -325,25 +352,38 @@ export class Conversation {
     requireWire(c.provider, 'Configure the local provider adapter on the registered provider actor');
     const job = this.prepareProvider();
     if (job.state !== 'ready') return job;
+    if (job.action_id) this.memory.recordEvent(job.action_id, 'dispatched',
+      { provider: c.provider.name, mode: c.provider.mode, context_bytes: job.retrieval.bytes });
     const input = JSON.stringify({ schema: CONVERSATION, conversation_id: c.conversation_id,
       agent_id: c.agent_id, agent_session_id: c.agent_session_id,
       mode: c.provider.mode, conversation_ref: job.conversation_ref,
       request: job.request, context: job.context });
     requireWire(Buffer.byteLength(input) <= MAX_RECORD, 'Verified provider context exceeds the adapter input limit');
     const [command, ...args] = c.provider.argv;
-    const child = spawnSync(command, args, { input, timeout: 180000, maxBuffer: MAX_RECORD });
-    requireWire(!child.error && child.status === 0,
-      'Provider outcome unresolved. Adapter failed or timed out; the request remains claimed');
-    const result = parse(child.stdout);
-    requireWire(result?.mode === c.provider.mode && result.provider === c.provider.name &&
-      (result.mode !== 'provider-native' || job.conversation_ref === null ||
-        result.conversation_ref === job.conversation_ref),
-      'Provider outcome unresolved. Adapter continuation does not match the configured or resumed session');
+    let result;
+    try {
+      const child = spawnSync(command, args, { input, timeout: 180000, maxBuffer: MAX_RECORD });
+      requireWire(!child.error && child.status === 0,
+        'Provider outcome unresolved. Adapter failed or timed out; the request remains claimed');
+      result = parse(child.stdout);
+      requireWire(result?.mode === c.provider.mode && result.provider === c.provider.name &&
+        (result.mode !== 'provider-native' || job.conversation_ref === null ||
+          result.conversation_ref === job.conversation_ref),
+        'Provider outcome unresolved. Adapter continuation does not match the configured or resumed session');
+    } catch (error) {
+      // The unresolved outcome stays claimed in provider_calls; the trace records why.
+      if (job.action_id) this.memory.recordEvent(job.action_id, 'failed',
+        { message: String(error?.message ?? error).slice(0, 200) });
+      throw error;
+    }
     const reply = makeBody(c, 'assistant', result.text, job.request.envelope_hash,
       { mode: result.mode, provider: result.provider, conversation_ref: result.conversation_ref });
     transaction(this.db, () => {
       this.db.prepare('INSERT INTO outgoing (body) VALUES (?)').run(JSON.stringify(reply));
       this.db.prepare("UPDATE provider_calls SET state = 'produced' WHERE request_hash = ?").run(job.request.envelope_hash);
+      if (job.action_id) this.memory.recordEvent(job.action_id, 'replied',
+        { provider: result.provider, mode: result.mode, conversation_ref: result.conversation_ref,
+          reply_to: job.request.envelope_hash });
     });
     return { state: 'provider-reply-queued', reply_to: job.request.envelope_hash, ...this.sync() };
   }
@@ -360,7 +400,7 @@ async function stdinText() {
   return decode(Buffer.concat(parts));
 }
 
-const usage = 'Usage: proofbundle conversation send|sync|history|run|watch|registration|receive-key --config FILE [--reply-to ENVELOPE_HASH]';
+const usage = 'Usage: proofbundle conversation send|sync|history|run|watch|memory|registration|receive-key --config FILE [--reply-to ENVELOPE_HASH] [--include-text] [--out PATH]';
 
 export async function main(args) {
   if (args.length === 0 || (args.length === 1 && args[0] === 'help')) {
@@ -368,6 +408,39 @@ export async function main(args) {
     return 0;
   }
   const [command, option, file, replyOption, reply] = args;
+  if (command === 'memory') {
+    // Read-only projection of the local per-agent trace. Nothing here writes to the bus.
+    requireWire(option === '--config' && typeof file === 'string' && file.length > 0, usage);
+    const options = {};
+    const flags = args.slice(3);
+    for (let i = 0; i < flags.length; i++) {
+      const flag = flags[i];
+      if (flag === '--include-text') {
+        requireWire(!('--include-text' in options), usage);
+        options['--include-text'] = true;
+      } else if (flag === '--out') {
+        const target = flags[i + 1];
+        requireWire(!('--out' in options) && typeof target === 'string' && target.length > 0, usage);
+        options['--out'] = target;
+        i++;
+      } else requireWire(false, usage);
+    }
+    const project = new Conversation(file);
+    try {
+      const trace = project.memoryTrace({ includeText: '--include-text' in options });
+      const text = JSON.stringify(trace, null, 2) + '\n';
+      if (options['--out']) {
+        writeFileSync(options['--out'], text, { flag: 'wx', mode: 0o600 });
+        console.log(JSON.stringify({ written: options['--out'], actions: trace.actions.length,
+          summary: project.memorySummary() }));
+      } else {
+        process.stdout.write(text);
+      }
+      return 0;
+    } finally {
+      project.close();
+    }
+  }
   requireWire(option === '--config' && file && (args.length === 3 ||
     (args.length === 5 && command === 'send' && replyOption === '--reply-to' && isHash(reply))), usage);
   if (command === 'registration' || command === 'receive-key') {

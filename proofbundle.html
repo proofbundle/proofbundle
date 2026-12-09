@@ -54926,6 +54926,31 @@ window.pb_verifier=(()=>{
  #pb-folder-conversation .pb-room-receipt { overflow-wrap:anywhere }
  #pb-folder-conversation .pb-room-message button { margin-top:6px }
 </style>
+<style id="pb-room-studio">
+#pb-folder-conversation {--room-bg:#182723;--room-panel:#223730;--room-line:#486052;--room-ink:#eff4e7;--room-quiet:#bdd0bf;--room-gold:#ecc77c;background:var(--room-bg);color:var(--room-ink);border:1px solid var(--room-line);border-radius:12px;padding:clamp(14px,2vw,26px);box-sizing:border-box;min-width:0;color-scheme:dark;font:15px/1.5 system-ui,sans-serif}
+#pb-folder-conversation h2 {color:var(--room-ink);font:600 clamp(24px,3vw,40px)/1.1 Georgia,serif;margin:0}
+#pb-folder-conversation .pc-mast {display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:16px}
+.pc-emblem {display:inline-grid;place-items:center;width:38px;height:38px;border:1px solid #c3a363;background:#334237;color:#ffe0a0;box-shadow:inset 0 0 0 3px #192923;border-radius:6px;font:25px Georgia,serif}
+#pb-folder-conversation .pc-grid {display:grid;grid-template-columns:minmax(0,1fr) minmax(175px,27%);gap:16px;align-items:start}
+#pb-folder-conversation .pc-stream {min-width:0}
+#pb-folder-conversation .pc-inspector,#pb-folder-conversation #pc-setup {background:var(--room-panel);color:var(--room-ink);border:1px solid var(--room-line);border-radius:7px;padding:12px;overflow-wrap:anywhere}
+#pb-folder-conversation #pc-setup {margin-bottom:12px}
+#pb-folder-conversation :is(summary,label,h3,.label) {color:var(--room-ink)}
+#pb-folder-conversation .pc-inspector h3 {margin:0 0 8px;font:600 18px Georgia,serif}
+#pb-folder-conversation .pc-inspector ul {list-style:none;margin:0 0 16px;padding:0}
+#pb-folder-conversation .pc-inspector li {display:flex;align-items:baseline;gap:7px;padding:4px 0}
+#pb-folder-conversation .pc-inspector li:before {content:'◇';color:var(--room-gold)}
+#pb-folder-conversation :is(#pc-proof,#pc-head,#pc-status,.pb-room-receipt,time,#pc-folder,#pc-actor,#pc-issues) {font:12px/1.55 ui-monospace,monospace;color:var(--room-quiet);overflow-wrap:anywhere}
+#pb-folder-conversation #pc-messages {display:block;background:#12201c;border:1px solid var(--room-line);color:var(--room-quiet);border-radius:6px;min-height:110px;max-height:52vh;overflow:auto;padding:12px}
+#pb-folder-conversation .pb-room-message {background:var(--room-panel);border:0;border-left:3px solid #9ac8af;color:var(--room-ink);padding:12px;margin:0 0 9px;border-radius:3px}
+#pb-folder-conversation .pb-room-message[data-role="assistant"] {border-left-color:var(--room-gold)}
+#pb-folder-conversation .pb-room-message header {display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--room-ink)}
+#pb-folder-conversation .pb-room-text {padding:6px 0;color:var(--room-ink)}
+#pb-folder-conversation :is(textarea,input[type=text]) {background:#12201c;border:1px solid var(--room-line);color:var(--room-ink)}
+#pb-folder-conversation #pc-send {background:var(--room-gold);color:#20281e;border-color:var(--room-gold)}
+#pb-folder-conversation :focus-visible {outline:2px solid var(--room-gold);outline-offset:2px}
+@media(max-width:800px){#pb-folder-conversation .pc-grid {grid-template-columns:1fr}#pb-folder-conversation .pc-inspector {margin-top:0}}
+</style>
 <script id="pb-folder-conversation-ui">
 window.pb_folder_conversation=(()=>{
  const by=id=>document.getElementById('pc-'+id);
@@ -54961,8 +54986,14 @@ window.pb_folder_conversation=(()=>{
   const messages=[...history.values()].filter(turn=>turn.body.conversation_id===selection.conversation_id
    &&turn.body.agent_id===selection.agent_id&&turn.body.agent_session_id===selection.agent_session_id).sort((a,b)=>a.seq-b.seq);
   const by_hash=new Map(messages.map(turn=>[turn.envelope_hash,turn]));
+  const participants=new Set([actor?.agent_id,selection.agent_id,...selection.observers,...messages.map(turn=>turn.from)].filter(Boolean));
+  by('roster').replaceChildren(...Array.from(participants,name=>{
+   const row=document.createElement('li');row.textContent=name;return row;
+  }));
+  by('head').textContent=messages.length?'Latest verified turn #'+messages[messages.length-1].seq:'Awaiting a verified turn.';
   const cards=messages.map(turn=>{
    const card=document.createElement('article');card.className='pb-room-message';card.dataset.sequence=String(turn.seq);
+   card.dataset.role=turn.body.role;
    const heading=document.createElement('header'),who=document.createElement('b'),time=document.createElement('time');
    who.textContent='#'+turn.seq+' · '+turn.body.role+' · '+turn.from;
    time.dateTime=turn.timestamp;time.textContent=new Date(turn.timestamp).toLocaleString();heading.append(who,time);
@@ -54980,6 +55011,7 @@ window.pb_folder_conversation=(()=>{
    proof.textContent='Verified envelope SHA-256 '+turn.envelope_hash+'\n'+turn.receipt+' · SHA-256 '+turn.verdict_hash+
     '\n'+turn.delivery+(turn.body.reply_to?'\nReply envelope SHA-256 '+turn.body.reply_to:'');
    details.append(summary,proof);
+   details.addEventListener('toggle',()=>{if(details.open)by('proof').textContent=proof.textContent;});
    const respond=document.createElement('button');respond.type='button';respond.className='btn btn-secondary btn-sm';
    respond.textContent='Reply';respond.onclick=()=>set_reply(turn,true);
    card.append(heading,text,receipt,details,respond);return card;
@@ -55033,7 +55065,7 @@ window.pb_folder_conversation=(()=>{
    await pb_verifier.check_conversation_provider(next.agent_id,next.agent_session_id);
    if(dir!==pb_verifier.bus_handle())throw Error('The bus folder changed while opening the conversation');
    localStorage.setItem(settings_key,canonical_json(next));
-   selection=next;connected=dir;history.clear();set_reply(null);show_messages();
+   selection=next;connected=dir;history.clear();by('proof').textContent='Select a receipt in the conversation.';set_reply(null);show_messages();
    await pb_verifier.process(dir);
    await refresh();by('setup').open=false;report('Open · '+next.conversation_id+' · '+next.agent_id+' · '+next.agent_session_id);
   });
@@ -55052,14 +55084,14 @@ window.pb_folder_conversation=(()=>{
    try{await pb_verifier.process(dir);await refresh();}
    catch(error){report('Input retained in outbox · '+sent.envelope_hash+' · '+error.message);return;}
    const actual=[...history.values()].find(turn=>turn.envelope_hash===sent.envelope_hash);
-   if(actual)report('Verified and delivered · #'+actual.seq+' · '+actual.receipt);
+   if(actual)report('Your last send · verified and delivered · #'+actual.seq+' · '+actual.receipt);
    else report('Signed input retained · '+sent.envelope_hash+' · delivery unavailable');
   });
  }
  function mount(workspace){
   if(box){box.hidden=false;show_bus();return;}
   box=document.createElement('section');box.id='pb-folder-conversation';
-  box.innerHTML=`<h2>Conversations</h2>
+  box.innerHTML=`<div class="pc-mast"><span class="pc-emblem" aria-hidden="true">✥</span><h2>Conversation room</h2></div>
   <details id="pc-setup" class="card" open>
    <summary>Conversation setup</summary>
    <p id="pc-folder" role="status"></p>
@@ -55079,7 +55111,7 @@ window.pb_folder_conversation=(()=>{
     </div>
    </form>
   </details>
-  <button id="pc-refresh" class="btn btn-secondary" type="button">Check for new turns</button>
+  <div class="pc-grid"><div class="pc-stream"><button id="pc-refresh" class="btn btn-secondary" type="button">Check for new turns</button>
   <p id="pc-status" role="status"></p><p id="pc-issues" role="status"></p>
   <div id="pc-messages" class="pb-room-feed" role="log" aria-label="Verified conversation">Open a conversation to view its verified turns.</div>
   <form id="pc-compose">
@@ -55087,7 +55119,12 @@ window.pb_folder_conversation=(()=>{
    <div class="form-row"><span id="pc-reply"></span><button id="pc-cancel-reply" class="btn btn-secondary btn-sm" type="button" hidden>Cancel reply</button></div>
    <textarea id="pc-text" rows="3" maxlength="8192" required></textarea>
    <button id="pc-send" class="btn btn-primary" type="submit">Sign and send</button>
-  </form>`;
+  </form></div>
+  <aside class="pc-inspector" aria-label="Room inspector"><h3>Participants</h3>
+   <ul id="pc-roster"><li>Open a room to see its actors.</li></ul>
+   <h3>Relay</h3><p id="pc-head">Awaiting a verified turn.</p>
+   <h3>Receipt inspector</h3><p id="pc-proof">Select a receipt in the conversation.</p>
+  </aside></div>`;
   workspace.append(box);
   if(selection){
    by('conversation').value=selection.conversation_id;

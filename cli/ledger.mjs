@@ -5,7 +5,7 @@ import { parseJSON } from '../src/canonical/canonical-json.mjs';
 import { decodePrivateKeyFile } from '../agent/encryption-key-binding.mjs';
 import { hexToBytes } from '../src/encoding/hex.mjs';
 import { createSnapshot, verifySnapshot, signRecord, operatorTrust, createInclusionProof,
-  verifyInclusionProof, encodeCheckpoint } from '../src/ledger/public-ledger.mjs';
+  verifyInclusionProof, verifyRelayIdentity, encodeCheckpoint } from '../src/ledger/public-ledger.mjs';
 import { importCheckpointProof, verifyCheckpointProof, MAX_OTS_BYTES } from '../src/ledger/checkpoint-ots.mjs';
 
 const maximum = 32 * 1024 * 1024;
@@ -15,17 +15,19 @@ const witnessPath = fileURLToPath(new URL('../formal/si-second/source-record/wit
 const help = `ProofBundle public identity and attestation ledger
 
   ledger trust --ledger-id ID --ed25519-seed FILE --mldsa65-seed FILE --out TRUST
-  ledger sign-record BODY --ed25519-seed FILE --out RECORD
+  ledger sign-record BODY --ed25519-seed FILE --mldsa65-seed FILE --out RECORD
   ledger build RECORDS --ledger-id ID --ed25519-seed FILE --mldsa65-seed FILE --out LEDGER [--previous LEDGER]
   ledger verify LEDGER --trust TRUST [--previous LEDGER]
   ledger include LEDGER --seq N --trust TRUST --out PROOF
   ledger verify-inclusion PROOF --trust TRUST
+  ledger relay-key IDENTITY_PROOF --trust TRUST --recipient ID --checkpoint-sha256 HASH
   ledger checkpoint-export LEDGER --trust TRUST --out CHECKPOINT
   ledger checkpoint-import CHECKPOINT OTS --trust TRUST --out PACKAGE
   ledger checkpoint-verify PACKAGE --trust TRUST [--header HEIGHT:HEX80]...
   ledger checkpoint-proof-export PACKAGE --trust TRUST --out OTS
 
 Use "proofbundle ots stamp CHECKPOINT" and "proofbundle ots upgrade CHECKPOINT.ots" on exported bytes.
+Reading an Ed25519-only historical ledger or proof requires explicit --historical mode.
 Checkpoint verification exits 0 for a trusted Bitcoin anchor, 1 for unresolved evidence, and 2 for invalid evidence.`;
 
 function readBytes(path, limit = maximum) {
@@ -66,15 +68,16 @@ function withSeed(path, run) {
 
 const specs = {
   trust: [0, ['ledger-id', 'ed25519-seed', 'mldsa65-seed', 'out']],
-  'sign-record': [1, ['ed25519-seed', 'out']],
+  'sign-record': [1, ['ed25519-seed', 'mldsa65-seed', 'out']],
   build: [1, ['ledger-id', 'ed25519-seed', 'mldsa65-seed', 'out'], ['previous']],
-  verify: [1, ['trust'], ['previous']],
-  include: [1, ['seq', 'trust', 'out']],
-  'verify-inclusion': [1, ['trust']],
-  'checkpoint-export': [1, ['trust', 'out']],
-  'checkpoint-import': [2, ['trust', 'out']],
-  'checkpoint-verify': [1, ['trust'], ['header']],
-  'checkpoint-proof-export': [1, ['trust', 'out']],
+  verify: [1, ['trust'], ['previous', 'historical']],
+  include: [1, ['seq', 'trust', 'out'], ['historical']],
+  'verify-inclusion': [1, ['trust'], ['historical']],
+  'relay-key': [1, ['trust', 'recipient', 'checkpoint-sha256']],
+  'checkpoint-export': [1, ['trust', 'out'], ['historical']],
+  'checkpoint-import': [2, ['trust', 'out'], ['historical']],
+  'checkpoint-verify': [1, ['trust'], ['header', 'historical']],
+  'checkpoint-proof-export': [1, ['trust', 'out'], ['historical']],
 };
 
 function headers(values) {
@@ -96,13 +99,15 @@ export async function main(args) {
   }
   if (!Object.hasOwn(specs, command)) throw new Error('Unknown ledger command. Run "proofbundle ledger help".');
   const [count, required, optional = []] = specs[command];
-  const paths = Object.fromEntries([...required, ...optional].map(name => [name,
-    { type: 'string', ...(name === 'header' ? { multiple: true } : {}) }]));
+  const paths = Object.fromEntries([...required, ...optional].map(name => [name, {
+    type: name === 'historical' ? 'boolean' : 'string', ...(name === 'header' ? { multiple: true } : {}),
+  }]));
   const { values, positionals } = parseArgs({ args: rest, options: paths, allowPositionals: true });
   if (positionals.length !== count || required.some(name => !values[name])) throw new Error('Invalid arguments. Run "proofbundle ledger help".');
   const [file, second] = positionals;
   const previous = values.previous ? read(values.previous) : null;
   const trust = values.trust ? read(values.trust) : null;
+  const historical = values.historical === true;
   const write = value => outJson(values.out, value);
   const print = value => console.log(JSON.stringify(value, null, 2));
 
@@ -112,7 +117,8 @@ export async function main(args) {
         write(operatorTrust(values['ledger-id'], ed, ml))));
       break;
     case 'sign-record':
-      withSeed(values['ed25519-seed'], seed => write(signRecord(read(file), seed)));
+      withSeed(values['ed25519-seed'], ed => withSeed(values['mldsa65-seed'], ml =>
+        write(signRecord(read(file), ed, ml))));
       break;
     case 'build':
       withSeed(values['ed25519-seed'], ed25519Seed => withSeed(values['mldsa65-seed'], mldsa65Seed =>
@@ -120,36 +126,41 @@ export async function main(args) {
           ed25519Seed, mldsa65Seed, previous }))));
       break;
     case 'verify':
-      print(verifySnapshot(read(file), trust, { previous }));
+      print(verifySnapshot(read(file), trust, { previous, historical }));
       break;
     case 'include':
       if (!/^(0|[1-9][0-9]*)$/.test(values.seq)) throw new Error('Inclusion sequence must be a nonnegative integer');
-      write(createInclusionProof(read(file), trust, Number(values.seq)));
+      write(createInclusionProof(read(file), trust, Number(values.seq), { historical }));
       break;
     case 'verify-inclusion':
-      print(verifyInclusionProof(read(file), trust));
+      print(verifyInclusionProof(read(file), trust, { historical }));
+      break;
+    case 'relay-key':
+      print(verifyRelayIdentity(read(file), trust, {
+        recipient: values.recipient, checkpointSha256: values['checkpoint-sha256'],
+      }));
       break;
     case 'checkpoint-export': {
       const snapshot = read(file);
-      verifySnapshot(snapshot, trust);
+      verifySnapshot(snapshot, trust, { historical });
       outBytes(values.out, encodeCheckpoint(snapshot.checkpoint));
       break;
     }
     case 'checkpoint-import': {
       const source = readBytes(file), checkpoint = parse(source);
       if (!source.equals(encodeCheckpoint(checkpoint))) throw new Error('Export the canonical checkpoint before importing its OTS proof');
-      write(importCheckpointProof(checkpoint, readBytes(second, MAX_OTS_BYTES), trust));
+      write(importCheckpointProof(checkpoint, readBytes(second, MAX_OTS_BYTES), trust, { historical }));
       break;
     }
     case 'checkpoint-verify': {
-      const result = await verifyCheckpointProof(read(file), trust, { headers: headers(values.header || []) });
+      const result = await verifyCheckpointProof(read(file), trust, { headers: headers(values.header || []), historical });
       print(result);
       return result.status === 'externally-verified' ? 0 :
         result.status === 'invalid' || result.status === 'unsupported-proof-operations' ? 2 : 1;
     }
     case 'checkpoint-proof-export': {
       const proof = read(file);
-      await verifyCheckpointProof(proof, trust);
+      await verifyCheckpointProof(proof, trust, { historical });
       outBytes(values.out, hexToBytes(proof.ots_hex));
       break;
     }

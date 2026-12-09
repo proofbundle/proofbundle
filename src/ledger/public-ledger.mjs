@@ -5,14 +5,18 @@ import { concatBytes } from '../bytes/bytes.mjs';
 import { sha256, sha256hex } from '../../crypto/sha256.mjs';
 import { keyPairFromSeed, sign, verify } from '../../crypto/ed25519.mjs';
 import { mldsaKeygen, mldsaSign, mldsaVerify } from '../../crypto/mldsa.mjs';
+import { mlkemCheckEncapsulationKey } from '../../crypto/mlkem.mjs';
 import { randomBytes } from '../../crypto/random.mjs';
 
-export const RECORD_VERSION = 'PB-PUBLIC-RECORD-1';
+export const RECORD_VERSION = 'PB-PUBLIC-RECORD-2';
+const HISTORICAL_RECORD_VERSION = 'PB-PUBLIC-RECORD-1';
 export const LEDGER_VERSION = 'PB-PUBLIC-LEDGER-1';
-export const CHECKPOINT_VERSION = 'PB-PUBLIC-CHECKPOINT-1';
+export const CHECKPOINT_VERSION = 'PB-PUBLIC-CHECKPOINT-2';
+const HISTORICAL_CHECKPOINT_VERSION = 'PB-PUBLIC-CHECKPOINT-1';
 export const INCLUSION_VERSION = 'PB-PUBLIC-INCLUSION-1';
 export const MAX_ENTRIES = 100_000;
 const ML = 'ML-DSA-65';
+const KEM = 'ML-KEM-768';
 const text = new TextEncoder();
 const identifier = /^[a-z0-9][a-z0-9._-]{0,79}$/;
 const emptyRoot = sha256hex(new Uint8Array());
@@ -62,13 +66,21 @@ function verifySiSecond(binding) {
     Object.keys(SI_SECOND_SOURCE).every(key => expected[key] === binding[key]), 'SI-second source linkage differs from the pinned witnesses');
 }
 
-function validateRecordBody(body) {
+function validateRecordBody(body, historical) {
   const common = ['version', 'visibility', 'ledger_id', 'kind', 'issuer'];
-  check(body && body.version === RECORD_VERSION && body.visibility === 'public' &&
+  const version = historical ? HISTORICAL_RECORD_VERSION : RECORD_VERSION;
+  check(body && body.version === version && body.visibility === 'public' &&
     id(body.ledger_id) && id(body.issuer), 'Record must explicitly authorize public visibility and name its ledger and issuer');
   if (body.kind === 'identity') {
-    check(exactKeys(body, [...common, 'ed25519_public_hex']) && hexBytes(body.ed25519_public_hex, 32),
-      'Identity record requires exactly one public Ed25519 key');
+    const allowed = [...common, 'ed25519_public_hex'];
+    if (!historical) allowed.push('mldsa65_public_hex', 'mlkem768_receive_public_hex');
+    check(exactKeys(body, allowed) && hexBytes(body.ed25519_public_hex, 32), 'Identity record has unexpected fields or an invalid Ed25519 key');
+    if (!historical) {
+      check(hexBytes(body.mldsa65_public_hex, 1952), 'Identity is missing a valid ML-DSA-65 public key');
+      check(hexBytes(body.mlkem768_receive_public_hex, 1184) &&
+        mlkemCheckEncapsulationKey(hexToBytes(body.mlkem768_receive_public_hex), KEM),
+        'Identity is missing a valid ML-KEM-768 receive public key');
+    }
   } else {
     check(body.kind === 'attestation' && exactKeys(body, [...common, 'subject', 'predicate', 'artifact_sha256']) &&
       id(body.subject) && id(body.predicate) && digest(body.artifact_sha256),
@@ -76,23 +88,50 @@ function validateRecordBody(body) {
   }
 }
 
-export function signRecord(body, seed) {
-  validateRecordBody(body);
-  const publicHex = hex(keyPairFromSeed(seed).publicKey);
-  if (body.kind === 'identity') check(body.ed25519_public_hex === publicHex, 'Identity key does not match the signing seed');
-  return { body, signature: hex(sign(signingBytes(RECORD_VERSION, body), seed)) };
+function signBody(body, ed25519Seed, mldsa65Seed, requireIdentityKeys = false) {
+  const ml = mldsaKeygen(mldsa65Seed, ML);
+  try {
+    if (requireIdentityKeys) {
+      check(body.ed25519_public_hex === hex(keyPairFromSeed(ed25519Seed).publicKey) &&
+        body.mldsa65_public_hex === hex(ml.publicKey), 'Identity public keys differ from their signing seeds');
+    }
+    const message = signingBytes(body.version, body);
+    return { body, signatures: { ed25519: hex(sign(message, ed25519Seed)),
+      mldsa65: hex(mldsaSign(ml.privateKey, message, randomBytes(32), ML)) } };
+  } finally {
+    ml.privateKey.fill(0);
+  }
 }
 
-function validateRecord(record, ledgerId) {
-  check(exactKeys(record, ['body', 'signature']) && hexBytes(record.signature, 64), 'Invalid public signed record');
-  validateRecordBody(record.body);
+export function signRecord(body, ed25519Seed, mldsa65Seed) {
+  validateRecordBody(body, false);
+  return signBody(body, ed25519Seed, mldsa65Seed, body.kind === 'identity');
+}
+
+function validateRecord(record, ledgerId, historical) {
+  const valid = historical
+    ? exactKeys(record, ['body', 'signature']) && hexBytes(record.signature, 64)
+    : exactKeys(record, ['body', 'signatures']) && exactKeys(record.signatures, ['ed25519', 'mldsa65']);
+  check(valid, 'Invalid public signed record for this checkpoint profile');
+  validateRecordBody(record.body, historical);
   check(record.body.ledger_id === ledgerId, 'Record belongs to a different ledger');
   return record.body;
 }
 
-function verifyRecordSignature(record, publicHex) {
-  check(verify(hexToBytes(record.signature), signingBytes(RECORD_VERSION, record.body), hexToBytes(publicHex)),
-    'Invalid public record Ed25519 signature for ' + record.body.issuer);
+function verifyEd(signature, message, publicHex, reason) {
+  check(hexBytes(signature, 64) && verify(hexToBytes(signature), message, hexToBytes(publicHex)), reason);
+}
+
+function verifyMl(signature, message, publicHex, reason) {
+  check(hexBytes(signature, 3309) && mldsaVerify(hexToBytes(publicHex), message, hexToBytes(signature), ML), reason);
+}
+
+function verifyRecordSignature(record, keys, historical) {
+  const message = signingBytes(record.body.version, record.body);
+  const label = ' for public record issuer ' + record.body.issuer;
+  verifyEd(historical ? record.signature : record.signatures.ed25519, message, keys.ed25519_public_hex,
+    'Invalid Ed25519 signature' + label);
+  if (!historical) verifyMl(record.signatures.mldsa65, message, keys.mldsa65_public_hex, 'Invalid ML-DSA-65 signature' + label);
 }
 
 function validateTrust(trust) {
@@ -111,9 +150,15 @@ export function operatorTrust(ledgerId, ed25519Seed, mldsa65Seed) {
   }
 }
 
-function validateCheckpointBody(body) {
-  check(exactKeys(body, ['version', 'ledger_id', 'size', 'head_sha256', 'merkle_root_sha256',
-    'previous_checkpoint_sha256', 'si_second']) && body.version === CHECKPOINT_VERSION && id(body.ledger_id) &&
+function validateCheckpointBody(body, historical) {
+  const fields = ['version', 'ledger_id', 'size', 'head_sha256', 'merkle_root_sha256', 'previous_checkpoint_sha256', 'si_second'];
+  const version = historical ? HISTORICAL_CHECKPOINT_VERSION : CHECKPOINT_VERSION;
+  if (!historical) fields.push('record_profile');
+  if (body?.version === HISTORICAL_CHECKPOINT_VERSION && !historical) {
+    throw new Error('Use explicit historical verification for an Ed25519-only issuer ledger');
+  }
+  check(exactKeys(body, fields) && body.version === version &&
+    (historical || body.record_profile === RECORD_VERSION) && id(body.ledger_id) &&
     seq(body.size) && digest(body.merkle_root_sha256) &&
     (body.previous_checkpoint_sha256 === null || digest(body.previous_checkpoint_sha256)),
     'Invalid signed checkpoint fields');
@@ -122,35 +167,20 @@ function validateCheckpointBody(body) {
   verifySiSecond(body.si_second);
 }
 
-export function verifyCheckpoint(checkpoint, trust) {
+export function verifyCheckpoint(checkpoint, trust, { historical = false } = {}) {
   validateTrust(trust);
   check(exactKeys(checkpoint, ['body', 'signatures']) && exactKeys(checkpoint.signatures, ['ed25519', 'mldsa65']),
     'Invalid dual-signed checkpoint');
   const { body, signatures } = checkpoint;
-  validateCheckpointBody(body);
+  validateCheckpointBody(body, historical);
   check(body.ledger_id === trust.ledger_id, 'Checkpoint ledger ID differs from trust configuration');
-  const message = signingBytes(CHECKPOINT_VERSION, body);
-  check(hexBytes(signatures.ed25519, 64) &&
-    verify(hexToBytes(signatures.ed25519), message, hexToBytes(trust.ed25519_public_hex)),
-    'ED25519 checkpoint signature is invalid');
-  check(hexBytes(signatures.mldsa65, 3309) &&
-    mldsaVerify(hexToBytes(trust.mldsa65_public_hex), message, hexToBytes(signatures.mldsa65), ML),
-    'ML-DSA-65 checkpoint signature is invalid');
+  const message = signingBytes(body.version, body);
+  verifyEd(signatures.ed25519, message, trust.ed25519_public_hex, 'Ed25519 checkpoint signature is invalid');
+  verifyMl(signatures.mldsa65, message, trust.mldsa65_public_hex, 'ML-DSA-65 checkpoint signature is invalid');
   return { checkpoint_sha256: hash(checkpoint), size: body.size, si_second_nat: body.si_second.nat };
 }
 
 export const encodeCheckpoint = checkpoint => canonicalizeObject(checkpoint);
-
-function signCheckpoint(body, ed25519Seed, mldsa65Seed) {
-  const { privateKey } = mldsaKeygen(mldsa65Seed, ML);
-  try {
-    const message = signingBytes(CHECKPOINT_VERSION, body);
-    return { body, signatures: { ed25519: hex(sign(message, ed25519Seed)),
-      mldsa65: hex(mldsaSign(privateKey, message, randomBytes(32), ML)) } };
-  } finally {
-    privateKey.fill(0);
-  }
-}
 
 const leaf = entry => sha256(concatBytes(Uint8Array.of(0), canonicalizeObject(entry)));
 const parent = (a, b) => sha256(concatBytes(Uint8Array.of(1), a, b));
@@ -167,30 +197,32 @@ function subtree(leaves, start, size) {
   return parent(subtree(leaves, start, k), subtree(leaves, start + k, size - k));
 }
 
-function validateEntry(entry, ledgerId) {
+function validateEntry(entry, ledgerId, historical) {
   check(exactKeys(entry, ['seq', 'prev_hash', 'record']) && seq(entry.seq) &&
     (entry.seq === 0 ? entry.prev_hash === null : digest(entry.prev_hash)), 'Malformed public ledger entry');
-  return validateRecord(entry.record, ledgerId);
+  return validateRecord(entry.record, ledgerId, historical);
 }
 
-function scan(entries, ledgerId) {
+function scan(entries, ledgerId, historical) {
   check(Array.isArray(entries) && entries.length <= MAX_ENTRIES, 'Ledger entry count exceeds the supported limit');
   const identities = new Map(), keys = new Set(), attestations = new Set(), leaves = [];
   let head = null;
   for (const [index, entry] of entries.entries()) {
-    const body = validateEntry(entry, ledgerId);
+    const body = validateEntry(entry, ledgerId, historical);
     check(entry.seq === index && entry.prev_hash === head, 'Broken public ledger sequence or previous hash at ' + index);
     if (body.kind === 'identity') {
-      check(!identities.has(body.issuer) && !keys.has(body.ed25519_public_hex), 'Duplicate ledger identity or identity key');
-      verifyRecordSignature(entry.record, body.ed25519_public_hex);
+      const publicKeys = historical ? [body.ed25519_public_hex] :
+        [body.ed25519_public_hex, body.mldsa65_public_hex, body.mlkem768_receive_public_hex];
+      check(!identities.has(body.issuer) && publicKeys.every(key => !keys.has(key)), 'Duplicate ledger identity or identity key');
+      verifyRecordSignature(entry.record, body, historical);
       identities.set(body.issuer, entry);
-      keys.add(body.ed25519_public_hex);
+      for (const key of publicKeys) keys.add(key);
     } else {
       const issuer = identities.get(body.issuer);
       check(issuer && identities.has(body.subject), 'Attestation issuer and subject must be registered earlier');
       const fingerprint = hash(body);
       check(!attestations.has(fingerprint), 'Duplicate public attestation');
-      verifyRecordSignature(entry.record, issuer.record.body.ed25519_public_hex);
+      verifyRecordSignature(entry.record, issuer.record.body, historical);
       attestations.add(fingerprint);
     }
     head = hash(entry);
@@ -199,8 +231,8 @@ function scan(entries, ledgerId) {
   return { identities, leaves, head, root: leaves.length ? hex(subtree(leaves, 0, leaves.length)) : emptyRoot };
 }
 
-function checkExtension(snapshot, previous, trust) {
-  const prior = verifySnapshot(previous, trust);
+function checkExtension(snapshot, previous, trust, historical) {
+  const prior = verifySnapshot(previous, trust, { historical });
   check(snapshot.checkpoint.body.previous_checkpoint_sha256 === prior.checkpoint_sha256 &&
     snapshot.entries.length > previous.entries.length, 'Checkpoint must extend the supplied previous checkpoint');
   check(previous.entries.every((entry, index) => hash(entry) === hash(snapshot.entries[index])),
@@ -215,31 +247,31 @@ export function createSnapshot({ ledgerId, records, witness, ed25519Seed, mldsa6
     prev = hash(entry);
     return entry;
   });
-  const result = scan(entries, ledgerId);
+  const result = scan(entries, ledgerId, false);
   const body = {
-    version: CHECKPOINT_VERSION, ledger_id: ledgerId, size: entries.length, head_sha256: result.head,
+    version: CHECKPOINT_VERSION, record_profile: RECORD_VERSION, ledger_id: ledgerId, size: entries.length, head_sha256: result.head,
     merkle_root_sha256: result.root, previous_checkpoint_sha256: previous ? hash(previous.checkpoint) : null,
     si_second: bindSiSecond(witness),
   };
-  validateCheckpointBody(body);
-  const snapshot = { version: LEDGER_VERSION, entries, checkpoint: signCheckpoint(body, ed25519Seed, mldsa65Seed) };
-  if (previous) checkExtension(snapshot, previous, operatorTrust(ledgerId, ed25519Seed, mldsa65Seed));
+  validateCheckpointBody(body, false);
+  const snapshot = { version: LEDGER_VERSION, entries, checkpoint: signBody(body, ed25519Seed, mldsa65Seed) };
+  if (previous) checkExtension(snapshot, previous, operatorTrust(ledgerId, ed25519Seed, mldsa65Seed), false);
   return snapshot;
 }
 
-function inspectSnapshot(snapshot, trust) {
+function inspectSnapshot(snapshot, trust, historical) {
   check(exactKeys(snapshot, ['version', 'entries', 'checkpoint']) && snapshot.version === LEDGER_VERSION, 'Invalid public ledger snapshot');
-  const summary = verifyCheckpoint(snapshot.checkpoint, trust);
-  const state = scan(snapshot.entries, trust.ledger_id);
+  const summary = verifyCheckpoint(snapshot.checkpoint, trust, { historical });
+  const state = scan(snapshot.entries, trust.ledger_id, historical);
   const body = snapshot.checkpoint.body;
   check(summary.size === snapshot.entries.length && body.head_sha256 === state.head &&
     body.merkle_root_sha256 === state.root, 'Checkpoint does not commit to this ledger');
   return { summary, state };
 }
 
-export function verifySnapshot(snapshot, trust, { previous = null } = {}) {
-  const { summary } = inspectSnapshot(snapshot, trust);
-  if (previous) checkExtension(snapshot, previous, trust);
+export function verifySnapshot(snapshot, trust, { previous = null, historical = false } = {}) {
+  const { summary } = inspectSnapshot(snapshot, trust, historical);
+  if (previous) checkExtension(snapshot, previous, trust, historical);
   return { ...summary, previous_checkpoint_verified: previous ? true :
     (snapshot.checkpoint.body.previous_checkpoint_sha256 === null ? null : false) };
 }
@@ -252,8 +284,8 @@ function makePath(leaves, start, size, index) {
     : [...makePath(leaves, start + k, size - k, index - k), hex(subtree(leaves, start, k))];
 }
 
-export function createInclusionProof(snapshot, trust, index) {
-  const { state } = inspectSnapshot(snapshot, trust);
+export function createInclusionProof(snapshot, trust, index, { historical = false } = {}) {
+  const { state } = inspectSnapshot(snapshot, trust, historical);
   check(seq(index) && index < state.leaves.length, 'Inclusion index is outside this checkpoint');
   const prove = entry => ({ entry, path: makePath(state.leaves, 0, state.leaves.length, entry.seq) });
   const entry = snapshot.entries[index], body = entry.record.body;
@@ -262,9 +294,9 @@ export function createInclusionProof(snapshot, trust, index) {
   return { version: INCLUSION_VERSION, checkpoint: snapshot.checkpoint, ...prove(entry), identities };
 }
 
-function checkPath(witness, checkpoint) {
+function checkPath(witness, checkpoint, historical) {
   const { entry, path } = witness;
-  const body = validateEntry(entry, checkpoint.ledger_id);
+  const body = validateEntry(entry, checkpoint.ledger_id, historical);
   check(entry.seq < checkpoint.size && Array.isArray(path) && path.length <= 32 && path.every(digest),
     'Malformed inclusion path');
   let at = 0;
@@ -287,29 +319,41 @@ function checkPath(witness, checkpoint) {
   return body;
 }
 
-export function verifyInclusionProof(proof, trust) {
+export function verifyInclusionProof(proof, trust, { historical = false } = {}) {
   check(exactKeys(proof, ['version', 'checkpoint', 'entry', 'path', 'identities']) &&
     proof.version === INCLUSION_VERSION && Array.isArray(proof.identities) && proof.identities.length <= 2,
     'Invalid public inclusion proof');
-  const summary = verifyCheckpoint(proof.checkpoint, trust);
+  const summary = verifyCheckpoint(proof.checkpoint, trust, { historical });
   const checkpoint = proof.checkpoint.body;
-  const body = checkPath(proof, checkpoint);
+  const body = checkPath(proof, checkpoint, historical);
   if (body.kind === 'identity') {
     check(proof.identities.length === 0, 'Identity inclusion cannot contain additional witnesses');
-    verifyRecordSignature(proof.entry.record, body.ed25519_public_hex);
+    verifyRecordSignature(proof.entry.record, body, historical);
   } else {
     const required = new Set([body.issuer, body.subject]);
     const identities = new Map();
     for (const witness of proof.identities) {
       check(exactKeys(witness, ['entry', 'path']), 'Invalid included identity witness');
-      const identity = checkPath(witness, checkpoint);
+      const identity = checkPath(witness, checkpoint, historical);
       check(identity.kind === 'identity' && required.delete(identity.issuer) && witness.entry.seq < proof.entry.seq,
         'Included identity must be required by the attestation and earlier in the ledger');
-      verifyRecordSignature(witness.entry.record, identity.ed25519_public_hex);
-      identities.set(identity.issuer, identity.ed25519_public_hex);
+      verifyRecordSignature(witness.entry.record, identity, historical);
+      identities.set(identity.issuer, identity);
     }
     check(required.size === 0, 'Inclusion proof is missing a registered identity witness');
-    verifyRecordSignature(proof.entry.record, identities.get(body.issuer));
+    verifyRecordSignature(proof.entry.record, identities.get(body.issuer), historical);
   }
   return { ...summary, seq: proof.entry.seq, entry_sha256: hash(proof.entry) };
+}
+
+export function verifyRelayIdentity(proof, trust, { recipient, checkpointSha256 } = {}) {
+  check(id(recipient) && digest(checkpointSha256), 'Select the expected relay recipient and trusted checkpoint');
+  const summary = verifyInclusionProof(proof, trust);
+  const identity = proof.entry.record.body;
+  check(summary.checkpoint_sha256 === checkpointSha256 && identity.kind === 'identity' && identity.issuer === recipient,
+    'Relay proof does not authenticate the selected recipient at the trusted checkpoint');
+  const publicKey = hexToBytes(identity.mlkem768_receive_public_hex);
+  return { ledger_id: identity.ledger_id, recipient, algorithm: KEM,
+    public_key_hex: identity.mlkem768_receive_public_hex, public_key_sha256: sha256hex(publicKey),
+    checkpoint_sha256: summary.checkpoint_sha256, identity_entry_sha256: summary.entry_sha256 };
 }

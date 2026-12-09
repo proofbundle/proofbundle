@@ -22,18 +22,18 @@ function boundProof(checkpoint, bytes) {
   return { parsed, target };
 }
 
-export function importCheckpointProof(checkpoint, bytes, trust) {
-  verifyCheckpoint(checkpoint, trust);
+export function importCheckpointProof(checkpoint, bytes, trust, { historical = false } = {}) {
+  verifyCheckpoint(checkpoint, trust, { historical });
   boundProof(checkpoint, bytes);
   return { version: PROOF_VERSION, checkpoint, ots_hex: hex(bytes) };
 }
 
-export async function verifyCheckpointProof(proof, trust, { headers = new Map() } = {}) {
+export async function verifyCheckpointProof(proof, trust, { headers = new Map(), historical = false } = {}) {
   check(proof && Object.keys(proof).length === 3 && proof.version === PROOF_VERSION &&
     Object.hasOwn(proof, 'checkpoint') && Object.hasOwn(proof, 'ots_hex') &&
     typeof proof.ots_hex === 'string' && proof.ots_hex.length <= MAX_OTS_BYTES * 2 && isCanonicalHex(proof.ots_hex),
     'Invalid public checkpoint proof document');
-  const checkpoint = verifyCheckpoint(proof.checkpoint, trust);
+  const checkpoint = verifyCheckpoint(proof.checkpoint, trust, { historical });
   const { parsed, target } = boundProof(proof.checkpoint, hexToBytes(proof.ots_hex));
   const report = await verify(parsed, { fileDigest: target, headers });
   const allowable = [];

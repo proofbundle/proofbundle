@@ -5,10 +5,12 @@ import { spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { canonicalizeObject } from '../src/canonical/canonical-json.mjs';
 import { randomUUID } from '../crypto/random.mjs';
+import { verifyRelayIdentity } from '../src/ledger/public-ledger.mjs';
 import { createEncryptionKeyBinding } from './encryption-key-binding.mjs';
 import { CONVERSATION, MAX_RECORD, MAX_TEXT, decode, hash, isHash, isId, isLabel, isSequence,
   loadActor, parse, publicRegistration, readRecord, requireWire, signEnvelope,
-  verifyDelivery, verifyVerdict, verifyVerifier } from './conversation-wire.mjs';
+  verifyDelivery, verifyPQCapability, verifyPQRegistration, verifyVerdict, verifyVerifier } from './conversation-wire.mjs';
+import { PQ_DIALOGUE, PQ_VERIFIER_FILE } from './pq-dialogue.mjs';
 import { Memory, migrateMemory, MEMORY_VERSION, recall } from './memory.mjs';
 
 const seqName = /^(0|[1-9][0-9]*)\.json$/;
@@ -28,12 +30,35 @@ function loadConfig(path) {
     'Supply distinct registered Ed25519 pins for the provider and all conversation participants');
   requireWire(c.actor_id !== c.agent_id || c.actor_session_id === c.agent_session_id,
     'Provider actor must use the registered provider session');
-  for (const key of ['bus', 'database', 'signing_seed_file', 'receive_key_file']) {
+  requireWire(c.dialogue_transport === undefined || ['historical', PQ_DIALOGUE].includes(c.dialogue_transport),
+    'Unsupported dialogue transport');
+  const receiveFile = c.dialogue_transport === PQ_DIALOGUE ? 'mlkem_receive_key_file' : 'receive_key_file';
+  for (const key of ['bus', 'database', 'signing_seed_file', receiveFile]) {
     requireWire(typeof c[key] === 'string' && c[key].length > 0, 'Missing path: ' + key);
     c[key] = resolve(dirname(resolve(path)), c[key]);
   }
   c.bus = realpathSync(c.bus);
   c.recipients = ids.sort();
+  if (c.public_ledger_recipients !== undefined) {
+    const peers = c.public_ledger_recipients;
+    requireWire(c.dialogue_transport === PQ_DIALOGUE && peers && typeof peers === 'object' && !Array.isArray(peers),
+      'Public ledger recipient pins require the ML-KEM dialogue profile');
+    c.ledger_receive_keys = Object.create(null);
+    for (const [id, selection] of Object.entries(peers)) {
+      requireWire(Object.hasOwn(c.actors, id) && isHash(selection?.checkpoint_sha256) &&
+        typeof selection.identity_proof === 'string' && selection.identity_proof.length &&
+        typeof selection.trust === 'string' && selection.trust.length,
+        'Invalid public ledger recipient pin for ' + id);
+      const proof = readRecord(resolve(dirname(resolve(path)), selection.identity_proof)).value;
+      const trust = readRecord(resolve(dirname(resolve(path)), selection.trust)).value;
+      const verified = verifyRelayIdentity(proof, trust, { recipient: id, checkpointSha256: selection.checkpoint_sha256 });
+      requireWire(proof.entry.record.body.ed25519_public_hex === c.actors[id],
+        'Public ledger signing key differs from the dialogue registration pin for ' + id);
+      c.ledger_receive_keys[id] = verified.public_key_hex;
+    }
+  } else {
+    delete c.ledger_receive_keys;
+  }
   if (c.provider !== undefined) {
     const p = c.provider;
     requireWire(c.agent_id === c.actor_id && isLabel(p?.name) && modes.has(p.mode) &&
@@ -154,10 +179,13 @@ export class Conversation {
     try {
       this.verifier = readRecord(join(c.bus, 'verifier.json')).value;
       verifyVerifier(this.verifier, c.verifier_pin);
+      if (c.dialogue_transport === PQ_DIALOGUE) this.verifierPQKey = this.negotiatedVerifier();
       this.db = openDatabase(c.database);
       const binding = hash({ bus: c.bus, conversation: c.conversation_id, agent: c.agent_id,
         agent_session: c.agent_session_id, actor: c.actor_id, actor_session: c.actor_session_id,
-        actors: c.actors, verifier_pin: c.verifier_pin, receive_key: this.actor.receivePublic });
+        actors: c.actors, verifier_pin: c.verifier_pin, receive_key: this.actor.receivePublic,
+        ...(this.verifierPQKey ? { dialogue_transport: PQ_DIALOGUE, verifier_key: this.verifierPQKey } : {}),
+        ...(c.ledger_receive_keys ? { public_ledger_receive_keys: c.ledger_receive_keys } : {}) });
       const stored = this.db.prepare('SELECT digest FROM binding WHERE id = 1');
       if (!stored.get()) this.db.prepare('INSERT OR IGNORE INTO binding VALUES (1, ?)').run(binding);
       requireWire(stored.get().digest === binding,
@@ -174,6 +202,28 @@ export class Conversation {
     this.actor?.seed.fill(0);
     this.actor?.receiveKey.fill(0);
     this.db?.close();
+  }
+
+  negotiatedVerifier() {
+    const path = join(this.config.bus, PQ_VERIFIER_FILE);
+    requireWire(existsSync(path), 'Missing signed verifier ML-KEM dialogue capability');
+    return verifyPQCapability(this.verifier, readRecord(path).value, this.config.verifier_pin);
+  }
+
+  checkPeerProfiles() {
+    const c = this.config;
+    requireWire(this.negotiatedVerifier() === this.verifierPQKey, 'Verifier ML-KEM receive key changed');
+    for (const id of c.recipients) {
+      const path = join(c.bus, 'dialogue-registry-v2', id + '.json');
+      requireWire(existsSync(path), 'Missing ML-KEM dialogue registration for ' + id);
+      const expectedSession = id === c.actor_id ? c.actor_session_id :
+        id === c.agent_id ? c.agent_session_id : undefined;
+      const key = verifyPQRegistration(readRecord(path).value, id, c.actors[id], expectedSession);
+      requireWire(id !== c.actor_id || key === this.actor.receivePublic,
+        'Local ML-KEM secret differs from the registered dialogue receive key');
+      requireWire(!c.ledger_receive_keys?.[id] || c.ledger_receive_keys[id] === key,
+        'Registered ML-KEM receive key differs from the pinned public ledger identity for ' + id);
+    }
   }
 
   note(seq, issue) {
@@ -214,12 +264,20 @@ export class Conversation {
     verifyVerdict(this.verifier, verdict, seq, prev);
     const receiptHash = hash(verdict);
     const route = verdict.relay.find(entry => entry.recipient === c.actor_id);
-    if (Object.hasOwn(c.actors, verdict.from) && route?.status === 'delivered') {
+    const activePQ = c.dialogue_transport === PQ_DIALOGUE;
+    const pqReceipt = verdict.dialogue_transport === PQ_DIALOGUE;
+    if (Object.hasOwn(c.actors, verdict.from) && route?.status === 'delivered' && activePQ !== pqReceipt) {
+      this.note(seq, 'Delivery belongs to a different dialogue transport profile');
+    } else if (Object.hasOwn(c.actors, verdict.from) && route?.status === 'delivered') {
       const path = join(c.bus, 'inbox', c.actor_id, seq + '.json');
       requireWire(route.file === 'inbox/' + c.actor_id + '/' + seq + '.json', 'Invalid signed delivery locator');
       if (!existsSync(path)) return false;
       const record = readRecord(path);
-      const body = verifyDelivery(c, this.actor, verdict, record.value, route);
+      const body = verifyDelivery(c, this.actor, verdict, record.value, route, this.verifierPQKey);
+      for (const recipientRoute of verdict.relay) {
+        const pinned = c.ledger_receive_keys?.[recipientRoute.recipient];
+        requireWire(!pinned || recipientRoute.enc_pubkey === pinned, 'Receipt differs from a pinned public ledger receive key');
+      }
       this.importTurn(verdict, receiptHash, record, body);
     } else if (Object.hasOwn(c.actors, verdict.from) && route?.status === 'held') {
       this.note(seq, 'Verifier held this delivery pending a valid receive-key binding');
@@ -237,10 +295,12 @@ export class Conversation {
 
   stageOutgoing() {
     const pending = this.db.prepare('SELECT * FROM outgoing WHERE verdict_seq IS NULL ORDER BY id LIMIT 1').get();
-    if (!pending || pending.envelope) return pending;
+    if (!pending) return pending;
+    if (this.verifierPQKey) this.checkPeerProfiles();
+    if (pending.envelope) return pending;
     const tip = this.db.prepare('SELECT seq, hash FROM actor_head WHERE id = 1').get();
     const envelope = signEnvelope(this.config, this.actor, this.verifier, JSON.parse(pending.body),
-      this.config.recipients, tip ? tip.seq + 1 : 0, tip?.hash ?? 'genesis');
+      this.config.recipients, tip ? tip.seq + 1 : 0, tip?.hash ?? 'genesis', this.verifierPQKey);
     const envelopeHash = hash(envelope);
     const bytes = canonicalizeObject(envelope);
     this.db.prepare('UPDATE outgoing SET envelope = ?, envelope_hash = ? WHERE id = ?')
@@ -250,6 +310,7 @@ export class Conversation {
 
   sync({ publish = true } = {}) {
     const c = this.config;
+    requireWire(!publish || c.dialogue_transport !== 'historical', 'Historical dialogue verification is read-only');
     const synced = transaction(this.db, () => {
       const folder = join(c.bus, 'verdicts');
       const tip = this.db.prepare('SELECT seq, hash FROM receipts ORDER BY seq DESC LIMIT 1').get();
@@ -284,6 +345,7 @@ export class Conversation {
 
   queueUser(text, replyTo = null) {
     const c = this.config;
+    requireWire(c.dialogue_transport !== 'historical', 'Historical dialogue verification is read-only');
     requireWire(c.actor_id !== c.agent_id, 'Use a conversation participant to submit a user turn');
     return transaction(this.db, () => {
       if (replyTo) requireWire(this.db.prepare('SELECT 1 FROM turns WHERE envelope_hash = ?').get(replyTo),
@@ -350,6 +412,7 @@ export class Conversation {
   runProvider() {
     const c = this.config;
     requireWire(c.provider, 'Configure the local provider adapter on the registered provider actor');
+    if (this.verifierPQKey) this.checkPeerProfiles();
     const job = this.prepareProvider();
     if (job.state !== 'ready') return job;
     if (job.action_id) this.memory.recordEvent(job.action_id, 'dispatched',
@@ -447,7 +510,9 @@ export async function main(args) {
     const config = loadConfig(file);
     const actor = loadActor(config);
     try {
-      const record = command === 'registration' ? publicRegistration(config, actor) :
+      requireWire(config.dialogue_transport !== 'historical', 'Historical dialogue verification is read-only');
+      const record = command === 'registration' || config.dialogue_transport === PQ_DIALOGUE ?
+        publicRegistration(config, actor) :
         createEncryptionKeyBinding({ agentId: config.actor_id, sessionId: config.actor_session_id,
           ed25519Seed: actor.seed, x25519Private: actor.receiveKey,
           registeredEd25519PublicHex: config.actors[config.actor_id] });
@@ -459,9 +524,12 @@ export async function main(args) {
     }
   }
   requireWire(['send', 'sync', 'history', 'run', 'watch'].includes(command), usage);
-  const text = command === 'send' ? await stdinText() : null;
   const session = new Conversation(file);
   try {
+    requireWire(session.config.dialogue_transport !== 'historical' || command === 'history',
+      'Historical dialogue verification is read-only');
+    const text = command === 'send' ? await stdinText() : null;
+    if (command === 'send' && session.verifierPQKey) session.checkPeerProfiles();
     if (command === 'watch') {
       // Each pass uses the same signed delivery, sequence and single-provider claim checks as run.
       let previous = '';

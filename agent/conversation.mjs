@@ -360,7 +360,7 @@ async function stdinText() {
   return decode(Buffer.concat(parts));
 }
 
-const usage = 'Usage: proofbundle conversation send|sync|history|run|registration|receive-key --config FILE [--reply-to ENVELOPE_HASH]';
+const usage = 'Usage: proofbundle conversation send|sync|history|run|watch|registration|receive-key --config FILE [--reply-to ENVELOPE_HASH]';
 
 export async function main(args) {
   if (args.length === 0 || (args.length === 1 && args[0] === 'help')) {
@@ -385,10 +385,32 @@ export async function main(args) {
       actor.receiveKey.fill(0);
     }
   }
-  requireWire(['send', 'sync', 'history', 'run'].includes(command), usage);
+  requireWire(['send', 'sync', 'history', 'run', 'watch'].includes(command), usage);
   const text = command === 'send' ? await stdinText() : null;
   const session = new Conversation(file);
   try {
+    if (command === 'watch') {
+      // Each pass uses the same signed delivery, sequence and single-provider claim checks as run.
+      let previous = '';
+      let stopping = false;
+      const stop = () => { stopping = true; };
+      process.on('SIGINT', stop);
+      process.on('SIGTERM', stop);
+      try {
+        while (!stopping) {
+          const result = session.runProvider();
+          const status = JSON.stringify(result);
+          if (status !== previous) console.log(status);
+          if (result.state.endsWith('-unresolved')) return 1;
+          previous = status;
+          if (!stopping) await new Promise(resolve => setTimeout(resolve, 1500));
+        }
+        return 0;
+      } finally {
+        process.off('SIGINT', stop);
+        process.off('SIGTERM', stop);
+      }
+    }
     let result;
     if (command === 'run') {
       result = session.runProvider();

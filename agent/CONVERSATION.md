@@ -40,6 +40,8 @@ Get the browser's public registration from the browser conversation interface. F
 
 ## Exchange and restore
 
+Keep `proofbundle conversation watch --config provider.json` running in a terminal for a continuous conversation. It waits for verified turns, calls the configured provider and publishes signed replies. The website verifier processes the shared folder. Its automatic folder controls or the conversation refresh button trigger processing. Ctrl+C stops the foreground worker. The one-shot `run` command is also available.
+
 ```sh
 proofbundle conversation send --config cli.json < message.txt
 proofbundle conversation run --config provider.json

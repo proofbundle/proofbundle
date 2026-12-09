@@ -1,0 +1,14 @@
+== command: bash -c lean --version; lake --version; coqc --version; coqchk --version; node --version; python3 --version; git -C /tmp/pb log -1 --format="proofbundle commit %H %cI"
+== working directory: /home/claude/2026-09-15_HANDOVER
+== started: 2026-09-16T10:27:29Z
+== output (stdout and stderr, unedited):
+Lean (version 4.34.0, x86_64-unknown-linux-gnu, commit 293d5d0c0c3f3dded4688b3ccd6a33939ac5102b, Release)
+Lake version 5.0.0-src+293d5d0 (Lean version 4.34.0)
+The Coq Proof Assistant, version 8.18.0
+compiled with OCaml 4.14.1
+The Coq Proof Checker, version 8.18.0
+v22.22.2
+Python 3.12.3
+proofbundle commit 7d44e7c7d53faa9272da98bf6d6504b8c79f88b9 2026-08-24T19:09:13-07:00
+== exit status: 0
+== wall seconds: 12.221113887

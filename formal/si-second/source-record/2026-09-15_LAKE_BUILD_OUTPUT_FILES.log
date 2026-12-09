@@ -1,0 +1,24 @@
+== command: find .lake -type f -printf %10s bytes  %p\n
+== working directory: /home/claude/2026-09-15_HANDOVER/lean
+== started: 2026-09-16T10:28:26Z
+== output (stdout and stderr, unedited):
+    103648 bytes  .lake/config/0/2026-09-15_LAKEFILE.olean
+       184 bytes  .lake/config/0/2026-09-15_LAKEFILE.olean.trace
+     27029 bytes  .lake/build/ir/2026-09-15_SI_SECOND_LEDGER.c
+       291 bytes  .lake/build/ir/2026-09-15_SI_SECOND_LEDGER.setup.json
+       155 bytes  .lake/build/ir/2026-09-15_SI_SECOND_KERNEL.setup.json
+    162556 bytes  .lake/build/ir/2026-09-15_SI_SECOND_KERNEL.c
+        16 bytes  .lake/build/ir/2026-09-15_SI_SECOND_KERNEL.c.hash
+        16 bytes  .lake/build/ir/2026-09-15_SI_SECOND_LEDGER.c.hash
+      1646 bytes  .lake/build/lib/lean/2026-09-15_SI_SECOND_KERNEL.trace
+        16 bytes  .lake/build/lib/lean/2026-09-15_SI_SECOND_KERNEL.olean.hash
+        16 bytes  .lake/build/lib/lean/2026-09-15_SI_SECOND_KERNEL.ilean.hash
+     31029 bytes  .lake/build/lib/lean/2026-09-15_SI_SECOND_LEDGER.ilean
+     42365 bytes  .lake/build/lib/lean/2026-09-15_SI_SECOND_KERNEL.ilean
+      1802 bytes  .lake/build/lib/lean/2026-09-15_SI_SECOND_LEDGER.trace
+        16 bytes  .lake/build/lib/lean/2026-09-15_SI_SECOND_LEDGER.ilean.hash
+        16 bytes  .lake/build/lib/lean/2026-09-15_SI_SECOND_LEDGER.olean.hash
+    925128 bytes  .lake/build/lib/lean/2026-09-15_SI_SECOND_KERNEL.olean
+    305024 bytes  .lake/build/lib/lean/2026-09-15_SI_SECOND_LEDGER.olean
+== exit status: 0
+== wall seconds: .004225594

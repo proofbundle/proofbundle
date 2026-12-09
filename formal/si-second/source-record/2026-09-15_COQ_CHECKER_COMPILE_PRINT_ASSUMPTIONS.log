@@ -1,0 +1,8 @@
+== command: coqc -Q . SIC SI_SECOND_CHECKER_2026_09_15.v
+== working directory: /home/claude/2026-09-15_HANDOVER/coq
+== started: 2026-09-16T10:28:55Z
+== output (stdout and stderr, unedited):
+Closed under the global context
+Closed under the global context
+== exit status: 0
+== wall seconds: 3.465068662

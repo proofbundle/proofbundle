@@ -1,0 +1,14 @@
+== command: sha256sum lean/2026-09-15_SI_SECOND_KERNEL.lean lean/2026-09-15_SI_SECOND_LEDGER.lean lean/2026-09-15_SI_SECOND_AUDIT.lean lean/2026-09-15_SI_SECOND_WITNESS.lean lean/2026-09-15_LAKEFILE.lean coq/SI_SECOND_CHECKER_2026_09_15.v data/witness.json data/witness.pb.json
+== working directory: /home/claude/2026-09-15_HANDOVER
+== started: 2026-09-16T10:27:29Z
+== output (stdout and stderr, unedited):
+5338c042f45648a30020d5dc6e7386d56238b74201c96e163d52060e03f79625  lean/2026-09-15_SI_SECOND_KERNEL.lean
+7c47adce7b5d4010674f06f31a68806a785a24337024c0a1789bc275c21ab10b  lean/2026-09-15_SI_SECOND_LEDGER.lean
+cbf87b09f8eff38ccf91d1a0fa36fb1f069024400edcc1b7fafcca0a88d0b793  lean/2026-09-15_SI_SECOND_AUDIT.lean
+37790d3483194c03896fa58b4ce954d14c3f182a8f4ae67567789853f8a636c4  lean/2026-09-15_SI_SECOND_WITNESS.lean
+db8af480c0260db9ef5c53464a1cbb41c037f055d15d1634a2b5aa00956c0c9d  lean/2026-09-15_LAKEFILE.lean
+d5d0133fa8eab43eae4473d1f77793092f66832db72284d52d82fd64d917d0d4  coq/SI_SECOND_CHECKER_2026_09_15.v
+93eaba9a33faddba2ee2ecc45498dd6f5a496a2b6d67d43ae62121c1a0a1bd3d  data/witness.json
+42e6c9491fab734d274b8edb8fa618fb016e42cfa98318334d470e81bb72e860  data/witness.pb.json
+== exit status: 0
+== wall seconds: .009327189

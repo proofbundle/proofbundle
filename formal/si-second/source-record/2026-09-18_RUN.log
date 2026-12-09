@@ -1,0 +1,14 @@
+run started 2026-09-19T00:31:14Z (container clock, UTC)
+exit=0  2026-09-18_TOOL_VERSIONS.log  (cd /home/claude/2026-09-18_NEXT && bash -c lean --version; lake --version; date -u +"container clock now: %Y-%m-%dT%H:%M:%SZ")
+exit=0  2026-09-18_SOURCE_HASHES.log  (cd /home/claude/2026-09-18_NEXT/lean && sha256sum 2026-09-15_SI_SECOND_KERNEL.lean 2026-09-15_SI_SECOND_LEDGER.lean 2026-09-15_LAKEFILE.lean 2026-09-18_REPORT_TO_FACT.lean)
+exit=0  2026-09-18_LAKE_BUILD.log  (cd /home/claude/2026-09-18_NEXT/lean && lake -f 2026-09-15_LAKEFILE.lean build)
+exit=0  2026-09-18_REPORT_TO_FACT_COMPILE_PRINT_AXIOMS.log  (cd /home/claude/2026-09-18_NEXT/lean && lake -f 2026-09-15_LAKEFILE.lean env lean -o 2026-09-18_REPORT_TO_FACT.olean -i 2026-09-18_REPORT_TO_FACT.ilean 2026-09-18_REPORT_TO_FACT.lean)
+exit=0  2026-09-18_ALL_CONSTANTS_SCAN.log  (cd /home/claude/2026-09-18_NEXT/lean && lake -f 2026-09-15_LAKEFILE.lean env lean /home/claude/2026-09-18_NEXT/2026-09-18_ALL_CONSTANTS_SCAN.lean)
+exit=0  2026-09-18_LEANCHECKER.log  (cd /home/claude/2026-09-18_NEXT/lean && bash -c 
+  echo '-- replay kernel and ledger'
+  lake -f 2026-09-15_LAKEFILE.lean env leanchecker «2026-09-15_SI_SECOND_KERNEL» «2026-09-15_SI_SECOND_LEDGER»; echo "exit $?"
+  echo '-- replay the new module (.olean produced above)'
+  LEAN_PATH="/home/claude/2026-09-18_NEXT/lean:/home/claude/2026-09-18_NEXT/lean/.lake/build/lib/lean:/root/.elan/toolchains/leanprover--lean4---v4.34.0/lib/lean" leanchecker «2026-09-18_REPORT_TO_FACT»; echo "exit $?"
+  echo '-- negative control: a module that does not exist (expected nonzero)'
+  lake -f 2026-09-15_LAKEFILE.lean env leanchecker «2026-09-18_NO_SUCH_MODULE»; echo "exit $?")
+run finished 2026-09-19T00:31:19Z

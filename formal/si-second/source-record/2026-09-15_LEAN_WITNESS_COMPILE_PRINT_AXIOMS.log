@@ -1,0 +1,15 @@
+== command: lake -f 2026-09-15_LAKEFILE.lean env lean -o 2026-09-15_SI_SECOND_WITNESS.olean -i 2026-09-15_SI_SECOND_WITNESS.ilean 2026-09-15_SI_SECOND_WITNESS.lean
+== working directory: /home/claude/2026-09-15_HANDOVER/lean
+== started: 2026-09-16T10:28:26Z
+== output (stdout and stderr, unedited):
+'SISecond.Witness.witness' does not depend on any axioms
+'SISecond.Witness.witness_isSecond' does not depend on any axioms
+'SISecond.Witness.witness_succ_periods_not_second' does not depend on any axioms
+'SISecond.Witness.witness_has_corrected_report' does not depend on any axioms
+'SISecond.Witness.witness_empty_corrections_not_second' does not depend on any axioms
+'SISecond.Witness.witness_other_species_not_second' does not depend on any axioms
+'SISecond.Witness.witness_same_level_not_second' does not depend on any axioms
+'SISecond.Witness.witnessBytes' does not depend on any axioms
+'SISecond.Witness.witnessBytes_eq' does not depend on any axioms
+== exit status: 0
+== wall seconds: .539839500

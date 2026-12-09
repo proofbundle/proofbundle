@@ -1,0 +1,6 @@
+== command: lake -f 2026-09-15_LAKEFILE.lean env leanchecker «2026-09-15_SI_SECOND_KERNEL» «2026-09-15_SI_SECOND_LEDGER»
+== working directory: /home/claude/2026-09-15_HANDOVER/lean
+== started: 2026-09-16T10:28:53Z
+== output (stdout and stderr, unedited):
+== exit status: 0
+== wall seconds: .926785051

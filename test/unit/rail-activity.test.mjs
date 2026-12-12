@@ -9,6 +9,22 @@ import {once} from 'node:events';
 import {createActivityIndex} from '../../agent/rail/activity-index.mjs';
 
 const sha = b => createHash('sha256').update(b).digest('hex');
+
+test('tool call IDs accept strings or omission and reject structured values',()=>{
+  for(const type of ['function_call','custom_tool_call','function_call_output','custom_tool_call_output']) {
+    for(const callId of [{unexpected:true},42,null,[],true]) {
+      const f=fixture();f.add(1,{type,call_id:callId});
+      const index=f.open();
+      try {assert.throws(()=>index.list(),/call ID must be a string/);}
+      finally {index.close();f.db.close();}
+    }
+    const f=fixture();f.add(1,{type,call_id:'original-call'});f.add(2,{type});
+    const index=f.open();
+    try {assert.deepEqual(index.list({after:0}).events.map(e=>e.event),[{type,call_id:'original-call'},{type}]);}
+    finally {index.close();f.db.close();}
+  }
+});
+
 function fixture() {
   const dir = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(),'pb-rail-activity-'));
   const database = path.join(dir,'events.sqlite');

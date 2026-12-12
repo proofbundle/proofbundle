@@ -41391,8 +41391,21 @@ window.pb_act = (() => {
       </div>
       <div id="orch-feed" class="orch-scroll"></div>
     </div>
-    <div class="card orch-pane">
-      <div class="card-title">Signed rail command <span style="font-size:10px;color:var(--text2);text-transform:none;font-weight:400">copy to your shell — nothing here executes</span></div>
+  <aside class="card orch-pane" id="aa-panel" data-scheme="dark">
+    <div class="card-title">Agent actions <span style="font-size:10px;color:var(--text2);text-transform:none;font-weight:400">Messages, tool calls and terminal output</span></div>
+    <div class="btn-row" style="margin-bottom:8px;flex-wrap:wrap">
+      <select id="aa-target" onchange="pb_agent_actions.select(this.value)" style="flex:2;min-width:240px"><option value="">Select an agent or application</option></select>
+      <button class="btn btn-secondary" id="aa-earlier" disabled onclick="pb_agent_actions.load_earlier()">Load earlier</button>
+      <label class="label" style="margin:0">Text size <input id="aa-font" type="number" min="9" max="22" style="width:60px" onchange="pb_agent_actions.set_pref('font_px',Number(this.value))"></label>
+      <label class="label" style="margin:0">Terminal height <input id="aa-term" type="number" min="80" max="900" step="20" style="width:70px" onchange="pb_agent_actions.set_pref('term_px',Number(this.value))"></label>
+      <label class="label" style="margin:0">Colours <select id="aa-scheme" onchange="pb_agent_actions.set_pref('scheme',this.value)"><option value="dark">dark terminal</option><option value="light">light terminal</option></select></label>
+    </div>
+    <div id="aa-binding" class="card-desc mono" style="word-break:break-all"></div>
+    <div id="aa-status" class="card-desc"></div>
+    <div id="aa-list" class="aa-list"></div>
+  </aside>
+    <details class="card orch-pane" id="orch-command-pane">
+      <summary class="card-title">Signed rail command <span style="font-size:10px;color:var(--text2);text-transform:none;font-weight:400">copy to your shell — nothing here executes</span></summary>
       <p class="card-desc">Builds <code>pb-canonical-bridge send</code>, which signs with the sender's existing canonical identity, state packet and public binding. Identity and recipients must be in the loaded registry.</p>
       <label class="label">From canonical identity</label>
       <input type="text" id="orch-from" placeholder="registered identity id" list="orch-registry-ids">
@@ -41415,8 +41428,39 @@ window.pb_act = (() => {
       </div>
       <label class="label" style="margin-top:10px">pb-canonical-bridge command</label>
       <textarea id="orch-command" rows="5" readonly spellcheck="false" style="font-family:var(--font-mono);font-size:12px"></textarea>
-    </div>
+    </details>
   </div>
+  <style id="aa-style">
+    #aa-panel{--aa-font:12px;--aa-term:220px}
+    #aa-panel .aa-list{max-height:640px;overflow:auto;font-size:var(--aa-font);scrollbar-gutter:stable}
+    #aa-panel .aa-row{border:1px solid var(--border,#333);border-radius:6px;padding:6px 8px;margin:6px 0}
+    #aa-panel .aa-hdr{font-size:calc(var(--aa-font) - 1px);color:var(--text2,#999)}
+    #aa-panel .aa-text{white-space:pre-wrap;word-break:break-word}
+    #aa-panel .aa-args,#aa-panel .aa-term,#aa-panel .aa-pre{white-space:pre-wrap;word-break:break-word;overflow:auto;max-height:var(--aa-term);margin:4px 0;padding:6px;border-radius:4px;font-family:var(--font-mono,monospace);font-size:var(--aa-font)}
+    #aa-panel[data-scheme=dark] .aa-term,#aa-panel[data-scheme=dark] .aa-args{background:#0d1117;color:#d1e7d1}
+    #aa-panel[data-scheme=light] .aa-term,#aa-panel[data-scheme=light] .aa-args{background:#f6f8fa;color:#1b1f23}
+    #aa-panel .aa-meta{font-size:calc(var(--aa-font) - 1px);color:var(--text2,#999);white-space:pre-wrap}
+    #aa-panel .aa-note{font-style:italic;color:var(--text2,#999)}
+    #aa-panel .aa-orphan{border-style:dashed}
+    #aa-panel .aa-bad{border-color:#d9534f}
+    #aa-panel .aa-error{color:#d9534f;font-weight:600}
+    #aa-panel .aa-pstatus .aa-hdr{font-weight:600}
+
+    #panel-orchestrator .orch-grid{grid-template-columns:minmax(180px,220px) minmax(260px,1fr) minmax(320px,.95fr);grid-template-areas:"lanes feed actions" "command feed actions";gap:16px}
+    #panel-orchestrator .orch-grid> :nth-child(1){grid-area:lanes;min-width:0}
+    #panel-orchestrator .orch-grid> :nth-child(2){grid-area:feed;min-width:0}
+    #panel-orchestrator #aa-panel{grid-area:actions;min-width:0;margin:0}
+    #panel-orchestrator #orch-command-pane{grid-area:command;min-width:0}
+    #orch-command-pane>summary{cursor:pointer}
+    #aa-panel .aa-call{border-left:3px solid var(--blue)}
+    #aa-panel .aa-assistant{border-left:3px solid var(--purple)}
+    #aa-panel .aa-user{border-left:3px solid var(--cyan)}
+    #aa-panel .aa-app{border-left:3px solid var(--green)}
+    #aa-panel .aa-pstatus{border-left:3px solid var(--orange)}
+    #aa-panel .aa-bad{border-left-color:var(--red)}
+    #aa-panel #aa-target{width:100%;min-width:0!important;flex-basis:100%!important}
+    @media(max-width:1100px){#panel-orchestrator .orch-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"lanes" "feed" "actions" "command"}}
+  </style>
 </div>
 
 <!-- ══════════════════════════════════════════════════════════════ -->
@@ -50889,6 +50933,219 @@ window.pb_serverless_ledger=(()=>{
 </script>
 <script id="pb-bridge-workspace">
 /* One workspace and one cache for human receipts and developer evidence. */
+// ── Agent actions: per-agent public activity beside the Orchestrator feed ──
+// Reads only the host's projected public-activity rows (/api/activity, /api/file-activity). Tool calls are paired with their
+// outputs by the original call_id; application requests with their results by the original action_id. Updates follow the
+// existing /api/rail/events stream (activity-available, file-activity-available); there is no periodic poll.
+window.pb_agent_actions = (() => {
+  const by = id => document.getElementById(id);
+  const PREF_KEY = 'pb.agent-actions.prefs';
+  const st = { target: null, agents: [], file_sessions: [], cursor: null, before: null, has_earlier: false, rows: new Map(),
+    calls: new Map(), outputs_waiting: new Map(), actions: new Map(), gen: 0, kick: null, stream: null, started: false };
+  const prefs = Object.assign({ font_px: 12, term_px: 220, scheme: 'dark' }, (() => { try { return JSON.parse(localStorage.getItem(PREF_KEY) || '{}'); } catch { return {}; } })());
+  const text_of = v => typeof v === 'string' ? v : Array.isArray(v) ? v.map(b => typeof b === 'string' ? b : (b && typeof b.text === 'string' ? b.text : '')).join('') : v == null ? '' : JSON.stringify(v, null, 1);
+  async function json(path) { const r = await fetch(path, { cache: 'no-store' }); let v = null; try { v = await r.json(); } catch { }
+    if (!r.ok) { const e = Error((v && v.error) || ('HTTP ' + r.status)); e.status = r.status; throw e; } return v; }
+  function failure(prefix, e) {
+    const el = by('aa-status'); if (!el) return;
+    el.textContent = (e.status === 409 ? prefix + ' refused by the host (source integrity or validation): ' : prefix + ' request failed: ') + e.message + ' · loaded rows remain';
+    el.classList.add('aa-error');
+  }
+  function apply_prefs() {
+    const box = by('aa-panel'); if (!box) return;
+    box.style.setProperty('--aa-font', prefs.font_px + 'px'); box.style.setProperty('--aa-term', prefs.term_px + 'px');
+    box.dataset.scheme = prefs.scheme;
+    if (by('aa-font')) by('aa-font').value = prefs.font_px; if (by('aa-term')) by('aa-term').value = prefs.term_px; if (by('aa-scheme')) by('aa-scheme').value = prefs.scheme;
+  }
+  function set_pref(k, v) { prefs[k] = v; try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch { } apply_prefs(); }
+  function status(t) { const el = by('aa-status'); if (el) { el.textContent = t; el.classList.remove('aa-error'); } }
+  async function start() {
+    if (st.started) return; st.started = true; apply_prefs();
+    const [agents, files] = await Promise.allSettled([json('/api/activity/agents'), json('/api/file-activity/sessions')]);
+    st.agents = agents.status === 'fulfilled' ? agents.value.agents : [];
+    st.file_sessions = files.status === 'fulfilled' ? files.value.sessions : [];
+    const sel = by('aa-target'); if (sel) {
+      sel.innerHTML = '<option value="">choose an agent or application</option>' +
+        st.agents.map(a => '<option value="agent:' + esc(a.agent_id) + '">' + esc(a.agent_id) + ' · ' + esc(a.provider) + '</option>').join('') +
+        st.file_sessions.map(s => '<option value="file:' + esc(s.session_id) + '">' + esc(s.application_id) + ' · ' + esc(s.format) + '</option>').join('');
+    }
+    if (!st.agents.length && !st.file_sessions.length) status(agents.status === 'rejected' ? 'Activity source not available on this host: ' + agents.reason.message : 'No activity sources are bound on this host.');
+    subscribe();
+    by('orch-lanes')?.addEventListener('click', e => { const n = e.target.closest('[data-orch-lane]')?.getAttribute('data-orch-lane'); if (n && st.agents.some(a => a.agent_id === n)) select('agent:' + n); });
+  }
+  const orch_events = () => (typeof orch_state !== 'undefined' && orch_state && orch_state.events) || null;   // orch_state is a lexical global, not a window property
+  let subscribing = null;
+  function subscribe() {   // share the Orchestrator's /api/rail/events stream; it is created asynchronously, so wait briefly before opening one
+    const kick = st.kick_fn || (st.kick_fn = () => { clearTimeout(st.kick); st.kick = setTimeout(() => { if (st.target) load_newer(); }, 250); });
+    const attach = (es, own) => { for (const n of ['activity-available', 'file-activity-available']) es.addEventListener(n, kick); st.stream = es; st.own = own; };
+    if (st.stream && st.own && orch_events()) {   // the Orchestrator's stream now exists: use it and close ours
+      try { st.stream.close(); } catch { } attach(orch_events(), false); return null;
+    }
+    if (st.stream || subscribing) return subscribing;
+    subscribing = (async () => {
+      for (let k = 0; k < 20 && !orch_events(); k++) await new Promise(r => setTimeout(r, 100));
+      if (orch_events()) attach(orch_events(), false);
+      else if (typeof EventSource === 'function') attach(new EventSource('/api/rail/events'), true);
+      subscribing = null;
+    })();
+    return subscribing;
+  }
+  function reset_view() {
+    st.gen++; st.cursor = null; st.before = null; st.has_earlier = false; st.rows.clear(); st.calls.clear(); st.outputs_waiting.clear(); st.actions.clear();
+    const list = by('aa-list'); if (list) list.replaceChildren(); by('aa-earlier') && (by('aa-earlier').disabled = true);
+  }
+  async function select(value) {
+    if (!st.started) await start();
+    await subscribe();   // prefer the Orchestrator's existing stream; open one only if none exists
+    st.target = value || null; if (by('aa-target')) by('aa-target').value = value || ''; reset_view();
+    const head = by('aa-binding'); if (!head) return;
+    if (!st.target) { head.textContent = ''; status(''); return; }
+    const [kind, id] = [st.target.slice(0, st.target.indexOf(':')), st.target.slice(st.target.indexOf(':') + 1)];
+    if (kind === 'agent') { const a = st.agents.find(x => x.agent_id === id); head.textContent = a ? a.agent_id + ' ↔ ' + a.provider + ' session ' + a.session_id + ' (pinned native-session manifest binding)' : id; }
+    else { const s = st.file_sessions.find(x => x.session_id === id); head.textContent = s ? s.application_id + ' · ' + s.format + ' · source ' + s.path + ' · ' + s.source_bytes + ' bytes · SHA-256 ' + s.source_sha256 : id; }
+    await load_newer();
+  }
+  function page_url(after, before) {
+    const [kind, id] = [st.target.slice(0, st.target.indexOf(':')), st.target.slice(st.target.indexOf(':') + 1)];
+    const p = new URLSearchParams({ limit: '100' }); if (after !== null) p.set('after', String(after)); if (before !== null) p.set('before', String(before));
+    if (kind === 'agent') { p.set('agent', id); return '/api/activity?' + p; } p.set('session', id); return '/api/file-activity?' + p;
+  }
+  // One serialized queue for all page loads: a refresh never swallows Load earlier, and a stale load never writes into a newer selection.
+  let chain = Promise.resolve(), newer_queued = null;
+  function enqueue(fn) { const p = chain.then(fn, fn); chain = p.catch(() => { }); return p; }
+  function load_newer() {
+    if (!st.target) return Promise.resolve();
+    subscribe();
+    const gen = st.gen;
+    if (newer_queued && newer_queued.gen === gen && !newer_queued.started) return newer_queued.p;   // a queued, not yet started refresh for this selection serves the request
+    const task = { gen, started: false, p: null };
+    task.p = enqueue(async () => { task.started = true; if (newer_queued === task) newer_queued = null; if (gen !== st.gen) return; await newer_body(gen); });
+    newer_queued = task;
+    return task.p;
+  }
+  async function newer_body(gen) {
+    try {
+      const first = st.cursor === null;
+      let more = true, added = 0, steps = 0;
+      while (more && steps++ < 50) {
+        const prior = st.cursor, data = await json(page_url(first ? -1 : st.cursor, null));
+        if (gen !== st.gen) return;
+        if (first) { st.before = data.before_cursor; st.has_earlier = !!data.has_earlier; }
+        added += append(data.events, 'end');
+        st.cursor = data.cursor;
+        more = !first && !!data.has_more && Number.isSafeInteger(data.cursor) && data.cursor > prior;   // advance across scanned windows with no rows for this source
+      }
+      if (first && !st.rows.size && st.has_earlier) await earlier_body(gen);
+      if (gen !== st.gen) return;
+      if (by('aa-earlier')) by('aa-earlier').disabled = !st.has_earlier;
+      relabel_unpaired(); check_requests();
+      status(st.rows.size ? st.rows.size + ' row(s) loaded' + (added ? ' · ' + added + ' new' : '') + ' · source tip #' + st.cursor : 'No public activity rows for this source' + (st.has_earlier ? ' in the latest page.' : '.'));
+    } catch (e) { if (gen === st.gen) failure('Activity refresh', e); }
+  }
+  function load_earlier() {
+    if (!st.target) return Promise.resolve();
+    const gen = st.gen;
+    return enqueue(async () => {
+      if (gen !== st.gen || !st.has_earlier) return;
+      try { await earlier_body(gen); if (gen !== st.gen) return; if (by('aa-earlier')) by('aa-earlier').disabled = !st.has_earlier; relabel_unpaired(); check_requests(); status(st.rows.size + ' row(s) loaded'); }
+      catch (e) { if (gen === st.gen) failure('Earlier page', e); }
+    });
+  }
+  async function earlier_body(gen) {
+    // an earlier page can hold no rows for this source (the host scans a bounded window across all sources); step back until rows or the start
+    let added = 0;
+    for (let k = 0; k < 25 && !added && st.has_earlier; k++) {
+      const data = await json(page_url(-1, st.before));
+      if (gen !== st.gen) return;
+      added = append(data.events, 'start'); st.before = data.before_cursor; st.has_earlier = !!data.has_earlier;
+    }
+  }
+  // ── rendering: incremental, so expanded details and scroll position survive updates ──
+  function append(events, where) {
+    const list = by('aa-list'); if (!list) return 0;
+    const near_bottom = list.scrollHeight - list.scrollTop - list.clientHeight < 24, keep_from_bottom = list.scrollHeight - list.scrollTop;
+    const fresh = events.filter(e => !st.rows.has(e.id)); if (!fresh.length) return 0;
+    const frag = document.createDocumentFragment();
+    for (const e of fresh) { const node = e.kind === 'application-activity' ? app_node(e) : activity_node(e); st.rows.set(e.id, e); if (node) frag.append(node); }
+    if (where === 'start') { list.prepend(frag); list.scrollTop = list.scrollHeight - keep_from_bottom; }   // earlier rows above: the visible rows stay put
+    else { list.append(frag); if (near_bottom) list.scrollTop = list.scrollHeight; }
+    return fresh.length;
+  }
+  function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
+  function prov_details(e) {
+    const d = el('details', 'aa-prov'); d.append(el('summary', null, 'Source record · row ' + e.id));
+    d.append(el('pre', 'aa-pre', JSON.stringify({ id: e.id, timestamp: e.timestamp, agent_id: e.agent_id, provider: e.provider, session_id: e.session_id, provenance: e.provenance }, null, 1))); return d;
+  }
+  function terminal(output) {
+    const t = text_of(output), box = el('div', 'aa-out'); const m = /^([\s\S]*?\n)Output:\n([\s\S]*)$/.exec(t);
+    if (m) { box.append(el('div', 'aa-meta mono', m[1].trim())); box.append(el('pre', 'aa-term', m[2])); } else box.append(el('pre', 'aa-term', t));
+    return box;
+  }
+  function activity_node(e) {
+    const card = el('div', 'aa-row'); card.dataset.row = String(e.id);
+    const ev = e.event;
+    const hdr = el('div', 'aa-hdr mono', '#' + e.id + ' · ' + String(e.timestamp || '').replace('T', ' ').slice(0, 19));
+    if (e.content_available === false) { card.append(hdr, el('div', 'aa-note', 'content not inline: ' + e.body_bytes + ' bytes (' + (e.reason || 'over limit') + ')'), prov_details(e)); return card; }
+    if (ev.type === 'message') {
+      hdr.textContent += ' · ' + ev.role + (ev.channel ? ' · ' + ev.channel : '');
+      card.classList.add('aa-msg', 'aa-' + ev.role); card.append(hdr, el('div', 'aa-text', ev.content.map(b => b.text).join('\n')), prov_details(e)); return card;
+    }
+    if (ev.type === 'provider_status') {
+      hdr.textContent += ' · provider status · ' + ev.status; card.classList.add('aa-pstatus');
+      if (ev.status === 'turn.failed' || ev.status === 'error') card.classList.add('aa-bad');
+      card.append(hdr); if (typeof ev.message === 'string' && ev.message) card.append(el('div', 'aa-text', ev.message)); card.append(prov_details(e)); return card;
+    }
+    if (ev.type === 'function_call' || ev.type === 'custom_tool_call') {
+      card.classList.add('aa-call'); hdr.textContent += ' · ' + (ev.name || 'tool') + (ev.call_id ? ' · call ' + ev.call_id : '') + (ev.id ? ' · id ' + ev.id : '');
+      const args = ev.input ?? ev.arguments; card.append(hdr, el('pre', 'aa-args', typeof args === 'string' ? args : JSON.stringify(args, null, 1)));
+      const slot = el('div', 'aa-slot'); slot.append(el('div', 'aa-note', 'awaiting output in loaded window')); card.append(slot, prov_details(e));
+      if (ev.call_id) { st.calls.set(ev.call_id, slot); const waiting = st.outputs_waiting.get(ev.call_id); if (waiting) { fill_slot(slot, waiting.e); waiting.node.remove(); st.outputs_waiting.delete(ev.call_id); } }
+      return card;
+    }
+    // outputs: attach to the paired call when it is loaded; otherwise show standalone until it is
+    const slot = ev.call_id ? st.calls.get(ev.call_id) : null;
+    if (slot) { fill_slot(slot, e); return null; }
+    card.classList.add('aa-orphan'); hdr.textContent += ' · output' + (ev.call_id ? ' · call ' + ev.call_id : ' · no call id') + (ev.id ? ' · id ' + ev.id : '');
+    const where = el('div', 'aa-note aa-where', ''); card.append(hdr, where, terminal(ev.output), prov_details(e));
+    if (ev.call_id) st.outputs_waiting.set(ev.call_id, { e, node: card, where }); else where.textContent = 'output carries no call id';
+    return card;
+  }
+  function relabel_unpaired() {   // a call still missing is either on an earlier page or absent from the source
+    for (const w of st.outputs_waiting.values()) w.where.textContent = st.has_earlier ? 'its call is on an earlier page (Load earlier)' : 'its call is not present in this source';
+  }
+  async function check_requests() {   // application results whose request is not loaded: ask the host for that exact request id
+    const list = by('aa-list'); if (!list) return;
+    for (const card of list.querySelectorAll('.aa-app[data-request]:not([data-request-state])')) {
+      card.dataset.requestState = 'checking'; const note = card.querySelector('.aa-where');
+      try { await json('/api/file-activity/event?id=' + encodeURIComponent(card.dataset.request)); card.dataset.requestState = 'earlier'; if (note) note.textContent = 'request ' + card.dataset.request + ' exists in the source on an earlier page'; }
+      catch (e) { card.dataset.requestState = e.status === 404 ? 'missing' : 'error'; if (note) note.textContent = e.status === 404 ? 'request ' + card.dataset.request + ' is not present in this source' : 'request lookup failed: ' + e.message; }
+    }
+  }
+  function fill_slot(slot, e) {
+    slot.replaceChildren(el('div', 'aa-hdr mono', 'output #' + e.id + ' · ' + String(e.timestamp || '').replace('T', ' ').slice(0, 19) + ' · call ' + (e.event.call_id || '') + (e.event.id ? ' · id ' + e.event.id : '')), terminal(e.event.output), prov_details(e));
+    slot.dataset.paired = e.event.call_id || '';
+  }
+  function app_node(e) {
+    const key = e.links?.action_id || e.action_id || null, group = key ? st.actions.get(key) : null;
+    const line = el('div', 'aa-app-ev');
+    line.append(el('div', 'aa-hdr mono', '#' + e.id + ' · ' + String(e.timestamp || '').replace('T', ' ').slice(0, 19) + ' · ' + (e.links?.op || e.derived?.op || 'event') + ' · ' + (e.identity_origin || '')));
+    if (e.links?.path || e.object_uri) line.append(el('div', 'aa-text mono', e.links?.path || e.object_uri));
+    const d = el('details', 'aa-prov'); d.append(el('summary', null, 'original event · ' + (e.event_id || e.id))); d.append(el('pre', 'aa-pre', JSON.stringify(e, null, 1))); line.append(d);
+    if (group) { group.append(line); group.dataset.events = String(Number(group.dataset.events) + 1);
+      if (group.dataset.request && e.event_id === group.dataset.request) { delete group.dataset.request; delete group.dataset.requestState; group.querySelector('.aa-where')?.remove(); }
+      return null; }
+    const card = el('div', 'aa-row aa-app'); card.dataset.row = String(e.id); card.dataset.events = '1';
+    if (key) { card.dataset.action = key; card.append(el('div', 'aa-meta mono', 'action ' + key)); st.actions.set(key, card); }
+    if (e.request_event_id && e.request_event_id !== e.event_id) { card.dataset.request = e.request_event_id; card.append(el('div', 'aa-note aa-where', 'request not loaded yet')); }
+    card.append(line); return card;
+  }
+  // start the first time the Orchestrator panel becomes active (no change to its navigation)
+  const panel = document.getElementById('panel-orchestrator');
+  if (panel) { const go = () => { if (panel.classList.contains('active')) { obs.disconnect(); start().catch(e => status('Activity start failed: ' + e.message)); } };
+    const obs = new MutationObserver(go); obs.observe(panel, { attributes: true, attributeFilter: ['class'] }); go(); }
+  return { start, select, load_newer, load_earlier, set_pref, prefs, state: st };
+})();
+
 window.pb_live_rail=(()=>{
  const encoder=new TextEncoder(),hash=b=>pb_core['crypto/sha256.mjs'].sha256hex(b);
  const bytes=(s,n)=>{if(typeof s!=='string'||!new RegExp('^[a-f0-9]{'+n*2+'}$').test(s))throw Error('Invalid rail public encoding');return Uint8Array.from(s.match(/../g),x=>parseInt(x,16));};

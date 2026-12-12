@@ -206,7 +206,7 @@ def project(provider, record, locator):
 
 
 class Source:
-    def __init__(self, provider, path, session):
+    def __init__(self, provider, path, session, namespaced=False, header_pins=None, namespace=None):
         if provider not in {'codex', 'claude', 'cline', 'mimo'} or not isinstance(session, str) or not session:
             raise ValueError('A supported provider and explicit native session are required')
         self.provider, self.path, self.session = provider, Path(path), session
@@ -215,6 +215,9 @@ class Source:
         self.inode = None
         self.bound = False
         self.binding_metadata = {}
+        self.namespaced = namespaced or namespace is not None
+        self.header_pins = dict(header_pins or {})
+        self.namespace = namespace
 
     def read(self):
         stat = self.path.stat()
@@ -267,6 +270,13 @@ class Source:
                         or not re.fullmatch('[0-9a-f]{64}', str(record.get('request_receipt_hash', '')))):
                     raise RuntimeError('MiMo activity header differs from canonical source binding')
                 bound = True
+                for field in ('request_hash', 'request_receipt_hash'):
+                    declared_pin = self.header_pins.get(field)
+                    if declared_pin is not None and record.get(field) != declared_pin:
+                        raise RuntimeError('MiMo header differs from the declared ' + field + ' pin')
+                if self.namespace is not None and record['request_hash'] != self.namespace:
+                    raise RuntimeError('MiMo header request hash differs from the declared event namespace')
+                self.request_hash = record['request_hash']
             if self.provider == 'mimo' and not bound:
                 raise RuntimeError('MiMo activity header must precede public events')
             projected = list(project(self.provider, record, locator))
@@ -280,9 +290,12 @@ class Source:
                 if fingerprint in self.seen or fingerprint in new_seen:
                     continue
                 new_seen.add(fingerprint)
+                event_id = key
+                if self.provider == 'mimo' and self.namespaced and self.namespace:
+                    event_id = f"{self.namespace}:{key}"
                 rows.append({'type': 'response_item', 'timestamp': stamp, 'payload': payload,
                     'provenance': {'provider': self.provider, 'session_id': self.session,
-                        'path': str(self.path), 'locator': locator, 'event_id': key,
+                        'path': str(self.path), 'locator': locator, 'event_id': event_id,
                         'source_record_sha256': hashlib.sha256(raw).hexdigest(),
                         **({'timestamp_basis': 'import-observed'} if self.provider == 'mimo' else {}),
                         **({'manifest_binding': json.loads(canonical(self.binding_metadata)),
@@ -353,37 +366,88 @@ def append_pending(source, retained, ingest_dir, return_rows=False):
 
 
 def merge_bindings(existing, bindings):
-    """Admit additional explicit sources without resetting existing read state."""
+    """Admit explicit sources without resetting read state.
+
+    codex/claude/cline keep the pair key (provider, session) and the existing
+    replacement/removal rules. MiMo writes one file per request, so its sources
+    are keyed by (provider, session, resolved path); the first MiMo source of a
+    session stays unnamespaced (legacy ids) and every additional MiMo source must
+    declare event_namespace equal to its signed request_hash. Neither the
+    namespace nor the namespacing decision depends on manifest order.
+    """
     if not isinstance(bindings, list):
         raise RuntimeError('Native source manifest must be an array')
     staged = {}
     metadata = {}
+    options = {}
+    namespaces = {}
+    staged_unnamespaced = set()
     for binding in bindings:
         if not isinstance(binding, dict) or not all(isinstance(binding.get(k), str) and binding[k]
                 for k in ('provider', 'source', 'session')) or not Path(binding['source']).is_absolute():
             raise RuntimeError('Native source binding requires provider, absolute source and session')
-        key = (binding['provider'], binding['session'])
+        provider = binding['provider']
+        resolved = Path(binding['source']).resolve()
+        namespace = binding.get('event_namespace')
+        if namespace is not None and not re.fullmatch('[0-9a-f]{64}', str(namespace)):
+            raise RuntimeError('Native source event_namespace must be a sha256 hex digest')
+        header_pins = {}
+        for field in ('request_hash', 'request_receipt_hash'):
+            value = binding.get(field)
+            if value is not None:
+                if not re.fullmatch('[0-9a-f]{64}', str(value)):
+                    raise RuntimeError(f'Native source {field} pin must be a sha256 hex digest')
+                header_pins[field] = value
+        if provider == 'mimo':
+            key = (provider, binding['session'], str(resolved))
+            session_sources = [k for k in list(staged) + list(existing) if k[:2] == key[:2]]
+            if namespace is None and key not in existing:
+                # A NEW unnamespaced MiMo source may only be the session's first
+                # source: no existing unnamespaced source and no other new one in
+                # this manifest, whatever the entry order.
+                existing_unnamespaced = any(
+                    getattr(existing.get(k), 'namespace', None) is None
+                    for k in existing if k[:2] == key[:2])
+                session = (provider, binding['session'])
+                if existing_unnamespaced or session in staged_unnamespaced:
+                    raise RuntimeError('Additional MiMo source requires an explicit event_namespace')
+                staged_unnamespaced.add(session)
+            if namespace is not None:
+                if any(namespaces.get(k) == namespace for k in session_sources):
+                    raise RuntimeError('Duplicate MiMo event namespace')
+                if header_pins.get('request_hash') not in (None, namespace):
+                    raise RuntimeError('MiMo event_namespace must equal the declared request_hash pin')
+        else:
+            key = (provider, binding['session'])
         if key in staged:
             raise RuntimeError('Duplicate native source binding')
         if key in existing:
             source = existing[key]
-            if source.path.resolve() != Path(binding['source']).resolve():
+            if source.path.resolve() != resolved:
                 raise RuntimeError('Existing native session source cannot be replaced by a manifest update')
+            if provider == 'mimo' and getattr(source, 'namespace', None) != namespace:
+                raise RuntimeError('Existing MiMo source event namespace cannot be changed')
+            if provider == 'mimo' and getattr(source, 'header_pins', {}) != header_pins:
+                raise RuntimeError('Existing MiMo source header pins cannot be changed')
         else:
-            source = Source(binding['provider'], binding['source'], binding['session'])
+            source = Source(provider, binding['source'], binding['session'],
+                namespaced=namespace is not None, header_pins=header_pins, namespace=namespace)
         declared = manifest_binding(binding)
         if source.binding_metadata:
             for field in ('canonical_identity_id', 'canonical_session_id'):
                 if declared.get(field) != source.binding_metadata.get(field):
                     raise RuntimeError('Existing canonical session declaration cannot be removed or replaced')
         metadata[key] = declared
+        options[key] = header_pins
+        namespaces[key] = namespace
         staged[key] = source
     if not set(existing).issubset(staged):
         raise RuntimeError('Manifest update cannot remove an active source')
-    # Commit metadata only after the entire manifest is valid. Existing offsets,
-    # retained batches and previously stored rows keep their original provenance.
     for key, source in staged.items():
         source.binding_metadata = metadata[key]
+        source.header_pins = options[key]
+        source.namespace = namespaces[key]
+        source.namespaced = namespaces[key] is not None
     return staged
 
 

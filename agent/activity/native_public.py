@@ -6,6 +6,7 @@ session; no newest-session guessing is performed. Website receipts remain the
 responsibility of the verifier transport, never inferred from a local append.
 """
 import argparse
+from contextlib import nullcontext
 import ctypes
 import hashlib
 import json
@@ -14,6 +15,7 @@ from pathlib import Path
 import re
 import select
 import sqlite3
+import stat as stat_mode
 import sys
 from datetime import datetime, timezone
 
@@ -218,9 +220,21 @@ class Source:
         self.namespaced = namespaced or namespace is not None
         self.header_pins = dict(header_pins or {})
         self.namespace = namespace
+        self.directory_fd = None
+        self.directory_path = None
 
     def read(self):
-        stat = self.path.stat()
+        if self.directory_fd is None:
+            return self._read()
+        fd = os.open(self.path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                     dir_fd=self.directory_fd)
+        with os.fdopen(fd, 'rb') as stream:
+            return self._read(stream)
+
+    def _read(self, opened=None):
+        stat = os.fstat(opened.fileno()) if opened is not None else self.path.stat()
+        if opened is not None and not stat_mode.S_ISREG(stat.st_mode):
+            raise RuntimeError('Activity child must be a regular file')
         identity = (stat.st_dev, stat.st_ino)
         if self.provider != 'cline' and self.inode is not None:
             if identity != self.inode or stat.st_size < self.offset:
@@ -240,7 +254,7 @@ class Source:
             records = [(i, canonical(r).encode(), r) for i, r in enumerate(document.get('messages', []))]
         else:
             records = []
-            with self.path.open('rb') as stream:
+            with (nullcontext(opened) if opened is not None else self.path.open('rb')) as stream:
                 stream.seek(self.offset)
                 while True:
                     start = stream.tell()
@@ -297,6 +311,8 @@ class Source:
                     'provenance': {'provider': self.provider, 'session_id': self.session,
                         'path': str(self.path), 'locator': locator, 'event_id': event_id,
                         'source_record_sha256': hashlib.sha256(raw).hexdigest(),
+                        **({'source_directory': str(self.directory_path),
+                            'request_hash': self.namespace} if self.directory_path is not None else {}),
                         **({'timestamp_basis': 'import-observed'} if self.provider == 'mimo' else {}),
                         **({'manifest_binding': json.loads(canonical(self.binding_metadata)),
                             'manifest_binding_sha256': hashlib.sha256(
@@ -305,6 +321,74 @@ class Source:
         self.offset, self.bound, self.inode = new_offset, bound, identity
         self.seen.update(new_seen)
         return rows
+
+
+class DirectorySource:
+    """A pinned native MiMo session directory, discovered by the existing watcher."""
+    def __init__(self, path, session):
+        self.provider, self.path, self.session = 'mimo', Path(path), session
+        st = self.path.lstat()
+        if not stat_mode.S_ISDIR(st.st_mode):
+            raise RuntimeError('Activity directory must be a directory, not a symlink')
+        self.identity = (st.st_dev, st.st_ino)
+        self.resolved = self.path.resolve()
+        self.fd = None
+        self.sources = {}
+        self.exact_paths = set()
+        self.binding_metadata = {}
+        self.header_pins = {}
+        self.namespace = None
+        self.namespaced = True
+        self.errors = {}
+
+    def read(self):
+        st = self.path.lstat()
+        if ((st.st_dev, st.st_ino) != self.identity or not stat_mode.S_ISDIR(st.st_mode)
+                or self.path.resolve() != self.resolved):
+            raise RuntimeError('Bound activity directory identity changed')
+        if self.fd is None:
+            fd = os.open(self.path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            actual = os.fstat(fd)
+            if (actual.st_dev, actual.st_ino) != self.identity:
+                os.close(fd)
+                raise RuntimeError('Bound activity directory changed during open')
+            self.fd = fd
+        rows = []
+        errors = {}
+        for name in sorted(os.listdir(self.fd)):
+            if not re.fullmatch('[0-9a-f]{64}\\.jsonl', name):
+                continue
+            if self.resolved / name in self.exact_paths:
+                continue
+            try:
+                st = os.stat(name, dir_fd=self.fd, follow_symlinks=False)
+                if not stat_mode.S_ISREG(st.st_mode):
+                    raise RuntimeError('Activity child must be a regular file, not a symlink')
+                source = self.sources.get(name)
+                if source is None:
+                    request = name[:-6]
+                    source = Source('mimo', self.path / name, self.session,
+                                    namespace=request, header_pins={'request_hash': request})
+                    source.directory_fd = self.fd
+                    source.directory_path = self.path
+                    source.binding_metadata = dict(self.binding_metadata)
+                    self.sources[name] = source
+                rows.extend(source.read())
+            except (RuntimeError, OSError, ValueError, UnicodeError) as error:
+                # A malformed child cannot consume another child's rows or stop
+                # new valid arrivals in this same explicitly bound directory.
+                errors[name] = str(error)
+        for name, message in errors.items():
+            if self.errors.get(name) != message:
+                print(canonical({'provider':'mimo', 'session':self.session,
+                    'source':str(self.path / name), 'append_paused':message}), flush=True)
+        self.errors = errors
+        return rows
+
+    def close(self):
+        if self.fd is not None:
+            os.close(self.fd)
+            self.fd = None
 
 
 def append_memory(rows, ingest_dir, reserve_bytes=4 * 1024**3):
@@ -383,11 +467,15 @@ def merge_bindings(existing, bindings):
     namespaces = {}
     staged_unnamespaced = set()
     for binding in bindings:
+        directory = isinstance(binding, dict) and binding.get('source_directory') is not None
+        path_field = 'source_directory' if directory else 'source'
         if not isinstance(binding, dict) or not all(isinstance(binding.get(k), str) and binding[k]
-                for k in ('provider', 'source', 'session')) or not Path(binding['source']).is_absolute():
+                for k in ('provider', path_field, 'session')) or not Path(binding[path_field]).is_absolute():
             raise RuntimeError('Native source binding requires provider, absolute source and session')
         provider = binding['provider']
-        resolved = Path(binding['source']).resolve()
+        if directory and (provider != 'mimo' or 'source' in binding):
+            raise RuntimeError('A MiMo directory binding must specify only source_directory')
+        resolved = Path(binding[path_field]).resolve()
         namespace = binding.get('event_namespace')
         if namespace is not None and not re.fullmatch('[0-9a-f]{64}', str(namespace)):
             raise RuntimeError('Native source event_namespace must be a sha256 hex digest')
@@ -398,16 +486,21 @@ def merge_bindings(existing, bindings):
                 if not re.fullmatch('[0-9a-f]{64}', str(value)):
                     raise RuntimeError(f'Native source {field} pin must be a sha256 hex digest')
                 header_pins[field] = value
-        if provider == 'mimo':
+        if directory:
+            if namespace is not None or header_pins:
+                raise RuntimeError('Directory requests derive their own namespace and header pins')
+            key = (provider, binding['session'], 'directory:' + str(resolved))
+        elif provider == 'mimo':
             key = (provider, binding['session'], str(resolved))
-            session_sources = [k for k in list(staged) + list(existing) if k[:2] == key[:2]]
+            session_sources = [k for k in list(staged) + list(existing) if k[:2] == key[:2]
+                               and not k[2].startswith('directory:')]
             if namespace is None and key not in existing:
                 # A NEW unnamespaced MiMo source may only be the session's first
                 # source: no existing unnamespaced source and no other new one in
                 # this manifest, whatever the entry order.
                 existing_unnamespaced = any(
                     getattr(existing.get(k), 'namespace', None) is None
-                    for k in existing if k[:2] == key[:2])
+                    for k in existing if k[:2] == key[:2] and not k[2].startswith('directory:'))
                 session = (provider, binding['session'])
                 if existing_unnamespaced or session in staged_unnamespaced:
                     raise RuntimeError('Additional MiMo source requires an explicit event_namespace')
@@ -430,9 +523,12 @@ def merge_bindings(existing, bindings):
             if provider == 'mimo' and getattr(source, 'header_pins', {}) != header_pins:
                 raise RuntimeError('Existing MiMo source header pins cannot be changed')
         else:
-            source = Source(provider, binding['source'], binding['session'],
-                namespaced=namespace is not None, header_pins=header_pins, namespace=namespace)
+            source = (DirectorySource(binding[path_field], binding['session']) if directory else
+                Source(provider, binding['source'], binding['session'],
+                    namespaced=namespace is not None, header_pins=header_pins, namespace=namespace))
         declared = manifest_binding(binding)
+        if directory and not declared:
+            raise RuntimeError('A MiMo directory requires a canonical session binding')
         if source.binding_metadata:
             for field in ('canonical_identity_id', 'canonical_session_id'):
                 if declared.get(field) != source.binding_metadata.get(field):
@@ -448,14 +544,22 @@ def merge_bindings(existing, bindings):
         source.header_pins = options[key]
         source.namespace = namespaces[key]
         source.namespaced = namespaces[key] is not None
+        if isinstance(source, DirectorySource):
+            source.exact_paths = {other.path.resolve() for other in staged.values()
+                if not isinstance(other, DirectorySource)
+                and (other.provider, other.session) == (source.provider, source.session)}
     return staged
+
+
+def source_parent(source):
+    return source.path if isinstance(source, DirectorySource) else source.path.parent
 
 
 def run_manifest(path, ingest_dir, once=False):
     manifest_watch = watch(path.parent) if not once else None
     bound = merge_bindings({}, json.loads(path.read_text()))
     sources = list(bound.values())
-    watches = {watch(parent): parent for parent in {source.path.parent for source in sources}} if not once else {}
+    watches = {watch(parent): parent for parent in {source_parent(source) for source in sources}} if not once else {}
     if manifest_watch is not None:
         watches[manifest_watch] = None
     pending = sources
@@ -490,18 +594,21 @@ def run_manifest(path, ingest_dir, once=False):
                     updated = merge_bindings(bound, json.loads(path.read_text()))
                     added = [source for key, source in updated.items() if key not in bound]
                     for source in added:
-                        if source.path.parent not in watches.values():
-                            watches[watch(source.path.parent)] = source.path.parent
+                        if source_parent(source) not in watches.values():
+                            watches[watch(source_parent(source))] = source_parent(source)
                     bound = updated
                     sources = list(bound.values())
                     if added:
                         print(canonical({'native_sources_added': len(added), 'active_sources': len(sources)}), flush=True)
                 except (RuntimeError, OSError, ValueError, UnicodeError) as error:
                     print(canonical({'manifest_update_refused': str(error), 'active_sources': len(sources)}), flush=True)
-            pending = [source for source in sources if source in added or source.path.parent in parents or source in retained]
+            pending = [source for source in sources if source in added or source_parent(source) in parents or source in retained]
     finally:
         for fd in watches:
             os.close(fd)
+        for source in sources:
+            if isinstance(source, DirectorySource):
+                source.close()
 
 
 def main():

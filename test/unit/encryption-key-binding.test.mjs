@@ -36,6 +36,9 @@ test('the browser registry excludes malformed and unproven agent identities', as
   const start = html.indexOf(' async function registered_agents(){');
   const end = html.indexOf(' async function registry_key(', start);
   assert.ok(start >= 0 && end > start, 'browser agent registry exists');
+  const effectiveStart = html.indexOf(' async function effective_registration(base,rows){');
+  const effectiveEnd = html.indexOf('async function register_from_file(', effectiveStart);
+  assert.ok(effectiveStart >= 0 && effectiveEnd > effectiveStart, 'browser effective registration exists');
   const canonical = value => new TextDecoder().decode(canonicalizeObject(value));
   const utf8 = value => new TextEncoder().encode(value);
   const digest = value => Buffer.from(sha256(value)).toString('hex');
@@ -48,7 +51,8 @@ test('the browser registry excludes malformed and unproven agent identities', as
       signature_b64u: Buffer.from(ed.sign(sha3_384(utf8(canonical(body))), signingSeed)).toString('base64url') } };
   let rows = [row];
   const registry = new Function('pb_local_identity', 'req', 'sha_hex', 'utf8', 'canonical_json', 'SAFE_ID',
-    'b64u_decode', 'pb_core', 'ed', 'hex', html.slice(start, end) + '\nreturn registered_agents;')(
+    'b64u_decode', 'pb_core', 'ed', 'hex', html.slice(start, end) +
+      html.slice(effectiveStart, effectiveEnd) + '\nreturn registered_agents;')(
     { database: Promise.resolve({ transaction: () => ({ objectStore: () => ({ getAll: () => null }) }) }) },
     async () => rows, digest, utf8, canonical, /^[A-Za-z0-9][A-Za-z0-9._@:+-]{0,159}$/,
     value => Uint8Array.from(Buffer.from(value, 'base64url')),

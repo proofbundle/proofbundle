@@ -70,6 +70,29 @@ class PublicProjection(unittest.TestCase):
         self.assertEqual(payload['native_delivery']['source_uuid'], 'source-id')
         self.assertNotIn('PRIVATE_SENTINEL', json.dumps(rows))
 
+    def test_claude_api_snapshot_does_not_duplicate_prompt_or_tool_result(self):
+        result = {'type': 'tool_result', 'tool_use_id': 'call-1', 'content': 'actual output'}
+        native = {'type': 'user', 'uuid': 'result-id',
+                  'message': {'role': 'user', 'content': [result]}}
+        snapshot = {'type': 'api-request-blob', 'hash': 'snapshot-hash',
+                    'message': {'role': 'user', 'content': [result,
+                        {'type': 'text', 'text': 'INTERNAL_DELIVERY_WRAPPER'}]}}
+        rows = [row for record in (self.queued_command(), native, snapshot)
+                for row in self.project('claude', record)]
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0][2]['content'][0]['text'], 'Continue the existing review.')
+        self.assertEqual(rows[1][2]['call_id'], 'call-1')
+        self.assertEqual(rows[1][2]['output']['content'], 'actual output')
+        self.assertNotIn('INTERNAL_DELIVERY_WRAPPER', json.dumps(rows))
+
+    def test_claude_transport_records_cannot_become_user_messages(self):
+        message = {'role': 'user', 'content': [{'type': 'text', 'text': 'Transport copy'}]}
+        for record_type in ('api-request-blob', 'progress', 'system', 'unknown', None):
+            self.assertEqual(self.project('claude', {'type': record_type, 'message': message}), [])
+        # Text is selected by record provenance, not by matching its wording.
+        native = {'type': 'user', 'uuid': 'original', 'message': message}
+        self.assertEqual(self.project('claude', native)[0][2]['content'][0]['text'], 'Transport copy')
+
     def test_queued_prompt_rejects_internal_or_unbound_attachment_shapes(self):
         for patch_value in ({'type': 'summary'}, {'origin': {'kind': 'system'}},
                 {'origin': {}}, {'humanTurn': False}, {'humanTurn': 'true'},

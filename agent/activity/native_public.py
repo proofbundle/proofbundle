@@ -150,6 +150,11 @@ def project(provider, record, locator):
             'native_delivery': {'type': 'queued_command', **identifiers,
                                 'origin_kind': 'human'}}
         return
+    if provider == 'claude' and record.get('type') not in {'user', 'assistant'}:
+        # API request snapshots can repeat messages and add delivery wrappers.
+        # They are transport records, not new public conversation events.
+        # Original prompts, replies and tool results have their own records.
+        return
     message = record.get('message', {}) if provider == 'claude' else record
     if not isinstance(message, dict):
         raise RuntimeError('Native message must be a JSON object')

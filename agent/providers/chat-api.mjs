@@ -1,5 +1,6 @@
-// Experimental direct API transport for registered ProofBundle provider actors.
-// LIVE PROVIDERS UNVERIFIED: current tests use locally authored simulated responses.
+// Direct API transport for registered ProofBundle provider actors.
+// Live MiMo CLI/tool continuation evidence: test/live/chat-api-mimo-20261212.json.
+// DeepSeek live execution remains untested; unit tests use simulated responses.
 import { readFile, mkdir, realpath, open } from 'node:fs/promises';
 import { realpathSync, constants } from 'node:fs';
 import { pathToFileURL } from 'node:url';

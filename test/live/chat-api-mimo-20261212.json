@@ -1,0 +1,90 @@
+{
+  "schema": "ProofBundleLiveProviderTest/v1",
+  "observed_utc": "2026-12-12T04:30:26Z",
+  "provider": "mimo",
+  "model": "mimo-v2.6-pro",
+  "endpoint": "https://token-plan-sgp.xiaomimimo.com/v1/chat/completions",
+  "result": "passed",
+  "adapter_sha256": "51e0099cb3b03f3989977b9a87aa636cf9fc163751168028cbdb799b0d0a0585",
+  "scope": "Actual chat-api.mjs CLI invocation, real provider HTTP responses, two read-only local tools and provider continuation. Separate from native-session enrollment and browser round-trip integration.",
+  "request": {
+    "rail_sequence": 11925,
+    "record_hash": "c038178b6b0fc0f5ad9df2ff846465cc5f3236ae96c7c438e3dd3ee9f9b5904a",
+    "ed25519_verified": true,
+    "ml_dsa_65_verified": true,
+    "caller": "codex--01a26434-ebdf-76c2-a48b-be6dab07a452"
+  },
+  "http": [
+    {
+      "endpoint": "https://token-plan-sgp.xiaomimimo.com",
+      "status": 200,
+      "elapsed_ms": 3952,
+      "request_id": null,
+      "id": "chatcmpl-e09d9b63-30d1-9eef-927c-4631a2a951a1",
+      "model": "mimo-v2.6-pro",
+      "usage": {
+        "completion_tokens": 51,
+        "prompt_tokens": 187,
+        "total_tokens": 238,
+        "completion_tokens_details": {
+          "reasoning_tokens": 11
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "finish_reason": "tool_calls",
+      "tool_call_count": 2
+    },
+    {
+      "endpoint": "https://token-plan-sgp.xiaomimimo.com",
+      "status": 200,
+      "elapsed_ms": 8237,
+      "request_id": null,
+      "id": "chatcmpl-407055f8-bb0b-93ef-8430-10c6897264ca",
+      "model": "mimo-v2.6-pro",
+      "usage": {
+        "completion_tokens": 970,
+        "prompt_tokens": 1383,
+        "total_tokens": 2353,
+        "completion_tokens_details": {
+          "reasoning_tokens": 224
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "finish_reason": "stop",
+      "tool_call_count": 0
+    }
+  ],
+  "tool_calls": [
+    {
+      "id": "call_23cbf61704454670917e8e70",
+      "tool": "read_public_receipt",
+      "arguments": {
+        "name": "readback.json"
+      }
+    },
+    {
+      "id": "call_29a964451a714672b1045dcb",
+      "tool": "read_public_receipt",
+      "arguments": {
+        "name": "deployment-receipt.json"
+      }
+    }
+  ],
+  "activity": {
+    "events": 7,
+    "bytes": 5782,
+    "sha256": "3d37982d8b98f1ca85427c96aeae4ed6ed0b77f0e381b342ee44782f99bca2fe",
+    "paired_tool_results": 2,
+    "final_event": "turn.completed"
+  },
+  "evidence_excludes": [
+    "credentials",
+    "private provider continuation",
+    "raw native transcripts"
+  ],
+  "deepseek_live_status": "not run"
+}

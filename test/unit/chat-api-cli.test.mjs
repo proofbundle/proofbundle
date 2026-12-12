@@ -1,4 +1,5 @@
-// CLI integration with simulated HTTP responses. LIVE PROVIDERS UNVERIFIED.
+// Deterministic CLI integration tests use simulated HTTP responses.
+// Separate real MiMo execution evidence: ../live/chat-api-mimo-20261212.json.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';

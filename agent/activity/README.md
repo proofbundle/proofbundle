@@ -67,3 +67,32 @@ created empty shells. It does not start another coding agent.
 ```sh
 python3 test/unit/native-public.test.py
 ```
+
+`checkpoint_publication.py` connects an existing custody recorder to its
+checkpoint publisher. Call `notify()` after a checkpoint and its required
+signatures are durable. Add the returned child `pidfd` to the recorder's existing
+`native_file_events.watch_native_file(...).wait(wake_fds=...)` call, then call
+`complete()` when that descriptor is ready. This uses the existing event loop;
+it creates no polling thread, periodic timer, or service.
+
+The publisher command is an explicit argv with SHA-256 pins for its source
+dependencies. Each launch checks the free space available to the current user on
+the log and database filesystems, preserving a configurable 4 GiB reserve. One
+publisher runs at a time. Completed batches drain serially; an empty selection
+stays idle. A pending timestamp submission waits for another native event, and a
+refusal remains held until an explicit `retry()` after repair. Successful process
+exit also requires a newer outcome row in the publisher's SQLite `events` table.
+Every child has its own retained log. Closing the recorder preserves any child
+already publishing; the publisher must enforce its own single-writer lock and
+durable restart recovery.
+
+The configuration schema is `ProofBundleCheckpointPublicationProcess/v1`, with
+`command`, `source_sha256` (absolute path to digest), `database`, `logs`, and
+optional `reserve_bytes` fields. It contains paths and public source pins; secret
+handling remains within the configured signer/publisher. The helper does not
+generate identities, sign records, contact timestamp calendars, or change the
+publisher's verification policy.
+
+```sh
+node --test test/unit/checkpoint-publication.test.mjs
+```

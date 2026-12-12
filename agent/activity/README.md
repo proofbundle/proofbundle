@@ -4,6 +4,10 @@
 session JSON document. It projects public messages, calls and results, preserving
 call IDs and source locators. Analysis, thinking, summaries, system instructions
 and internal control messages do not enter the output. Originals are read only.
+Claude mid-turn `queued_command` attachments are included only when their metadata
+identifies a human-origin prompt. The projection retains the original prompt and
+source/delivery IDs, excludes the rendered system wrapper, and applies the same
+explicit session binding and replay deduplication as ordinary public messages.
 
 The same event projection feeds the colored call/result viewer and the existing
 agent-memory SQLite `events` table. Every row includes provider, native session,

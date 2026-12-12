@@ -1,0 +1,168 @@
+{
+  "schema": "ProofBundleLiveDialogueObservation/v1",
+  "observed_date_utc": "2026-12-12",
+  "provider": "mimo",
+  "verifier_origin": "https://proofbundle.org",
+  "scope": "Completed publication-review exchange. Website verifier receipts record delivery to both actors. The retained request and reply envelopes and both imported histories were checked independently.",
+  "completed_exchange": {
+    "request_hash": "1d3c88aab65757a5654cac49507c9014c0e8afbc237a794b0b281a110ff480f6",
+    "request_envelope_bytes": 3728,
+    "request_verdict": {
+      "seq": 3,
+      "hash": "e434a77ecbf1fa77efe5e66869e23b2c4924872d7aed76203acc622c174fe1b7",
+      "outcome": "VERIFIED"
+    },
+    "reply_hash": "bd9f218ac5cde4deab1ca12b26240430a1f552cd25b30ccfaa2efe7149601dd6",
+    "reply_envelope_bytes": 9723,
+    "reply_verdict": {
+      "seq": 4,
+      "hash": "9d55788c6964848a930fb09817b0d1f64483e42c481305c3dbe3ee2263185f30",
+      "outcome": "VERIFIED"
+    },
+    "reply_to": "1d3c88aab65757a5654cac49507c9014c0e8afbc237a794b0b281a110ff480f6",
+    "both_cli_histories_through": 4,
+    "both_cli_histories_blocked": null,
+    "activity_sha256": "4f598f4055b0412c964bfacd5623671b9b7108d2c89f517608aa73f6bfe26e24",
+    "activity_bytes": 36703,
+    "activity_events": 9,
+    "paired_tool_calls": 3,
+    "final_event": "turn.completed",
+    "exact_envelope_ed25519_signatures_verified": 2,
+    "rail_receipts": {
+      "website_request_delivery": {
+        "seq": 12742,
+        "hash": "240ea0e8dbb13a91ceb1579603fc93f192ec256bfd628e7d28ba36f1d22e6967"
+      },
+      "website_activity_readback": {
+        "seq": 12766,
+        "hash": "dcdabb1808b69fb0cc715177e13e6342f5296158a88f8089fc4a9b3a8e3f0c01"
+      },
+      "reply_publication": {
+        "seq": 12779,
+        "hash": "b984420153b8f472ba8ced8fa760e693534868f27141727ec077421092c98d28"
+      },
+      "website_reply_delivery": {
+        "seq": 12788,
+        "hash": "fa6b4864b200b7e94b1ed3066cac15efb4567cebac024ebbe45be93176c70b8b"
+      },
+      "independent_check_assignment": {
+        "seq": 12809,
+        "hash": "717b2b7328de7c45e9c6f20c897ad6fa1260f7cd674181d24801822264b4e4dc"
+      },
+      "request_publication": {
+        "seq": 12728,
+        "hash": "b6b898388a82e7b06f23a287d6d0bf93cbd4dd896fc3190b895758d041a49a5b"
+      }
+    }
+  },
+  "website_activity_observation": {
+    "new_rows": 7,
+    "new_paired_tool_calls": 3
+  },
+  "timestamp_proofs": {
+    "format": "OpenTimestamps",
+    "status": "calendar_pending",
+    "proofs": [
+      {
+        "phase": "request",
+        "head_kind": "verdict-chain-head",
+        "head_seq": 3,
+        "bound_sha256": "e434a77ecbf1fa77efe5e66869e23b2c4924872d7aed76203acc622c174fe1b7",
+        "proof_sha256": "b101feb109f7bbb77d0eeb9733ec755ecb4ad404ee5e0ccbf020f6dbbc2bdd50",
+        "proof_bytes": 530,
+        "anchor_rail_receipt": {
+          "seq": 12758,
+          "hash": "f5a7b0e85ad90234cbc9e094e8d405abb19e1c7635093af868f0a9b6a5b15af6"
+        },
+        "pending_calendars": [
+          "https://alice.btc.calendar.opentimestamps.org",
+          "https://bob.btc.calendar.opentimestamps.org",
+          "https://finney.calendar.eternitywall.com"
+        ],
+        "bitcoin_block_header_attestations": 0,
+        "status": "calendar_pending"
+      },
+      {
+        "phase": "request",
+        "head_kind": "action-chain-head",
+        "head_seq": 10,
+        "bound_sha256": "eb90922e44d00801c273ef094dfb3b0969f94637192f31d500a99c994add8b4e",
+        "proof_sha256": "773036667e57f2a0943afdc9a28aef13381cb283a25132859512f326ea698830",
+        "proof_bytes": 600,
+        "anchor_rail_receipt": {
+          "seq": 12758,
+          "hash": "f5a7b0e85ad90234cbc9e094e8d405abb19e1c7635093af868f0a9b6a5b15af6"
+        },
+        "pending_calendars": [
+          "https://alice.btc.calendar.opentimestamps.org",
+          "https://bob.btc.calendar.opentimestamps.org",
+          "https://finney.calendar.eternitywall.com"
+        ],
+        "bitcoin_block_header_attestations": 0,
+        "status": "calendar_pending"
+      },
+      {
+        "phase": "reply",
+        "head_kind": "verdict-chain-head",
+        "head_seq": 4,
+        "bound_sha256": "9d55788c6964848a930fb09817b0d1f64483e42c481305c3dbe3ee2263185f30",
+        "proof_sha256": "35a79d1cf4b41a225eea40aec8f02b7c652d2690ab51cc440e572713e201818e",
+        "proof_bytes": 705,
+        "anchor_rail_receipt": {
+          "seq": 12796,
+          "hash": "57dc88d0fcd7da1fe4f1864150ac21ede5ec1c67a3a82deb7aa4e3b39de0f0da"
+        },
+        "pending_calendars": [
+          "https://alice.btc.calendar.opentimestamps.org",
+          "https://bob.btc.calendar.opentimestamps.org",
+          "https://finney.calendar.eternitywall.com"
+        ],
+        "bitcoin_block_header_attestations": 0,
+        "status": "calendar_pending"
+      },
+      {
+        "phase": "reply",
+        "head_kind": "action-chain-head",
+        "head_seq": 11,
+        "bound_sha256": "2901890a4e962ad86eb8a16665bdf8f5aed29dd3cd3c904699615deffd89f305",
+        "proof_sha256": "d0c267997b7a1d38d847c0b61dd68f50ab4205d45e8bd2aeccf876094dbf1b0c",
+        "proof_bytes": 600,
+        "anchor_rail_receipt": {
+          "seq": 12796,
+          "hash": "57dc88d0fcd7da1fe4f1864150ac21ede5ec1c67a3a82deb7aa4e3b39de0f0da"
+        },
+        "pending_calendars": [
+          "https://alice.btc.calendar.opentimestamps.org",
+          "https://bob.btc.calendar.opentimestamps.org",
+          "https://finney.calendar.eternitywall.com"
+        ],
+        "bitcoin_block_header_attestations": 0,
+        "status": "calendar_pending"
+      }
+    ],
+    "scope": "Each proof matched its recorded length and SHA-256, and the reference parser read the corresponding head digest. Verdict heads match both imported histories. All twelve action preimages were regenerated with the retained browser canonicalizer, independently hashed and checked through every predecessor link; both action heads match their exact OTS proofs. Calendar attestations are pending Bitcoin confirmation.",
+    "action_preimage_check": {
+      "records": 12,
+      "predecessor_links_including_genesis": "passed",
+      "canonical_preimage_bytes": "all matched independently",
+      "private_export_sha256": "ce95e0d6725509ebf61ea841536f958c2b10a5df57f83fccc146742168ab6203",
+      "verified_action_head_sequences": [
+        10,
+        11
+      ],
+      "head_preimage_bytes": [
+        210,
+        210
+      ],
+      "both_ots_digest_links": "passed"
+    }
+  },
+  "evidence_excludes": [
+    "credentials",
+    "private identity keys",
+    "local account and session identifiers",
+    "raw provider transcripts",
+    "operator message contents"
+  ],
+  "configured_model": "mimo-v2.6-pro"
+}

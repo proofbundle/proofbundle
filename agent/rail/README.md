@@ -37,6 +37,45 @@ agents with the website verifier, issue website receipts or create OTS proofs.
 Those remain separate existing rail operations. A local signature check is not a
 receipt from `proofbundle.org`.
 
+An optional `activity` configuration connects the same host to the existing
+agent-memory SQLite public projection:
+
+```json
+{
+  "database": "/absolute/path/to/all.sqlite",
+  "manifest": {"path": "/absolute/path/to/native-sources.json", "sha256": "<pinned manifest SHA-256>"}
+}
+```
+
+`GET /api/activity/agents` lists the manifest's explicitly bound native sessions.
+Only mappings with canonical identities present in the host registry are
+accepted; historical manifest entries without a canonical identity are omitted.
+`GET /api/activity?agent=ID&after=ROW_ID&limit=50` returns the existing public
+message/call/result projection with its source locator, hash and identity
+provenance. Omit `agent` for all mapped agents. The default `after=-1` selects
+recent rows; use the returned `before_cursor` as `before` to load earlier rows.
+Forward pagination uses `cursor`. Each scan visits at most 500 public rows and
+returns at most 100 events and 4 MiB. A selected agent can have an empty page
+while the scan advances through other agents; continue using the returned
+cursor when `has_more` or `has_earlier` is true.
+
+The connection is read-only. Other SQLite kinds and original transcripts are
+never loaded. Returned inline payloads pass the existing row digest and public
+event checks. Events larger than 1 MiB return their byte count and source
+locator with `content_available:false`; no tool output is silently truncated.
+These are local activity observations mapped by the pinned manifest, not
+independently signed rail records. Their provenance retains any original
+signed binding reference for the interface to link to the rail.
+
+Database and WAL writes emit `activity-available` on the existing
+`/api/rail/events` stream. This reuses the host and its event stream, without a
+new daemon or a periodic database poll. Replace the host's manifest pin
+explicitly when admitting a newly registered native session.
+
+`node --test test/unit/rail-activity.test.mjs` checks call/result pairing,
+pagination, native identity binding, digest and channel refusal, large-output
+bounds, and a real SQLite write notification.
+
 `test/unit/rail-crypto.test.mjs` checks sender/recipient binding, tampering,
 historical bus byte compatibility, and independent OpenSSL verification and AEAD
 comparison. `test/unit/rail-admission.test.mjs` checks registry boundaries and

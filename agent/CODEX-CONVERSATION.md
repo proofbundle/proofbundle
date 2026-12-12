@@ -47,7 +47,7 @@ Optional `tools` contains Chat Completions function definitions. Each function n
 
 Every invocation claims a request-specific activity file exclusively. Replaying the same request fails before another provider call or tool execution. HTTP errors, incomplete replies, and interruption retain a closed partial activity record; a completed reply is emitted only after a completed provider response. Request recovery therefore requires inspecting the existing action and activity, rather than deleting its claim and replaying blindly.
 
-Validation: `test/unit/chat-api.test.mjs` and `test/unit/chat-api-cli.test.mjs` exercise simulated HTTP responses, real adapter subprocesses, configured local tool subprocesses, request replay, failure capture, and SIGTERM interruption. Live DeepSeek and MiMo provider behavior has not yet been tested.
+Validation: `test/unit/chat-api.test.mjs` and `test/unit/chat-api-cli.test.mjs` exercise simulated HTTP responses, real adapter subprocesses, configured local tool subprocesses, request replay, failure capture, and SIGTERM interruption. `test/live/chat-api-mimo-20261212.json` records an actual MiMo Token Plan CLI invocation: two HTTP 200 responses, two local tool calls with matching results, and a completed continuation. That execution used the root-owned integration identity; it does not establish a separately registered MiMo worker or a full browser round trip. Live DeepSeek behavior remains untested.
 
 ## Browser host transport
 

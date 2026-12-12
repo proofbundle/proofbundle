@@ -4,12 +4,15 @@ import http from 'node:http';
 import {createRailIndex} from './live-index.mjs';
 import {runConformance} from './conformance.mjs';
 import {sha256hex} from '../../crypto/sha256.mjs';
+import {createActivityIndex} from './activity-index.mjs';
 const config=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
 const policy=JSON.parse(fs.readFileSync(config.registry,'utf8'));
 for(const v of Object.values(config.vectors))if(sha256hex(fs.readFileSync(v.path))!==v.sha256)throw Error('Conformance vector pin mismatch');
 const gate=runConformance(Object.fromEntries(Object.entries(config.vectors).map(([k,v])=>[k,v.path])));
 if(gate.passed!==140||gate.failed.length)throw Error('Conformance gate rejected');
 const index=createRailIndex({...config,registry:policy.registry});
+const activity=config.activity?createActivityIndex(config.activity,policy.registry):null;
+activity?.events.on('source-error',error=>console.error(JSON.stringify({event:'activity-source-error',message:error.message})));
 const pages=new Map(['/','/index.html','/proofbundle.html'].map(p=>[p,fs.readFileSync(path.join(config.pages,p==='/'?'index.html':p.slice(1)))]));
 const server=http.createServer((req,res)=>{
  const send=(code,data,type='application/json')=>{res.writeHead(code,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(type==='application/json'?JSON.stringify(data):data);};
@@ -20,16 +23,19 @@ const server=http.createServer((req,res)=>{
   if(pages.has(url.pathname))return send(200,req.method==='HEAD'?Buffer.alloc(0):pages.get(url.pathname),'text/html; charset=utf-8');
   if(url.pathname==='/api/rail/registry')return send(200,{registry:policy.registry,first_sequence:config.firstSequence,previous_hash:config.previousHash,conformance_passed:gate.passed});
   if(url.pathname==='/api/rail/messages')return send(200,index.list({after:url.searchParams.has('after')?Number(url.searchParams.get('after')):-1,before:url.searchParams.has('before')?Number(url.searchParams.get('before')):null,limit:url.searchParams.has('limit')?Number(url.searchParams.get('limit')):100}));
+  if(url.pathname==='/api/activity/agents')return activity?send(200,{agents:activity.agents()}):send(503,{error:'Activity source is not configured'});
+  if(url.pathname==='/api/activity')return activity?send(200,activity.list({agent:url.searchParams.get('agent')??undefined,after:url.searchParams.has('after')?Number(url.searchParams.get('after')):-1,before:url.searchParams.has('before')?Number(url.searchParams.get('before')):null,limit:url.searchParams.has('limit')?Number(url.searchParams.get('limit')):50})):send(503,{error:'Activity source is not configured'});
   if(url.pathname==='/api/rail/events'){
    res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
    const notify=()=>res.write('event: record-available\ndata: {}\n\n');index.events.on('available',notify);
+   const notifyActivity=()=>res.write('event: activity-available\ndata: {}\n\n');activity?.events.on('available',notifyActivity);
    const heartbeat=setInterval(()=>res.write(': keepalive\n\n'),15000);
-   res.on('close',()=>{clearInterval(heartbeat);index.events.off('available',notify);});res.write('event: ready\ndata: {}\n\n');return;
+   res.on('close',()=>{clearInterval(heartbeat);index.events.off('available',notify);activity?.events.off('available',notifyActivity);});res.write('event: ready\ndata: {}\n\n');return;
   }
   send(404,{error:'Route not found'});
  }catch(e){send(409,{error:e.message});}
 });
 let pending=null;const watcher=fs.watch(config.ledger,()=>{if(pending)return;pending=setTimeout(()=>{pending=null;try{index.refresh();}catch(e){console.error(JSON.stringify({event:'rail-source-error',message:e.message}));}},80);});
 server.listen(config.port,'127.0.0.1',()=>console.log(JSON.stringify({event:'listening',port:config.port,tip:index.tip,conformance_passed:gate.passed})));
-function stop(){watcher.close();clearTimeout(pending);server.closeAllConnections();server.close();}
+function stop(){watcher.close();clearTimeout(pending);activity?.close();server.closeAllConnections();server.close();}
 process.on('SIGTERM',stop);process.on('SIGINT',stop);

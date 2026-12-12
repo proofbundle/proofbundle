@@ -50959,17 +50959,32 @@ window.pb_agent_actions = (() => {
   }
   function set_pref(k, v) { prefs[k] = v; try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch { } apply_prefs(); }
   function status(t) { const el = by('aa-status'); if (el) { el.textContent = t; el.classList.remove('aa-error'); } }
+  let sources_inflight = null;
+  function refresh_sources() {
+    if (sources_inflight) return sources_inflight;
+    sources_inflight = (async () => {
+      const [agents, files] = await Promise.allSettled([json('/api/activity/agents'), json('/api/file-activity/sessions')]);
+      if (agents.status === 'fulfilled' && Array.isArray(agents.value?.agents)) st.agents = agents.value.agents;
+      if (files.status === 'fulfilled' && Array.isArray(files.value?.sessions)) st.file_sessions = files.value.sessions;
+      const sel = by('aa-target'); if (sel) {
+        const selected = st.target || sel.value || '';
+        let html = '<option value="">choose an agent or application</option>' +
+          st.agents.map(a => '<option value="agent:' + esc(a.agent_id) + '">' + esc(a.agent_id) + ' · ' + esc(a.provider) + '</option>').join('') +
+          st.file_sessions.map(s => '<option value="file:' + esc(s.session_id) + '">' + esc(s.application_id) + ' · ' + esc(s.format) + '</option>').join('');
+        if (selected && !st.agents.some(a => 'agent:' + a.agent_id === selected) && !st.file_sessions.some(s => 'file:' + s.session_id === selected))
+          html += '<option value="' + esc(selected) + '">' + esc(selected) + ' · source unavailable</option>';
+        if (sel.innerHTML !== html) sel.innerHTML = html;
+        sel.value = selected;
+      }
+      if (agents.status === 'rejected') failure('Agent catalog refresh', agents.reason);
+      else if (files.status === 'rejected') failure('Application catalog refresh', files.reason);
+      else if (!st.agents.length && !st.file_sessions.length) status('No activity sources are bound on this host.');
+    })().finally(() => { sources_inflight = null; });
+    return sources_inflight;
+  }
   async function start() {
-    if (st.started) return; st.started = true; apply_prefs();
-    const [agents, files] = await Promise.allSettled([json('/api/activity/agents'), json('/api/file-activity/sessions')]);
-    st.agents = agents.status === 'fulfilled' ? agents.value.agents : [];
-    st.file_sessions = files.status === 'fulfilled' ? files.value.sessions : [];
-    const sel = by('aa-target'); if (sel) {
-      sel.innerHTML = '<option value="">choose an agent or application</option>' +
-        st.agents.map(a => '<option value="agent:' + esc(a.agent_id) + '">' + esc(a.agent_id) + ' · ' + esc(a.provider) + '</option>').join('') +
-        st.file_sessions.map(s => '<option value="file:' + esc(s.session_id) + '">' + esc(s.application_id) + ' · ' + esc(s.format) + '</option>').join('');
-    }
-    if (!st.agents.length && !st.file_sessions.length) status(agents.status === 'rejected' ? 'Activity source not available on this host: ' + agents.reason.message : 'No activity sources are bound on this host.');
+    if (st.started) return refresh_sources(); st.started = true; apply_prefs();
+    await refresh_sources();
     subscribe();
     by('orch-lanes')?.addEventListener('click', e => { const n = e.target.closest('[data-orch-lane]')?.getAttribute('data-orch-lane'); if (n && st.agents.some(a => a.agent_id === n)) select('agent:' + n); });
   }
@@ -50977,7 +50992,8 @@ window.pb_agent_actions = (() => {
   let subscribing = null;
   function subscribe() {   // share the Orchestrator's /api/rail/events stream; it is created asynchronously, so wait briefly before opening one
     const kick = st.kick_fn || (st.kick_fn = () => { clearTimeout(st.kick); st.kick = setTimeout(() => { if (st.target) load_newer(); }, 250); });
-    const attach = (es, own) => { for (const n of ['activity-available', 'file-activity-available']) es.addEventListener(n, kick); st.stream = es; st.own = own; };
+    const ready = st.ready_fn || (st.ready_fn = () => { refresh_sources().catch(e => failure('Source catalog refresh', e)); });
+    const attach = (es, own) => { for (const n of ['activity-available', 'file-activity-available']) es.addEventListener(n, kick); es.addEventListener('ready', ready); st.stream = es; st.own = own; };
     if (st.stream && st.own && orch_events()) {   // the Orchestrator's stream now exists: use it and close ours
       try { st.stream.close(); } catch { } attach(orch_events(), false); return null;
     }
@@ -51143,7 +51159,7 @@ window.pb_agent_actions = (() => {
   const panel = document.getElementById('panel-orchestrator');
   if (panel) { const go = () => { if (panel.classList.contains('active')) { obs.disconnect(); start().catch(e => status('Activity start failed: ' + e.message)); } };
     const obs = new MutationObserver(go); obs.observe(panel, { attributes: true, attributeFilter: ['class'] }); go(); }
-  return { start, select, load_newer, load_earlier, set_pref, prefs, state: st };
+  return { start, refresh_sources, select, load_newer, load_earlier, set_pref, prefs, state: st };
 })();
 
 window.pb_live_rail=(()=>{

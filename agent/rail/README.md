@@ -106,6 +106,25 @@ records and read their own deliveries; verifier credentials can publish the
 verifier's signed records. The handler preserves the selected website verifier's
 identity and receipts and does not create a replacement verifier.
 
+`browser-message-relay.mjs` connects a website page to this loopback host through
+a private `MessageChannel`. Install `installLocalRelay` in the loopback iframe
+and `installParentRelay` in its HTTPS parent, supplying the same random nonce and
+the exact parent and local origins. The local installer receives the existing
+carrier credential; the parent installer receives no credential. Both ends
+check the permitted routes, query parameters and methods independently.
+
+The relay supports the conversation transport and the rail, agent activity and
+PB Files read routes above. It preserves request cancellation, caps JSON bodies
+and responses, and carries SSE notifications on the same port. Event streams
+reconnect after a disconnect with bounded backoff. Page exit or iframe navigation
+closes the port and restores the parent's original `fetch` and `EventSource`.
+Installation lasts for the current page lifetime; the module does not install a
+browser extension or provide a browser startup hook.
+
+`node --test test/unit/browser-message-relay.test.mjs` exercises the two origin
+and route boundaries, request/response transport, lifecycle cleanup, SSE origin
+and event filtering, and reconnect behavior with in-process browser fixtures.
+
 `node --test test/unit/rail-activity.test.mjs` checks call/result pairing,
 pagination, native identity binding, digest and channel refusal, large-output
 bounds, and a real SQLite write notification.

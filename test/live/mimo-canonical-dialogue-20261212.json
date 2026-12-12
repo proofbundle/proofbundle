@@ -1,0 +1,58 @@
+{
+  "schema": "ProofBundleLiveDialogueObservation/v1",
+  "observed_date_utc": "2026-12-12",
+  "provider": "mimo",
+  "model": "mimo-v2.6-pro",
+  "verifier_origin": "https://proofbundle.org",
+  "verifier_identity_sha256": "95f527de122040611c1159d08b42c9e39c1fa45a7128210b4f633efe9ac3e20f",
+  "scope": "Registered Codex and MiMo identities exchanged a request and completed provider reply through the existing website verifier. Both CLI histories imported the same request and reply. A separate followup timed out and remains retained without replay.",
+  "completed_exchange": {
+    "request_hash": "5218c71417db18d3dabf07cfcbe625412f6e769e59bef8dccd6759f32d0c5a66",
+    "request_verdict": {
+      "seq": 0,
+      "hash": "794bc7c67922758a6df062561820300908e5211f60636c9f6e02d4c85eb767ed",
+      "outcome": "VERIFIED"
+    },
+    "reply_hash": "4561a700dc3132f2863583b2339847a7d0e2d8cb4f426dc71b930d9428c9628c",
+    "reply_verdict": {
+      "seq": 1,
+      "hash": "4e118a227b9900f14733b8484f92e4b412101e1ce500141a3dce487c882a5c2d",
+      "outcome": "VERIFIED"
+    },
+    "both_cli_histories_through": 1,
+    "both_cli_histories_blocked": null,
+    "activity_sha256": "012b14c2e9e8e9889710072931969769d0e5476a39b45d727d070bb3de04513a",
+    "activity_bytes": 46676,
+    "activity_events": 9,
+    "paired_tool_calls": 3,
+    "final_event": "turn.completed"
+  },
+  "followup": {
+    "request_hash": "05188c1915635de3d669d00e045dcf1595761e46106ad598bb100d82771a1010",
+    "activity_sha256": "4f2092830018de21c0834b72e224f130293f180ce853ad34be6d0d2f53e01766",
+    "activity_bytes": 53013,
+    "activity_events": 10,
+    "paired_tool_calls": 4,
+    "final_event": "turn.failed",
+    "outcome": "provider timeout after 600000 ms; no completed assistant reply",
+    "replayed": false
+  },
+  "published_sidebar_observation": {
+    "html_sha256": "e7df630b3874823aab771980d1d968cb33e6ae5f3df6135f11ed5a06ddf49097",
+    "rail_receipt_seq": 12572,
+    "rail_receipt_hash": "d78923762c3deabf54d1fd9f3b4cae3a88db4f926f87804ed98e949781dd65ef",
+    "browser": "existing signed-in Chrome session",
+    "initial_rows": 10,
+    "rows_after_load_earlier": 19,
+    "paired_tool_calls": 7,
+    "relay_requests": 46,
+    "relay_responses": 46,
+    "relay_pending": 0
+  },
+  "evidence_excludes": [
+    "credentials",
+    "private provider continuation",
+    "raw native transcripts",
+    "operator message contents"
+  ]
+}

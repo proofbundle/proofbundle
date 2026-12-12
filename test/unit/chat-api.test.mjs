@@ -1,6 +1,8 @@
 // SIMULATED PROVIDER TESTS. Live DeepSeek and MiMo behavior remains UNVERIFIED.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { completeConversation, validateArguments, executeTool } from '../../agent/providers/chat-api.mjs';
 
 const job = { schema: 'PB-CONVERSATION-1', mode: 'verifier-restored',
@@ -99,7 +101,7 @@ test('interruption between tool calls prevents starting the remaining tools',asy
 
 test('MiMo Token Plan reads an owner-only credential file and uses the selected endpoint', async()=>{
  const fs=await import('node:fs/promises');
- const dir=await fs.mkdtemp('/mnt/pb-work/agent-tmp/codex/direct-provider-build/provider-credential-fixture-');
+ const dir=await fs.mkdtemp(join(tmpdir(),'provider-credential-fixture-'));
  const file=dir+'/credential';await fs.writeFile(file,'fixture-token-plan-key\n',{mode:0o600});
  const config={provider:'mimo',model:'mimo-v2.6-pro',base_url:'https://token-plan-sgp.xiaomimimo.com/v1',api_key_file:file};
  let calls=0;

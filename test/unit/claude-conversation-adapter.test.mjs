@@ -61,7 +61,9 @@ process.stdout.write(JSON.stringify({type:'result', subtype:'success', is_error:
 test('Claude Code adapter reports process exit status without copying provider stderr', () => {
   const root = mkdtempSync(join(tmpdir(), 'pb-claude-adapter-exit-'));
   const fixture = join(root, 'claude-fixture');
-  writeFileSync(fixture, '#!/bin/sh\nprintf "PRIVATE_PROVIDER_ERROR_SENTINEL" >&2\nexit 17\n', {flag:'wx',mode:0o700});
+  // Consume the input before exiting so this exercises exit handling rather
+  // than a platform-dependent EPIPE race while the parent writes stdin.
+  writeFileSync(fixture, '#!/usr/bin/env node\nrequire("node:fs").readFileSync(0);\nprocess.stderr.write("PRIVATE_PROVIDER_ERROR_SENTINEL");\nprocess.exitCode=17;\n', {flag:'wx',mode:0o700});
   const result=spawnSync(process.execPath,[adapter,fixture,root],{
     input:JSON.stringify({schema:'PB-CONVERSATION-1',mode:'verifier-restored',context:[],request:{text:'fixture'}}),encoding:'utf8'});
   assert.equal(result.status,1);assert.equal(result.stdout,'');

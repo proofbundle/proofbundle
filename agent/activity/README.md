@@ -44,6 +44,12 @@ restart. Existing offsets and pending batches remain intact; replacement paths,
 duplicate bindings and removal of active sources are refused. A launcher must
 provide a validated native-session binding. Preserve versioned manifest snapshots
 and atomically replace only the active pointer under the manifest writer's lock.
+When the manifest includes a canonical identity declaration, new rows retain its
+public packet hashes and signed receipt reference under `manifest_binding`, with
+a digest of that declaration. This preserves the manifest's provenance; the
+importer does not independently verify its signatures. Identity/session changes
+are refused, additive metadata updates preserve read offsets, and previous rows
+and retained batches keep their original provenance. Unknown fields are omitted.
 
 `activity_view.py` and `result_views.py` retain the established terminal renderer.
 They require Python Rich. Existing preferences remain in

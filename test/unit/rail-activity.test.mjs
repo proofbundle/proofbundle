@@ -95,3 +95,31 @@ test('existing SQLite write emits an event and the read-only viewer leaves store
     assert.equal(index.list().events.length,1);assert.equal(sha(fs.readFileSync(f.config.database)),before);
   } finally{index.close();f.db.close();}
 });
+
+test('provider status events retain public state and reject unsupported status payloads',()=>{
+  const f=fixture();
+  f.add(1,{type:'provider_status',status:'turn.started',thinking:'private'});
+  f.add(2,{type:'provider_status',status:'turn.failed',message:'Provider deadline reached'});
+  const index=f.open();
+  try {
+    assert.deepEqual(index.list({after:0}).events.map(x=>x.event),[
+      {type:'provider_status',status:'turn.started'},
+      {type:'provider_status',status:'turn.failed',message:'Provider deadline reached'},
+    ]);
+    f.add(3,{type:'provider_status',status:'thinking'});
+    assert.throws(()=>index.list({after:2}),/provider status rejected/);
+  } finally {index.close();f.db.close();}
+});
+
+test('database symlink observes writes to the real database WAL',async()=>{
+  const f=fixture();f.db.exec('PRAGMA journal_mode=WAL');
+  const aliases=path.join(f.dir,'aliases');fs.mkdirSync(aliases);
+  const alias=path.join(aliases,'memory.sqlite');fs.symlinkSync(f.config.database,alias);
+  f.config.database=alias;
+  const index=f.open({watch:true});
+  try {
+    const event=once(index.events,'available',{signal:AbortSignal.timeout(3000)});
+    f.add(1,{type:'function_call_output',call_id:'through-link',output:'new'});await event;
+    assert.equal(index.list().events[0].event.call_id,'through-link');
+  } finally {index.close();f.db.close();}
+});

@@ -33,8 +33,28 @@ function loadConfig(path) {
     'Provider actor must use the registered provider session');
   requireWire(c.dialogue_transport === undefined || ['historical', PQ_DIALOGUE].includes(c.dialogue_transport),
     'Unsupported dialogue transport');
+  if (c.canonical) {
+    requireWire(c.dialogue_transport === PQ_DIALOGUE, 'Canonical signer mode requires PQ dialogue');
+    requireWire(!c.signing_seed_file, 'Canonical signer mode must not configure a signing seed file');
+    requireWire(typeof c.canonical.identity === 'string' && c.canonical.identity === c.actor_id,
+      'Canonical identity must equal the configured actor id');
+    requireWire(typeof c.canonical.session_id === 'string' && c.canonical.session_id === c.actor_session_id,
+      'Canonical session must equal the configured actor session');
+    requireWire(typeof c.canonical.state_packet === 'string' && c.canonical.state_packet.length > 0,
+      'Canonical state packet path is required');
+    requireWire(/^[0-9a-f]{64}$/.test(c.canonical.ed25519_pub || ''),
+      'Canonical Ed25519 pin must be 32-byte lowercase hex');
+    requireWire(/^[0-9a-f]{64}$/.test(c.canonical.state_packet_sha256 || ''),
+      'Canonical admitted state packet digest must be 32-byte lowercase hex');
+    requireWire(typeof c.canonical.public_binding === 'string' && c.canonical.public_binding.length > 0,
+      'Canonical public binding path is required');
+    requireWire(isHash(c.canonical.public_binding_sha256), 'Canonical public binding SHA-256 pin is required');
+    c.canonical.state_packet = resolve(dirname(resolve(path)), c.canonical.state_packet);
+    c.canonical.public_binding = resolve(dirname(resolve(path)), c.canonical.public_binding);
+  }
   const receiveFile = c.dialogue_transport === PQ_DIALOGUE ? 'mlkem_receive_key_file' : 'receive_key_file';
-  for (const key of ['bus', 'database', 'signing_seed_file', receiveFile]) {
+  const requiredPaths = c.canonical ? ['bus', 'database', receiveFile] : ['bus', 'database', 'signing_seed_file', receiveFile];
+  for (const key of requiredPaths) {
     requireWire(typeof c[key] === 'string' && c[key].length > 0, 'Missing path: ' + key);
     c[key] = resolve(dirname(resolve(path)), c[key]);
   }
@@ -207,7 +227,7 @@ export class Conversation {
   }
 
   close() {
-    this.actor?.seed.fill(0);
+    if (this.actor?.seed) this.actor.seed.fill(0);
     this.actor?.receiveKey.fill(0);
     this.db?.close();
   }
@@ -434,7 +454,9 @@ export class Conversation {
     const [command, ...args] = c.provider.argv;
     let result;
     try {
-      const child = spawnSync(command, args, { input, timeout: 180000, maxBuffer: MAX_RECORD });
+      const timeoutMs = c.provider.timeout_ms ?? 180000;
+      requireWire(Number.isSafeInteger(timeoutMs) && timeoutMs >= 1000 && timeoutMs <= 960000, 'Provider timeout_ms must be 1000..960000');
+      const child = spawnSync(command, args, { input, timeout: timeoutMs, maxBuffer: MAX_RECORD });
       if (child.stdout?.length) {
         result = parse(child.stdout);
         if (result.activity) {
@@ -535,7 +557,7 @@ export async function main(args) {
       console.log(JSON.stringify(record));
       return 0;
     } finally {
-      actor.seed.fill(0);
+      if (actor.seed) actor.seed.fill(0);
       actor.receiveKey.fill(0);
     }
   }

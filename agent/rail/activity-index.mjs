@@ -13,6 +13,7 @@ const kinds = {
   function_call_output: ['type','call_id','output'],
   custom_tool_call_output: ['type','call_id','output'],
   message: ['type','role','channel','content','native_delivery'],
+  provider_status: ['type','status','message'],
 };
 
 function publicEvent(value) {
@@ -20,6 +21,10 @@ function publicEvent(value) {
     throw Error('Activity row is not a public event');
   if (value.channel && !['commentary','final'].includes(value.channel))
     throw Error('Activity channel rejected');
+  if (value.type === 'provider_status' &&
+      (!['turn.started','turn.completed','turn.failed','error'].includes(value.status) ||
+       Object.hasOwn(value,'message') && typeof value.message !== 'string'))
+    throw Error('Activity provider status rejected');
   if (value.type === 'message' &&
       (!['user','assistant'].includes(value.role) || !Array.isArray(value.content) ||
        value.content.some(block => block?.type !== 'text' || typeof block.text !== 'string')))
@@ -39,7 +44,7 @@ export function createActivityIndex({database,manifest},registry,{watch = true} 
   for (const entry of declared) {
     if (!Object.hasOwn(entry,'canonical_identity_id')) continue;
     const id = entry.canonical_identity_id, session = entry.session, provider = entry.provider;
-    if (!['codex','claude','cline'].includes(provider) || typeof session !== 'string' || !identifier.test(session) ||
+    if (!['codex','claude','cline','mimo'].includes(provider) || typeof session !== 'string' || !identifier.test(session) ||
         typeof id !== 'string' || !identifier.test(id) || !Object.hasOwn(registry,id) ||
         typeof entry.canonical_session_id !== 'string' || !identifier.test(entry.canonical_session_id) ||
         typeof entry.source !== 'string' || !path.isAbsolute(entry.source))
@@ -49,6 +54,9 @@ export function createActivityIndex({database,manifest},registry,{watch = true} 
     bindings.set(key,entry);
     agents.push({agent_id:id,provider,session_id:session});
   }
+  // SQLite writes beside the resolved database, including its WAL. Watching a
+  // symlink's containing directory would miss those writes.
+  database = fs.realpathSync(database);
   const db = new DatabaseSync(database,{readOnly:true});
   let watcher, pending;
   const events = new EventEmitter();

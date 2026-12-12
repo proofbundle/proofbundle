@@ -129,7 +129,9 @@ export async function completeConversation(job, config, options = {}) {
   if (new Set(names).size !== names.length) throw Error('Tool names must be unique');
   const rounds = config.max_tool_rounds ?? 16;
   if (!Number.isInteger(rounds) || rounds < 1 || rounds > 64) throw Error('Tool round limit must be 1..64');
-  const deadline = Date.now() + 150000;
+  const timeoutMs = config.timeout_ms ?? 150000;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 900000) throw Error('Provider timeout_ms must be 1000..900000');
+  const deadline = Date.now() + timeoutMs;
   const seenCalls = new Set();
   for (let round = 0; round < rounds; round++) {
   if (options.signal?.aborted) throw Error('Provider action interrupted');

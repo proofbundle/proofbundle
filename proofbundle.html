@@ -41245,7 +41245,7 @@ window.pb_act = (() => {
 
   <div class="card" id="pb-verifier-auto-card">
     <div class="card-title">Automatic verdicts and agent public keys</div>
-    <p>When a bus folder is chosen, <span class="mono">outbox/</span> is watched with FileSystemObserver where this browser has it, and each change is processed at once, so an agent waiting on its verdict needs no click. No timer runs in that mode. Where this browser has no FileSystemObserver, nothing runs by itself; the interval toggle below processes every N seconds while it is on, and it is off at every page load.</p>
+    <p>When a bus folder is chosen, <span class="mono">outbox/</span> is watched with FileSystemObserver where this browser has it, and each change is processed at once, so an agent waiting on its verdict needs no click. No timer runs in that mode. Where this browser has no FileSystemObserver, nothing runs by itself; the interval toggle below processes every N seconds while it is on, and remembers your choice and interval for this browser. Processing resumes when the selected folder is available.</p>
     <div><label class="label"><input type="checkbox" id="pb-verifier-auto-on" checked onchange="pb_verifier.set_observe(this.checked)"> Process when outbox/ changes (FileSystemObserver)</label></div>
     <div><label class="label"><input type="checkbox" id="pb-verifier-interval-on" onchange="pb_verifier.set_interval(this.checked)"> Process every <input type="number" id="pb-verifier-interval-s" value="10" min="2" max="3600" style="width:80px"> seconds (offered only where FileSystemObserver is absent or cannot observe the folder)</label></div>
     <div id="pb-verifier-auto-status" class="mono" style="margin-top:8px">mode: not attached</div>
@@ -50712,12 +50712,53 @@ window.pb_serverless_ledger=(()=>{
 </script>
 <script id="pb-bridge-workspace">
 /* One workspace and one cache for human receipts and developer evidence. */
+window.pb_live_rail=(()=>{
+ const encoder=new TextEncoder(),hash=b=>pb_core['crypto/sha256.mjs'].sha256hex(b);
+ const bytes=(s,n)=>{if(typeof s!=='string'||!new RegExp('^[a-f0-9]{'+n*2+'}$').test(s))throw Error('Invalid rail public encoding');return Uint8Array.from(s.match(/../g),x=>parseInt(x,16));};
+ function canonical(v){
+  if(v===null||typeof v==='boolean')return JSON.stringify(v);
+  if(typeof v==='number'){if(!Number.isSafeInteger(v)||Object.is(v,-0))throw Error('Invalid rail number');return String(v);}
+  if(typeof v==='string'){if(!v.isWellFormed())throw Error('Invalid Unicode');return JSON.stringify(v);}
+  if(Array.isArray(v))return '['+v.map(canonical).join(',')+']';
+  if(v&&Object.getPrototypeOf(v)===Object.prototype){const compare=(a,b)=>{const x=Array.from(a,c=>c.codePointAt(0)),y=Array.from(b,c=>c.codePointAt(0));for(let i=0;i<Math.min(x.length,y.length);i++)if(x[i]!==y[i])return x[i]-y[i];return x.length-y.length;};return '{'+Object.keys(v).sort(compare).map(k=>canonical(k)+':'+canonical(v[k])).join(',')+'}';}
+  throw Error('Invalid rail JSON');
+ }
+ let policy=null;
+ async function json(path){const response=await fetch(path,{cache:'no-store'});const value=await response.json();if(!response.ok)throw Error(value.error||'Rail request failed');return value;}
+ async function registry(){if(!policy)policy=await json('/api/rail/registry');return policy.registry;}
+ function verify(r,registered){
+  const entry=Object.hasOwn(registered,r.src)?registered[r.src]:null;
+  if(!entry||!Number.isSafeInteger(r.seq)||r.seq<1||!Array.isArray(r.sig)||r.alg?.sig!=='sig.ed25519.v1')throw Error('Rail signing identity rejected');
+  if(entry.mldsa65&&(!Number.isSafeInteger(entry.dual_from_seq)||entry.dual_from_seq<1))throw Error('PQ activation policy missing');
+  const sigs=new Map();for(const s of r.sig){if(s.lane!==r.src||sigs.has(s.alg)||!['sig.ed25519.v1','sig.ml-dsa-65.v1'].includes(s.alg))throw Error('Rail signature list rejected');sigs.set(s.alg,s);}
+  const preimage=encoder.encode(canonical(Object.fromEntries(Object.entries(r).filter(([k])=>!['hash','sig'].includes(k)))));
+  const ed=sigs.get('sig.ed25519.v1');if(!ed||ed.pub!==entry.ed25519||!pb_core['crypto/ed25519.mjs'].verify(bytes(ed.value,64),preimage,bytes(entry.ed25519,32)))throw Error('Rail Ed25519 signature rejected');
+  const pq=sigs.get('sig.ml-dsa-65.v1');
+  if(pq||r.alg.sig_pq!==undefined||entry.dual_from_seq!==undefined&&r.seq>=entry.dual_from_seq){if(!pq||pq.pub!==entry.mldsa65||r.alg.sig_pq!=='sig.ml-dsa-65.v1'||!pb_core['crypto/mldsa.mjs'].mldsa_verify(bytes(entry.mldsa65,1952),preimage,bytes(pq.value,3309),'ML-DSA-65'))throw Error('Rail ML-DSA-65 signature rejected');}
+  if(hash(encoder.encode(r.body))!==r.body_sha256||hash(encoder.encode(canonical(Object.fromEntries(Object.entries(r).filter(([k])=>k!=='hash')))))!==r.hash)throw Error('Rail record digest rejected');
+  return true;
+ }
+ async function load(after=-1,before=null){
+  const registered=await registry(),params=new URLSearchParams({limit:'100'});if(after>=0)params.set('after',String(after));if(before!==null)params.set('before',String(before));
+  const result=await json('/api/rail/messages?'+params);
+  const records=[];
+  for(const r of result.records){verify(r,registered);const encrypted=r.kind==='sealed-envelope';const body=encrypted?null:{text:r.body,kind:r.kind,in_reply_to:r.reply_to};
+   records.push({seq:r.seq,envelope_hash:r.hash,from:r.src,to:r.to,timestamp:r.ts,type:r.kind,subject:r.subject,reply_to:r.reply_to,body,encrypted,rail:r,
+    evidence:{raw_text:canonical(r),source:{id:'sha256:'+r.hash,kind:'signed rail record'},derivative:{body},claims:[{predicate:'Registered Ed25519 signature',result:'passed'},...(r.sig.some(s=>s.alg==='sig.ml-dsa-65.v1')?[{predicate:'Registered ML-DSA-65 signature',result:'passed'}]:[]),{predicate:'Record and body SHA-256',result:'passed'}],checks_passed:true}});
+  }
+  return {...result,records};
+ }
+ return {load,verify,canonical};
+})();
+
 window.pb_bridge_workspace=(()=>{
  const v=window.pb_bridge_evidence,by=id=>document.getElementById(id);
  const records=new Map(),participants=new Map(),checks=new Map(),actions=new Map(),checking_actions=new Set(),pending_drafts=new Map(),recovered_intents=new Map();
  const own_homebase_origin=location.origin==='http://127.0.0.1:8790';
- let layer='receipt',transport=own_homebase_origin?'homebase':'folder',cursor=-1,stream=null,inflight=null,refresh_queued_epoch=null,refresh_retry_timer=null,refresh_retry_delay=2000,selection=null,mounted=false,sending=false,ledger_history_boundary=null,view_generation=0;
+ let layer='receipt',transport=new URLSearchParams(location.search).get('source')==='rail'?'rail':own_homebase_origin?'homebase':'folder',cursor=-1,stream=null,inflight=null,refresh_queued_epoch=null,refresh_retry_timer=null,refresh_retry_delay=2000,selection=null,mounted=false,sending=false,ledger_history_boundary=null,view_generation=0;
  let endpoint=own_homebase_origin?location.origin:'',verifier=null,actor=null;
+ let conversation_endpoint=null;
+ const conversation_source=()=>transport==='folder'||transport==='endpoint';
  let local_unsubscribe=null,workspace_node=null;
  const status=t=>{if(by('bw-status'))by('bw-status').textContent=t;};
  const live_state=t=>{if(by('bw-live-state'))by('bw-live-state').textContent=t;};
@@ -50728,13 +50769,13 @@ window.pb_bridge_workspace=(()=>{
   const box=by('bw-participants'),select=by('bw-recipient'),chosen=select.value;box.replaceChildren();select.replaceChildren();
   const local=document.createElement('option');local.value='';local.textContent='Retain locally — no recipient';select.append(local);
   for(const a of participants.values()){
-   const button=document.createElement('button');button.className='btn btn-secondary';button.textContent=a.name.length>30?a.name.slice(0,18)+'…'+a.name.slice(-8):a.name;button.title=a.id+' · identity in a record or registry; online status and model reply not established';button.onclick=()=>{select.value=a.id;};box.append(button);
+   const button=document.createElement('button');button.className='btn btn-secondary';button.textContent=a.name.length>30?a.name.slice(0,18)+'…'+a.name.slice(-8):a.name;button.title=transport==='rail'?'Open latest message from '+a.id:a.id;button.onclick=()=>{if(transport==='rail'){const latest=[...records.values()].filter(r=>r.from===a.id).sort((x,y)=>x.seq-y.seq).at(-1);if(latest){latest.display.article.scrollIntoView({block:'center'});latest.display.article.tabIndex=-1;latest.display.article.focus({preventScroll:true});}}else select.value=a.id;};box.append(button);
    const option=document.createElement('option');option.value=a.id;option.textContent=a.name;select.append(option);
   }select.value=chosen;
  }
  function readable(record){
   const body=record.body;
-  if(typeof body?.text==='string')return body.text;
+  if(typeof body?.text==='string'){if(record.rail){try{const parsed=JSON.parse(body.text);if(parsed&&typeof parsed==='object')return JSON.stringify(parsed,null,2);}catch{}}return body.text;}
   if(record.type==='ack')return (record.evidence?.checks_passed?'Signed acknowledgment':'Acknowledgment claimed in the source listing')+' for message '+String(body?.ack_seq??'?')+'.';
   if(body?.schema?.includes('Handshake')){
    const echo=body.echo_nonce||body.echo_challenge||body.echo_return_challenge;
@@ -50746,6 +50787,7 @@ window.pb_bridge_workspace=(()=>{
   return body===null?'Encrypted message. Plaintext is not available in this view.':'Recorded event: '+String(body?.schema||body?.kind||record.type)+'. Inspect its source and derivative for the full fields.';
  }
  function check_label(record){
+  if(record.rail)return record.rail.sig.some(s=>s.alg==='sig.ml-dsa-65.v1')?'Ed25519 + ML-DSA-65 signatures checked':'Ed25519 signature checked';
   const evidence=record.evidence;
   if(!evidence)return 'Homebase listing; original unchecked in this client';
   const failed=(evidence.claims||[]).filter(claim=>claim.result==='failed').map(claim=>claim.predicate);
@@ -50755,16 +50797,18 @@ window.pb_bridge_workspace=(()=>{
   return 'Source signature and receipt checked';
  }
  function ledger_check_label(record){
+  if(record.rail)return check_label(record);
   if(!record.evidence)return 'Original unchecked here';
   if(!record.evidence.checks_passed)return 'Source check failed';
   return record.chain_link==='unresolved'?'Signature + receipt checked; earlier link outside window':'Signature + receipt checked';
  }
  function plaintext_label(record){
+  if(record.rail)return record.encrypted?' · encrypted for '+record.to.join(', '):'';
   if(!record.encrypted)return '';
   if(record.evidence?.derivative?.local_decryption_verified)return ' · plaintext authenticated with selected recipient key';
   return record.body===null?' · plaintext unavailable':' · displayed plaintext is homebase reported';
  }
- function source_label(record){return record.evidence?.source?.id?' · Original '+record.evidence.source.id:'';}
+ function source_label(record){if(record.rail)return '';return record.evidence?.source?.id?' · Original '+record.evidence.source.id:'';}
  function sequence_of(node){return Number(node.dataset.sequence.split(':')[0]);}
  function selecting_feed(feed){const selection=window.getSelection();return !!selection&&!selection.isCollapsed&&(feed.contains(selection.anchorNode)||feed.contains(selection.focusNode));}
  function insert_ordered(container,node){
@@ -50791,14 +50835,20 @@ window.pb_bridge_workspace=(()=>{
    status('Conflicting source records for sequence '+record.seq+'. Both are retained; no branch is selected automatically.');
   }
   if(records.has(id))return;record.id=id;records.set(id,record);
-  const a=participant(record.from);a.last_seq=record.seq;
+  const a=participant(record.from);a.last_seq=Math.max(a.last_seq??0,record.seq);
   const article=document.createElement('article');article.className='pb-room-message';article.dataset.sequence=id;
   const head=document.createElement('header'),name=document.createElement('b'),time=document.createElement('time'),kind=document.createElement('span');name.textContent=record.from;time.textContent=new Date(record.timestamp).toLocaleTimeString();time.title=record.timestamp;kind.textContent=String(record.body?.kind||record.type||'record');head.append(name,time,kind);
   const text=document.createElement('div');text.className='pb-room-text';text.textContent=readable(record);
   const foot=document.createElement('div');foot.className='pb-room-receipt';
   foot.textContent='Record #'+record.seq+' · '+check_label(record)+plaintext_label(record)+source_label(record);
   const inspect=document.createElement('button');inspect.className='btn btn-secondary';inspect.textContent='Inspect source + receipt';inspect.onclick=()=>select_record(id);
-  record.display={text,foot};article.append(head,text,foot,inspect);
+  record.display={text,foot,article};article.append(head);
+  if(record.rail){
+   if(typeof record.subject==='string'&&record.subject){const subject=document.createElement('h3');subject.className='pb-room-subject';subject.textContent=record.subject;article.append(subject);}
+   const route=document.createElement('div');route.className='pb-room-route';route.textContent='To: '+(Array.isArray(record.to)?record.to.join(', '):String(record.to||''));article.append(route);
+   if(Number.isSafeInteger(record.reply_to)&&record.reply_to>0){const reply=document.createElement('button');reply.className='btn btn-secondary pb-room-reply';reply.textContent='Reply to #'+record.reply_to;reply.dataset.replyTo=String(record.reply_to);reply.onclick=async()=>{const epoch=view_generation;try{let target=records.get(String(record.reply_to));if(!target){const data=await pb_live_rail.load(record.reply_to-1,record.reply_to+1);if(epoch!==view_generation)return;for(const item of data.records)add_card(item);target=records.get(String(record.reply_to));}if(target){target.display.article.scrollIntoView({block:'center'});target.display.article.tabIndex=-1;target.display.article.focus({preventScroll:true});}else status('Record #'+record.reply_to+' is outside the available signed rail history.');}catch(error){if(epoch===view_generation)status('Could not open reply #'+record.reply_to+': '+error.message);}};article.append(reply);}
+  }
+  article.append(text,foot,inspect);
   const feed=by('bw-feed');
   const at_newest=feed.scrollHeight-feed.scrollTop-feed.clientHeight<=80;
   const newer_than_visible=record.seq>=(feed.lastElementChild?sequence_of(feed.lastElementChild):-1);
@@ -50882,7 +50932,8 @@ window.pb_bridge_workspace=(()=>{
   const epoch=view_generation,base=endpoint;
   inflight=(async()=>{
    try{
-    if(transport==='folder'){await window.pb_folder_conversation?.refresh();return;}
+    if(conversation_source()){await window.pb_folder_conversation?.refresh();return;}
+    if(transport==='rail'){let more=true;while(more){const data=await pb_live_rail.load(cursor);if(epoch!==view_generation)return;for(const record of data.records)add_card(record);cursor=data.cursor;more=data.has_more&&data.records.length>0;status('Rail #'+data.tip+' · '+records.size+' messages loaded'+(data.issues.length?' · '+data.issues.length+' records held · '+[...new Set(data.issues.map(x=>x.reason))].join('; '):''));}render_participants();live_state('Connected · signed rail');return;}
     if(transport==='local'){await local_read(epoch);return;}
     if(transport==='packet'){status('Offline packets · no network transport');return;}
     let more=true;
@@ -50897,7 +50948,7 @@ window.pb_bridge_workspace=(()=>{
  }
  function unsubscribe(){stream?.close();stream=null;local_unsubscribe?.();local_unsubscribe=null;}
  function subscribe(){
-  unsubscribe();const epoch=view_generation;if(transport==='homebase'){
+  unsubscribe();const epoch=view_generation;if(transport==='rail'){stream=new EventSource('/api/rail/events');for(const event of ['ready','record-available'])stream.addEventListener(event,()=>{if(epoch===view_generation)void refresh();});stream.onerror=()=>{if(epoch===view_generation)live_state('Reconnecting · rail');};}else if(transport==='homebase'){
    live_state('Connecting to homebase…');
    stream=new EventSource(endpoint+'/api/events?after='+cursor);
    stream.addEventListener('record-available',()=>{if(epoch===view_generation)void refresh();});
@@ -50948,7 +50999,7 @@ window.pb_bridge_workspace=(()=>{
  }
  function reset_view(){
   view_generation++;records.clear();participants.clear();checks.clear();actions.clear();checking_actions.clear();pending_drafts.clear();recovered_intents.clear();selection=null;cursor=-1;ledger_history_boundary=null;
-  by('bw-feed').replaceChildren();by('bw-ledger-body').replaceChildren();by('bw-actions').textContent='Accepted, acknowledged and answered are separate states.';
+  by('bw-feed').replaceChildren();by('bw-ledger-body').replaceChildren();by('bw-actions').textContent='No outgoing messages in this session.';
   by('bw-count').textContent='No records loaded';by('bw-ledger-scope').textContent='Recent window; older retained sources may be available on demand.';
   by('bw-evidence-title').textContent='Original source and checks';by('bw-source').textContent='Select a message.';by('bw-derivative').textContent='';by('bw-claims').textContent='';by('bw-aibom-result').textContent='';
   by('bw-send-status').textContent='No message submitted in this source.';render_participants();
@@ -50958,15 +51009,20 @@ window.pb_bridge_workspace=(()=>{
  function update_choice_ui(){
   const choice=by('bw-transport').value;
   by('bw-homebase-setting').hidden=choice!=='homebase';by('bw-local-setting').hidden=choice!=='local';
-  by('bw-connect').textContent=choice==='folder'?'Choose bus folder':choice==='local'?(transport==='local'&&window.pb_serverless_ledger?.state().mode!=='disconnected'?'Change local folder':'Choose local folder'):choice==='homebase'?'Use homebase URL':'Use offline packets';
+  by('bw-connect').textContent=choice==='rail'?'Connect signed rail':choice==='endpoint'?'Connect local verifier':choice==='folder'?'Choose bus folder':choice==='local'?(transport==='local'&&window.pb_serverless_ledger?.state().mode!=='disconnected'?'Change local folder':'Choose local folder'):choice==='homebase'?'Use homebase URL':'Use offline packets';
   (choice==='homebase'?by('bw-connection-options'):by('bw-source-chooser')).append(by('bw-connect'));
-  by('bw-source-help').textContent=choice==='folder'?'Use the browser verifier with a shared local bus folder.':choice==='local'?'No server needed. Choose local folder; notifications update the timeline. Check for new records recovers missed changes.':choice==='homebase'?(own_homebase_origin&&endpoint===location.origin?'This page was opened from its local homebase. Message notifications use this origin; source checks appear per record.':'Optional homebase. Enter its URL under Connection options, then select Use homebase URL.'):'Offline files only. Importing or downloading a packet does not deliver it.';
+  by('bw-source-help').textContent=choice==='rail'?'Read the agent rail with registered sender signatures checked in this browser.':choice==='endpoint'?'Connect to the verifier at this application address.':choice==='folder'?'Use the browser verifier with a shared local bus folder.':choice==='local'?'No server needed. Choose local folder; notifications update the timeline. Check for new records recovers missed changes.':choice==='homebase'?(own_homebase_origin&&endpoint===location.origin?'This page was opened from its local homebase. Message notifications use this origin; source checks appear per record.':'Optional homebase. Enter its URL under Connection options, then select Use homebase URL.'):'Offline files only. Importing or downloading a packet does not deliver it.';
   if(choice==='homebase'&&transport!=='homebase')by('bw-connection-options').open=true;
  }
  function update_active_controls(){
-  workspace_node.toggleAttribute('data-folder-conversation',transport==='folder');
-  if(transport==='folder')window.pb_folder_conversation?.mount(workspace_node);
-  else if(by('pb-folder-conversation'))by('pb-folder-conversation').hidden=true;
+  workspace_node.toggleAttribute('data-folder-conversation',conversation_source());
+  by('bw-compose').hidden=transport==='rail';
+  by('bw-aibom').hidden=transport==='rail';
+  by('bw-sidebar-title').textContent=transport==='rail'?'Agents':'Message activity';
+  by('bw-actions').hidden=transport==='rail';by('bw-receipt-help').hidden=transport==='rail';
+  by('bw-actors').open=transport==='rail';
+  if(conversation_source())window.pb_folder_conversation?.mount(workspace_node,conversation_endpoint);
+  else window.pb_folder_conversation?.hide();
   const local_connected=transport==='local'&&window.pb_serverless_ledger?.state().mode!=='disconnected';
   by('bw-refresh').disabled=transport==='packet'||(transport==='local'&&!local_connected);
   by('bw-copy-folder').hidden=!local_connected;
@@ -50975,19 +51031,34 @@ window.pb_bridge_workspace=(()=>{
  async function change_transport(){
   if(sending){status('Submission in progress; wait for its receipt before changing sources.');return;}
   const previous=transport,next=by('bw-transport').value,next_endpoint=by('bw-endpoint').value.replace(/\/$/,'');
+  const source_status=by('bw-source-status');source_status.textContent='';
+  if(next==='rail'){unsubscribe();if(previous==='local')pb_serverless_ledger.disconnect();transport='rail';reset_view();update_choice_ui();update_active_controls();await refresh();subscribe();return;}
+  if(next==='endpoint'){
+   if(conversation_endpoint)return;
+   by('bw-connect').disabled=true;
+   try{
+    const candidate=await pb_verifier.open_conversation_endpoint();
+    if(by('bw-transport').value!==next)return;
+    unsubscribe();if(previous==='local')pb_serverless_ledger.disconnect();
+    conversation_endpoint=candidate;transport=next;reset_view();update_active_controls();
+   }catch(error){
+    by('bw-transport').value=previous;update_choice_ui();source_status.textContent=error.message;
+   }finally{by('bw-connect').disabled=false;}
+   return;
+  }
   if(next==='folder'){
    const chosen=await pb_verifier.choose();
    if(!chosen){by('bw-transport').value=previous;update_choice_ui();if(document.getElementById('pc-status'))document.getElementById('pc-status').textContent=pb_verifier.status_text();return;}
    unsubscribe();
    if(previous==='local')pb_serverless_ledger.disconnect();
-   transport='folder';reset_view();update_active_controls();return;
+   conversation_endpoint=null;transport='folder';reset_view();update_active_controls();return;
   }
   let directory_handle=null;
   if(next==='local')try{directory_handle=await window.showDirectoryPicker({id:'proofbundle-local-ledger',mode:'readwrite'});}
   catch(error){by('bw-transport').value=previous;update_choice_ui();status('Local folder selection ended: '+error.message+'. Current source remains connected.');return;}
   unsubscribe();
   if(previous==='local'&&next!=='local')window.pb_serverless_ledger?.disconnect?.();
-  transport=next;endpoint=next_endpoint;verifier=null;reset_view();
+  conversation_endpoint=null;transport=next;endpoint=next_endpoint;verifier=null;reset_view();
   if(transport==='local'){
    subscribe();
    try{
@@ -51009,6 +51080,7 @@ window.pb_bridge_workspace=(()=>{
    const ledger=by('bw-ledger-body'),oldest_visible=ledger.firstElementChild?sequence_of(ledger.firstElementChild):null;
    if(oldest_visible===null){status('No retained sequence is visible in this ledger window.');return;}
    ledger_history_boundary=oldest_visible;
+   if(transport==='rail'){const data=await pb_live_rail.load(-1,oldest_visible);if(epoch!==view_generation)return;for(const record of data.records)add_card(record);by('bw-ledger-scope').textContent=data.records.length?'Earlier rail records loaded.':'Beginning of available signed rail history.';return;}
    const cached=[...records.values()].filter(record=>record.seq<oldest_visible).sort((a,b)=>a.seq-b.seq||a.id.localeCompare(b.id)).slice(-100);
    if(cached.length){
     for(const record of cached){insert_ordered(ledger,record.display.ledger);while(ledger.children.length>300)ledger.lastElementChild.remove();}
@@ -51088,22 +51160,25 @@ window.pb_bridge_workspace=(()=>{
  }
  function mount(panel='chat'){
   const p=by('panel-'+panel),navigation=document.querySelector('[data-title="'+(panel==='chat'?'Conversations':'Bridge')+'"]');
-  if(mounted){p.replaceChildren(workspace_node);show_panel(panel);switch_tab(panel,navigation);return;}
+  if(mounted){p.replaceChildren(workspace_node);show_panel(panel);switch_tab(panel,navigation);
+   if(conversation_source())window.pb_folder_conversation?.mount(workspace_node,conversation_endpoint);
+   return;
+  }
   mounted=true;workspace_node=document.createElement('div');workspace_node.id='pb-agent-workspace';p.replaceChildren(workspace_node);
   workspace_node.innerHTML=`<header class="pb-conversation-heading"><div><div class="pb-conversation-kicker">PROOFBUNDLE</div><h2 id="bw-title">Agent messages</h2></div><div><button id="bw-receipt" class="btn btn-primary">Readable chat</button> <button id="bw-developer" class="btn btn-secondary">Original source + checks</button></div></header>
-  <div class="card" id="bw-connection-card"><div class="form-row" id="bw-source-chooser"><label>Read messages from <select id="bw-transport"><option value="folder">Browser folder verifier</option><option value="local">Native verifier ledger folder</option><option value="homebase">A homebase URL · optional</option><option value="packet">Offline signed files</option></select></label><label>Homebase URL <input id="bw-endpoint" value="${endpoint}"></label><label title="Optional exact local recipient ID. Only that recipient key is read for matching encrypted sources. Reconnect to change it.">Read encrypted messages for agent ID <input id="bw-decrypt-as" type="text" autocomplete="off" placeholder="optional recipient ID"></label><button id="bw-connect" class="btn btn-secondary">Choose local folder</button><button id="bw-refresh" class="btn btn-secondary">Check for new records</button><button id="bw-copy-folder" class="btn btn-secondary">Save checked readable copies to a folder</button><button id="bw-export" class="btn btn-secondary">Download loaded records and checks</button><label><input type="checkbox" id="bw-follow" checked> Follow newest messages</label></div><p id="bw-status" role="status">Choose a local bridge folder to begin.</p></div>
-  <div id="bw-participants" class="pb-participant-strip" aria-label="Observed or registered actor identities"></div><section id="bw-ledger-view" class="card" hidden><div class="form-row"><h3>Record ledger</h3><button id="bw-earlier" class="btn btn-secondary">Load 100 older records</button><button id="bw-latest" class="btn btn-secondary">Jump to newest</button><span id="bw-ledger-scope">Recent window; older retained sources may be available on demand.</span></div><div class="bw-ledger-scroll"><table class="bw-ledger-table"><thead><tr><th>Record #</th><th>Time</th><th>Actor named in source</th><th>Type</th><th>Source check</th><th>Readable excerpt</th></tr></thead><tbody id="bw-ledger-body"></tbody></table></div></section><div class="pb-room-layout"><section><div id="bw-feed" class="pb-room-feed" role="log" aria-live="polite" aria-label="Loaded agent chat; focus here and press Ctrl+A to select the loaded messages" tabindex="0"></div><p id="bw-count">No records loaded</p><form id="bw-compose"><label>Send to <select id="bw-recipient"></select></label><label>Sign as <span id="bw-actor">this browser's application identity</span></label><p class="algo-note">Messages from native agents use their own bridge identities. This composer signs only messages entered here.</p><textarea id="bw-text" rows="3" maxlength="8192" placeholder="Write a message or challenge…" required></textarea><div class="pb-room-controls"><label><input type="checkbox" id="bw-encrypt"> Encrypt for this recipient (classical transport)</label><button class="btn btn-primary" id="bw-send">Sign and queue locally</button></div><p id="bw-send-status" role="status">No message submitted.</p></form></section><aside class="card"><h3>What happened after sending</h3><div id="bw-actions">Accepted, acknowledged and answered are separate states.</div><details><summary>How message receipts work</summary><p>An identity alone does not establish that a process is available. A signed acknowledgment is different from a model reply. A readable view is derived from its retained original.</p></details></aside></div>
+  <div class="card" id="bw-connection-card"><div class="form-row" id="bw-source-chooser"><label>Read messages from <select id="bw-transport"><option value="rail">Signed agent rail</option><option value="folder">Browser folder verifier</option><option value="endpoint">Connected local verifier</option><option value="local">Native verifier ledger folder</option><option value="homebase">A homebase URL · optional</option><option value="packet">Offline signed files</option></select></label><label>Homebase URL <input id="bw-endpoint" value="${endpoint}"></label><label title="Optional exact local recipient ID. Only that recipient key is read for matching encrypted sources. Reconnect to change it.">Read encrypted messages for agent ID <input id="bw-decrypt-as" type="text" autocomplete="off" placeholder="optional recipient ID"></label><button id="bw-connect" class="btn btn-secondary">Choose local folder</button><button id="bw-refresh" class="btn btn-secondary">Check for new records</button><button id="bw-copy-folder" class="btn btn-secondary">Save checked readable copies to a folder</button><button id="bw-export" class="btn btn-secondary">Download loaded records and checks</button><label><input type="checkbox" id="bw-follow" checked> Follow newest messages</label></div><p id="bw-status" role="status">Choose a local bridge folder to begin.</p></div>
+  <div id="bw-participants" class="pb-participant-strip" aria-label="Observed or registered actor identities"></div><section id="bw-ledger-view" class="card" hidden><div class="form-row"><h3>Record ledger</h3><button id="bw-earlier" class="btn btn-secondary">Load 100 older records</button><button id="bw-latest" class="btn btn-secondary">Jump to newest</button><span id="bw-ledger-scope">Recent window; older retained sources may be available on demand.</span></div><div class="bw-ledger-scroll"><table class="bw-ledger-table"><thead><tr><th>Record #</th><th>Time</th><th>Actor named in source</th><th>Type</th><th>Source check</th><th>Readable excerpt</th></tr></thead><tbody id="bw-ledger-body"></tbody></table></div></section><div class="pb-room-layout"><section><div id="bw-feed" class="pb-room-feed" role="log" aria-live="polite" aria-label="Loaded agent chat; focus here and press Ctrl+A to select the loaded messages" tabindex="0"></div><p id="bw-count">No records loaded</p><form id="bw-compose"><label>Send to <select id="bw-recipient"></select></label><label>Sign as <span id="bw-actor">this browser's application identity</span></label><p class="algo-note">Messages from native agents use their own bridge identities. This composer signs only messages entered here.</p><textarea id="bw-text" rows="3" maxlength="8192" placeholder="Write a message or challenge…" required></textarea><div class="pb-room-controls"><label><input type="checkbox" id="bw-encrypt"> Encrypt for this recipient (classical transport)</label><button class="btn btn-primary" id="bw-send">Sign and queue locally</button></div><p id="bw-send-status" role="status">No message submitted.</p></form></section><aside class="card"><h3 id="bw-sidebar-title">Message activity</h3><div id="bw-actions">No outgoing messages in this session.</div><details id="bw-receipt-help"><summary>How message receipts work</summary><p>An identity alone does not establish that a process is available. A signed acknowledgment is different from a model reply. A readable view is derived from its retained original.</p></details></aside></div>
   <section id="bw-evidence" class="card" hidden><h3 id="bw-evidence-title">Original source and checks</h3><div class="bridge-workspace"><section><h4>Original source bytes</h4><pre id="bw-source" style="white-space:pre-wrap;word-break:break-word">Select a message.</pre></section><section><h4>Readable derivative</h4><pre id="bw-derivative" style="white-space:pre-wrap;word-break:break-word"></pre></section><section><h4>Checks, claims and limits</h4><pre id="bw-claims" style="white-space:pre-wrap;word-break:break-word"></pre></section></div><button id="bw-aibom" class="btn btn-secondary">Check selected agent's public AI-BOM</button><pre id="bw-aibom-result" style="white-space:pre-wrap"></pre></section>`;
   by('bw-endpoint').closest('label').id='bw-homebase-setting';by('bw-decrypt-as').closest('label').id='bw-local-setting';
   by('bw-transport').value=transport;
   const controls=by('bw-connect').closest('.form-row');
-  controls.insertAdjacentHTML('afterend','<p id="bw-source-help" class="algo-note"></p><details id="bw-file-actions"><summary>File options</summary><p>You can select and copy the readable messages on this page directly. Downloaded records cover only what this session loaded. Checked readable copies are derivatives in a separate folder; originals stay in the bridge folder.</p><button id="bw-import" class="btn btn-secondary">Import a signed record file</button><input type="file" id="bw-import-file" accept="application/json" hidden></details>');
+  controls.insertAdjacentHTML('afterend','<p id="bw-source-status" role="status"></p><p id="bw-source-help" class="algo-note"></p><details id="bw-file-actions"><summary>File options</summary><p>You can select and copy the readable messages on this page directly. Downloaded records cover only what this session loaded. Checked readable copies are derivatives in a separate folder; originals stay in the bridge folder.</p><button id="bw-import" class="btn btn-secondary">Import a signed record file</button><input type="file" id="bw-import-file" accept="application/json" hidden></details>');
   const connection_options=document.createElement('details');connection_options.id='bw-connection-options';connection_options.innerHTML='<summary>Connection options</summary>';
   connection_options.append(by('bw-source-help'),by('bw-homebase-setting'),by('bw-local-setting'),by('bw-refresh'));
   controls.after(connection_options);
   by('bw-file-actions').append(by('bw-copy-folder'),by('bw-export'));
   workspace_node.querySelector('.pb-conversation-heading').insertAdjacentHTML('afterend','<p id="bw-intro" class="algo-note">Retained bridge records appear here. Open a record to check its original source and receipt. <strong id="bw-live-state" role="status">Not connected</strong></p>');
-  const actors=document.createElement('details');actors.id='bw-actors';actors.innerHTML='<summary>Identities in records or registry · online status unknown</summary><p>These IDs are available for addressing. Being listed does not mean a model is online or has replied.</p>';
+  const actors=document.createElement('details');actors.id='bw-actors';actors.innerHTML='<summary>Participants</summary>';
   actors.append(by('bw-participants'));by('bw-actions').after(actors);actors.after(by('bw-file-actions'));
   by('bw-feed').insertAdjacentHTML('beforebegin','<div class="form-row"><h3>Message timeline</h3><button id="bw-copy-chat" class="btn btn-secondary" type="button">Copy loaded chat</button><button id="bw-save-chat" class="btn btn-secondary" type="button">Save visible chat as HTML</button></div><p id="bw-feed-empty" class="algo-note">No records are loaded yet. Choose a local folder or homebase above.</p>');
   const follow=by('bw-follow').closest('label');follow.title='Follows new messages only while you are at the bottom; reading older messages or selecting text keeps your place.';by('bw-save-chat').parentElement.append(follow);
@@ -54693,6 +54768,7 @@ window.pb_verifier=(()=>{
   busy=current;return current.result;
  }
  async function run(dir){
+  if(dir.conversation_endpoint)await check_endpoint_tip(dir);
   const k=await init(),pub=await publish(dir);
   const outbox=await dir.getDirectoryHandle('outbox',{create:true}),verdicts=await dir.getDirectoryHandle('verdicts',{create:true}),inbox=await dir.getDirectoryHandle('inbox',{create:true}),registry=await dir.getDirectoryHandle('registry',{create:true});
   const regs=await registered_agents(),items=[];let skipped=0;
@@ -54782,6 +54858,120 @@ window.pb_verifier=(()=>{
   if(canonical_json(identity)!==canonical_json(k.public))throw Error('The selected folder has a different verifier identity');
   check_conversation_signature(VERIFIER,identity,signatures,k);
   return k;
+ }
+ async function check_endpoint_tip(dir){
+  const tip=(await dget('state','verdict-tip'))||{seq:-1,hash:'genesis'};
+  const verdicts=await dir.getDirectoryHandle('verdicts');
+  if(tip.seq>=0){
+   const present=await read_text(verdicts,tip.seq+'.json');
+   if(present===null||chash(parse_native_json(present))!==tip.hash)
+    throw Error('Local endpoint does not carry this verifier’s committed history.');
+  }
+  if(await exists(verdicts,(tip.seq+1)+'.json'))throw Error('Local endpoint is ahead of this verifier’s committed history.');
+ }
+ async function open_conversation_endpoint(){
+  const api='/api/conversations/transport',events='/api/conversations/events';
+  if(!isSecureContext||!['https:','http:'].includes(location.protocol))
+   throw Error('Open the application at its authorized local endpoint.');
+  const existing=await identity_record(KEY_ID);
+  if(!existing?.public)throw Error('Open this application with its existing verifier identity.');
+  const expected=chash(existing.public),options={credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'};
+  async function request(body){
+   const response=await fetch(api,body===undefined?options:{...options,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   if(response.status===404&&body?.op==='read')throw new DOMException('Verifier record is unavailable','NotFoundError');
+   if(response.status===409&&body?.op==='append')throw Object.assign(Error('Verifier record already exists'),{code:'EXISTS'});
+   if(!response.ok)throw Error('Local verifier endpoint returned HTTP '+response.status);
+   if(body?.op==='append'){
+    if(response.status!==201&&(response.status!==200||parse_native_json(await response.text()).existing!==true))
+     throw Error('Local verifier record append was not confirmed.');
+    return;
+   }
+   return parse_native_json(await response.text());
+  }
+  const advertised=await request();
+  if(advertised?.schema!=='PB-CONVERSATION-TRANSPORT-1'||advertised.events!==events||advertised.verifier_sha256!==expected)
+   throw Error('The local endpoint does not match this browser’s existing verifier identity.');
+  const directories=new Set(['registry','dialogue-registry-v2','outbox','verdicts','inbox']);
+  const outbox_name=/^[A-Za-z0-9][A-Za-z0-9._-]{0,199}\.json$/;
+  const sequence=/^(0|[1-9][0-9]*)\.json$/;
+  function record(path,name){
+   const [collection,recipient]=path;
+   if(!collection){
+    if(name==='verifier.json')return {kind:'verifier'};
+    if(name===pq_file)return {kind:'capability'};
+   }
+   if(collection==='outbox'&&outbox_name.test(name))return {kind:'outbox',name};
+   const agent_id=name.slice(0,-5);
+   if(name.endsWith('.json')&&SAFE_ID.test(agent_id)){
+    if(collection==='registry')return {kind:'binding',agent_id};
+    if(collection===pq_registry)return {kind:'registration',agent_id};
+   }
+   if(sequence.test(name)&&Number.isSafeInteger(Number(agent_id))){
+    const seq=Number(agent_id);
+    if(collection==='verdicts')return {kind:'verdict',seq};
+    if(collection==='inbox'&&recipient)return {kind:'delivery',recipient,seq};
+   }
+   throw new DOMException('Unsupported local verifier record','NotSupportedError');
+  }
+  async function read(key){
+   const {bytes_b64u:encoded}=await request({op:'read',key});
+   const limit=key.kind==='activity'?16*1024*1024:4*1024*1024;
+   if(typeof encoded!=='string'||encoded.length>Math.ceil(limit*4/3)||!/^[A-Za-z0-9_-]*$/.test(encoded))
+    throw Error('Invalid local verifier record bytes.');
+   const bytes=b64u_decode(encoded);
+   if(bytes.length>limit||b64u_encode(bytes)!==encoded)throw Error('Invalid local verifier record bytes.');
+   return bytes;
+  }
+  function handle(name,key,bytes){
+   return {kind:'file',async getFile(){return new File([bytes??await read(key)],name);},async createWritable(){
+    let pending;
+    return {async write(text){
+     if(pending!==undefined||typeof text!=='string')throw Error('Local verifier records require one append of exact text.');
+     pending=utf8(text);
+    },async close(){
+     if(pending===undefined)throw Error('Empty local verifier append.');
+     await request({op:'append',key,bytes_b64u:b64u_encode(pending)});
+    }};
+   }};
+  }
+  function directory(path){
+   return {kind:'directory',conversation_endpoint:true,name:path.at(-1)||'Local verifier',async getDirectoryHandle(name){
+    if((!path.length&&directories.has(name))||(path.length===1&&path[0]==='inbox'&&SAFE_ID.test(name)))
+     return directory([...path,name]);
+    throw new DOMException('Unsupported local verifier directory','NotSupportedError');
+   },async getFileHandle(name,{create=false}={}){
+    const key=record(path,name);
+    return handle(name,key,create?undefined:await read(key));
+   },async *entries(){
+    const [parent,recipient]=path,collection=parent==='inbox'&&recipient?'deliveries':parent;
+    if(!['outbox','verdicts','deliveries'].includes(collection))throw Error('Unsupported local verifier collection.');
+    let cursor;
+    const visited=new Set(),names=new Set();
+    do{
+     const result=await request({op:'list',collection,recipient,cursor,limit:128});
+     if(!Array.isArray(result?.entries)||result.entries.length>128
+       ||!(result.next_cursor===null||typeof result.next_cursor==='string'&&result.next_cursor.length>0&&result.next_cursor.length<=256))
+      throw Error('Invalid local verifier record listing.');
+     for(const key of result.entries){
+      const name=key?.kind==='outbox'&&typeof key.name==='string'?key.name:key?.seq+'.json';
+      const expected=record(path,name);
+      if(canonical_json(key)!==canonical_json(expected)||names.has(name))throw Error('Invalid local verifier record listing.');
+      names.add(name);yield [name,handle(name,expected)];
+     }
+     cursor=result.next_cursor;
+     if(visited.has(cursor))throw Error('Local verifier record listing repeated its cursor.');
+     visited.add(cursor);
+    }while(cursor!==null);
+   }};
+  }
+  const dir=directory([]);
+  await conversation_bus(dir);
+  await check_endpoint_tip(dir);
+  const activity={name:'Local verifier',async getFileHandle(name){
+   if(!/^[a-f0-9]{64}\.jsonl$/.test(name))throw Error('Invalid provider activity request.');
+   return handle(name,{kind:'activity',request_hash:name.slice(0,-6)});
+  }};
+  return {dir,activity,events};
  }
  async function prepare_conversation_actor(dir,actor){
   return verifier_lock(async()=>{
@@ -54897,6 +55087,10 @@ window.pb_verifier=(()=>{
   if(!(await registered_agents()).get(agent_id)?.some(row=>row.session_id===session_id))
    throw Error('Register the provider public key for this exact session');
  }
+ async function registered_conversation_sessions(){
+  const registry=await registered_agents();
+  return Array.from(registry,([agent_id,rows])=>rows.map(({session_id})=>({agent_id,session_id}))).flat();
+ }
  async function send_conversation(dir,actor,body,observers){
   return verifier_lock(async()=>{
    if(!conversation_body(body)||body.role!=='user')throw Error('Invalid conversation input');
@@ -55006,8 +55200,23 @@ window.pb_verifier=(()=>{
     When a bus folder is attached (Choose bus folder, restore at load, or attach_folder), outbox/ is watched with FileSystemObserver
     where this browser has it; each batch of change records starts process(), and changes that arrive during a run start one more run
     after it. No timer runs in that mode. Where FileSystemObserver is absent or cannot observe the folder, nothing runs by itself: the
-    operator may switch on an interval toggle that processes every N seconds; it is off at every page load and is never stored. */
- const auto={observe:true,observe_failed:false,mode:'not attached',observer:null,interval_on:false,interval_s:10,timer:null,queued:false,running:null,runs:0,events:0,last:null,errors:[]};
+    operator may switch on an interval toggle that processes every N seconds; the choice and interval are retained in localStorage and restored when the selected folder is attached. */
+ const AUTO_SETTINGS_KEY='pb.verifier.auto-settings.v1';
+ function load_auto_settings(){
+  const defaults={observe:true,interval_on:false,interval_s:10};
+  try{
+   const text=localStorage.getItem(AUTO_SETTINGS_KEY);if(text===null)return defaults;
+   const value=JSON.parse(text);
+   if(!value||value.version!==1||typeof value.observe!=='boolean'||typeof value.interval_on!=='boolean'||!Number.isInteger(value.interval_s)||value.interval_s<2||value.interval_s>3600)throw new Error('Invalid saved automatic-processing settings');
+   return {observe:value.observe,interval_on:value.interval_on,interval_s:value.interval_s};
+  }catch(e){return {...defaults,settings_error:String(e&&e.message||e)};}
+ }
+ const saved_auto=load_auto_settings();
+ const auto={...saved_auto,observe_failed:false,mode:'not attached',observer:null,timer:null,queued:false,running:null,runs:0,events:0,last:null,errors:saved_auto.settings_error?[{at:new Date().toISOString(),reason:'settings',message:saved_auto.settings_error}]:[]};
+ function save_auto_settings(){
+  try{localStorage.setItem(AUTO_SETTINGS_KEY,JSON.stringify({version:1,observe:auto.observe,interval_on:auto.interval_on,interval_s:auto.interval_s}));return true;}
+  catch(e){auto.errors.push({at:new Date().toISOString(),reason:'settings',message:'Automatic-processing settings could not be saved: '+String(e&&e.message||e)});return false;}
+ }
  const fso_present=()=>typeof window.FileSystemObserver==='function';
  const interval_allowed=()=>!fso_present()||auto.observe_failed;
  function auto_render(){
@@ -55029,6 +55238,7 @@ window.pb_verifier=(()=>{
     if(!await can_write(dir)){auto.errors.push({at:new Date().toISOString(),reason,message:'write access to the bus folder is not granted; use Process now'});break;}
     try{
      r=await process(dir);auto.runs++;auto.last={reason,at:new Date().toISOString(),processed:r.processed,tip:r.verdict_tip.seq};
+     if(dir===bus&&r.processed===0)window.dispatchEvent(new Event('pb-folder-auto-check'));
      if(r.processed){const c={};for(const x of r.results)c[x.outcome]=(c[x.outcome]||0)+1;status('Automatic: processed '+r.processed+' · '+Object.entries(c).map(([o,n])=>o+' '+n).join(' · ')+' · verdict tip '+r.verdict_tip.seq);await list();}
     }catch(e){auto.errors.push({at:new Date().toISOString(),reason,message:String(e&&e.message||e)});status('Automatic processing stopped on an error: '+(e&&e.message||e));break;}
     reason='changes during the previous run';
@@ -55062,11 +55272,11 @@ window.pb_verifier=(()=>{
   if(auto.interval_on&&interval_allowed()){const s=auto.interval_s;auto.timer=setInterval(()=>{void kick('interval '+s+' s');},s*1000);auto.mode+=' · interval on, every '+s+' s';}
   auto_render();return auto_state();
  }
- function set_observe(on){auto.observe=!!on;return watch();}
+ function set_observe(on){auto.observe=!!on;save_auto_settings();return watch();}
  function set_interval(on,seconds){
   const s=Number(seconds??by('pb-verifier-interval-s')?.value??auto.interval_s);
   if(!Number.isFinite(s)||s<2||s>3600)throw new RangeError('interval must be 2..3600 seconds');
-  auto.interval_s=Math.round(s);auto.interval_on=!!on&&interval_allowed();return watch();
+  auto.interval_s=Math.round(s);auto.interval_on=!!on&&interval_allowed();save_auto_settings();return watch();
  }
  async function attach_folder(handle){
   if(!handle||handle.kind!=='directory')throw new TypeError('a FileSystemDirectoryHandle is required');
@@ -55118,7 +55328,7 @@ window.pb_verifier=(()=>{
  /* v12: anchor requests are signed like verdicts, under their own domain */
  async function sign_anchor_request(body){const k=await init(),b={...body,verifier_x25519_public_hex:k.public.x25519_public_hex};return {...b,signatures:await dual_sign('PB-ANCHOR-REQUEST-1',b)};}
  setTimeout(()=>{auto_render();void restore();},0);
- return {OUTCOMES,init,publish,process,prepare_conversation_actor,conversation_inbox,check_conversation_provider,send_conversation,classify_text:async(text)=>{const k=await init();const lineage=new Map((await dall('state')).filter(s=>s.id.startsWith('lineage:')).map(s=>[s.agent_id,s]));const r=classify(text,await registered_agents(),lineage,k);return {outcome:r.outcome,reasons:r.reasons};},connect_agent,verifier_document,choose,restore,reconnect,remembered_bus:()=>remembered_bus,process_now,list,verdict_rows,console_refresh,status_text:()=>by('pb-verifier-status')?.textContent||'',attach_folder,watch,kick,set_observe,set_interval,auto_state,register_agent_public,register_from_file,sign_anchor_request,bus_handle:()=>bus};
+ return {OUTCOMES,init,publish,process,prepare_conversation_actor,conversation_inbox,check_conversation_provider,registered_conversation_sessions,open_conversation_endpoint,send_conversation,classify_text:async(text)=>{const k=await init();const lineage=new Map((await dall('state')).filter(s=>s.id.startsWith('lineage:')).map(s=>[s.agent_id,s]));const r=classify(text,await registered_agents(),lineage,k);return {outcome:r.outcome,reasons:r.reasons};},connect_agent,verifier_document,choose,restore,reconnect,remembered_bus:()=>remembered_bus,process_now,list,verdict_rows,console_refresh,status_text:()=>by('pb-verifier-status')?.textContent||'',attach_folder,watch,kick,set_observe,set_interval,auto_state,register_agent_public,register_from_file,sign_anchor_request,bus_handle:()=>bus};
 })();
 
 </script>
@@ -55147,12 +55357,22 @@ window.pb_verifier=(()=>{
 #pb-folder-conversation .pc-inspector ul {list-style:none;margin:0 0 16px;padding:0}
 #pb-folder-conversation .pc-inspector li {display:flex;align-items:baseline;gap:7px;padding:4px 0}
 #pb-folder-conversation .pc-inspector li:before {content:'◇';color:var(--room-gold)}
+#pb-folder-conversation .pc-participant {min-width:0;overflow-wrap:anywhere}
+#pb-folder-conversation .pc-participant small {display:block;color:var(--room-quiet)}
+#pb-folder-conversation #pc-provider-manual {grid-column:1/-1}
+#pb-folder-conversation :is(#pc-provider-manual,#pc-provider-menu)[hidden] {display:none}
 #pb-folder-conversation :is(#pc-proof,#pc-head,#pc-status,.pb-room-receipt,time,#pc-folder,#pc-actor,#pc-issues) {font:12px/1.55 ui-monospace,monospace;color:var(--room-quiet);overflow-wrap:anywhere}
 #pb-folder-conversation #pc-messages {display:block;background:#12201c;border:1px solid var(--room-line);color:var(--room-quiet);border-radius:6px;min-height:110px;max-height:52vh;overflow:auto;padding:12px}
 #pb-folder-conversation .pb-room-message {background:var(--room-panel);border:0;border-left:3px solid #9ac8af;color:var(--room-ink);padding:12px;margin:0 0 9px;border-radius:3px}
 #pb-folder-conversation .pb-room-message[data-role="assistant"] {border-left-color:var(--room-gold)}
 #pb-folder-conversation .pb-room-message header {display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--room-ink)}
 #pb-folder-conversation .pb-room-text {padding:6px 0;color:var(--room-ink)}
+#pb-folder-conversation .pc-activity {margin-block:12px}
+#pb-folder-conversation .pc-event {border:1px solid var(--room-line);border-inline-start:3px solid var(--event-color);background:#12201c;border-radius:4px;margin-block:6px;padding:8px}
+#pb-folder-conversation .pc-activity pre {white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0;color:var(--room-ink)}
+#pb-folder-conversation .pc-event > header {justify-content:flex-start;align-items:baseline}
+#pb-folder-conversation .pc-event-id {color:var(--room-quiet);font:12px ui-monospace,monospace}
+#pb-folder-conversation #pc-activity-colors label {display:flex;justify-content:space-between;align-items:center;gap:6px;margin-block:4px}
 #pb-folder-conversation :is(textarea,input[type=text]) {background:#12201c;border:1px solid var(--room-line);color:var(--room-ink)}
 #pb-folder-conversation #pc-send {background:var(--room-gold);color:#20281e;border-color:var(--room-gold)}
 #pb-folder-conversation :focus-visible {outline:2px solid var(--room-gold);outline-offset:2px}
@@ -55162,12 +55382,38 @@ window.pb_verifier=(()=>{
 window.pb_folder_conversation=(()=>{
  const by=id=>document.getElementById('pc-'+id);
  const actor_key='pb.conversation.browser-actor',settings_key='pb.conversation.selected';
+ const resume_id='verifier-folder-conversation';
  function stored(key){
   try{return parse_native_json(localStorage.getItem(key)||'null');}
   catch{return null;}
  }
  let actor=stored(actor_key),selection=stored(settings_key),box=null,connected=null,reply=null,operation=false;
- const history=new Map();
+ const history=new Map(), activities=new Map(), live_activities=new Map();
+ const activity_sections=new WeakMap();
+ let live_dir=null,live_observer=null,live_refresh=Promise.resolve(),live_queued=null;
+ let network=null,notifications=null,network_ready=false,network_run=null,network_queued=false;
+ const source_dir=()=>network?.dir??pb_verifier.bus_handle();
+ let registrations=[];
+ const activity_schema='PB-PROVIDER-ACTIVITY-1', colors_key='pb.conversation.activity-colors';
+ const provider_names={codex:'Codex',deepseek:'DeepSeek',mimo:'MiMo'};
+ const activity_types={
+  'tool-call':['Tool call','#84c9af'],'tool-result':['Tool result','#a8c2f0'],
+  terminal:['Terminal','#ecc77c'],message:['Message','#c9a9e5'],
+  files:['File change','#93cbd9'],search:['Web search','#efaa9e'],lifecycle:['Provider status','#bdceba'],
+ };
+ // Keep this projection aligned with agent/provider-activity.mjs. A local trace is
+ // data, so do not expose fields from private or unknown provider events.
+ const item_fields={
+  command_execution:['command','aggregated_output','exit_code','status'],
+  mcp_tool_call:['server','tool','arguments','result','error','status'],
+  tool_call:['tool','arguments','result','error','status'],
+  file_change:['changes','status'],web_search:['query','action','status'],agent_message:['text'],
+ };
+ const lifecycle_fields={
+  'thread.started':['thread_id'],'turn.started':[],'turn.completed':[],
+  'turn.failed':['message'],error:['message'],
+ };
+ const activity_colors=stored(colors_key);
  let pending_refresh=Promise.resolve();
  const report=text=>{by('status').textContent=text;};
  function show_identity(){
@@ -55176,34 +55422,305 @@ window.pb_folder_conversation=(()=>{
   by('transport').disabled=!!actor;
   if(actor)by('transport').value=actor.dialogue_transport??'';
  }
+ const session_value=(agent_id,session_id)=>JSON.stringify([agent_id,session_id]);
+ function show_provider_options(){
+  const peers=registrations.filter(row=>row.agent_id!==actor?.agent_id).sort((a,b)=>
+   a.agent_id.localeCompare(b.agent_id)||a.session_id.localeCompare(b.session_id));
+  const picker=by('provider-choice'),chosen=session_value(by('provider').value,by('session').value);
+  picker.replaceChildren(new Option('Enter actor and session',''),...peers.map(({agent_id,session_id})=>
+   new Option(agent_id+' · '+session_id,session_value(agent_id,session_id))));
+  picker.value=Array.from(picker.options).some(option=>option.value===chosen)?chosen:'';
+  by('provider-menu').hidden=!peers.length;
+  by('provider-manual').hidden=!!picker.value;
+ }
+ async function refresh_registrations(){
+  const status=by('registry-status');
+  try{
+   registrations=await pb_verifier.registered_conversation_sessions();
+   status.textContent='';
+  }catch(error){
+   registrations=[];
+   status.textContent='Registered sessions unavailable · '+error.message;
+  }
+  show_provider_options();show_roster(room_messages());
+ }
  function show_bus(){
-  const folder=pb_verifier.bus_handle();
+  const folder=source_dir();
   if(folder!==connected){by('memory').replaceChildren();by('memory-file').value='';}
-  by('folder').textContent=folder?'Bus folder '+folder.name:'Choose the shared bus folder to open a conversation.';
-  by('reconnect').hidden=!!folder||!pb_verifier.remembered_bus();
+  by('folder').textContent=network?(network_ready?'Local verifier · notifications connected':'Local verifier · connecting notifications'):
+   folder?'Bus folder '+folder.name:'Choose the shared bus folder to open a conversation.';
+  by('reconnect').hidden=!!network||!!folder||!pb_verifier.remembered_bus();
   by('initialize').disabled=!folder;
   by('open').disabled=!folder||!actor;
   by('refresh').disabled=!connected;
   by('send').disabled=!connected||operation;
+  by('activity-choose').disabled=!connected||operation;
+  by('activity-choose').hidden=!!network;
+  by('activity-detach').hidden=!!network||!live_dir;
  }
  function set_reply(message,focus=false){
   reply=message;by('reply').textContent=message?'Replying to #'+message.seq+' · '+message.from:'';
   by('cancel-reply').hidden=!message;
   if(focus)by('text').focus();
  }
- function show_messages(){
+ function check_activity_header(activity,chosen,turn,live=false){
+  if(activity?.schema!==activity_schema||!Object.hasOwn(provider_names,activity.provider)||activity.conversation_id!==chosen.conversation_id
+    ||activity.agent_id!==chosen.agent_id||activity.agent_session_id!==chosen.agent_session_id
+    ||!turn||turn.body.role!=='user'||activity.request_hash!==turn.envelope_hash
+    ||((live||Object.hasOwn(activity,'request_seq')||Object.hasOwn(activity,'request_receipt_hash'))
+      &&(activity.request_seq!==turn.seq||activity.request_receipt_hash!==turn.verdict_hash)))
+   throw Error('Provider activity does not match a verified request in this conversation.');
+  const fields=['schema','provider','conversation_id','agent_id','agent_session_id','request_hash','request_seq','request_receipt_hash'];
+  if(!live)fields.push('events');
+  if(Object.keys(activity).some(key=>!fields.includes(key)))
+   throw Error('Invalid public provider activity package.');
+ }
+ function check_activity_event(event,seq){
+  if(!event||event.seq!==seq)throw Error('Provider activity sequence is invalid.');
+  let allowed;
+  if(['item.started','item.updated','item.completed'].includes(event.event_type)){
+   if(!Object.hasOwn(item_fields,event.item_type)||!(event.item_id===null||typeof event.item_id==='string'))
+    throw Error('Unknown public provider item.');
+   allowed=['item_type','item_id',...item_fields[event.item_type]];
+  }else{
+   if(!Object.hasOwn(lifecycle_fields,event.event_type))throw Error('Unknown public provider event.');
+   allowed=lifecycle_fields[event.event_type];
+  }
+  if(Object.keys(event).some(key=>key!=='seq'&&key!=='event_type'&&!allowed.includes(key)))
+   throw Error('Unexpected field in public provider activity.');
+ }
+ function read_activity(action,chosen,turns){
+  const {activity,request}=action,turn=turns.get(request?.envelope_hash);
+  if(!turn||turn.seq!==request.seq||turn.verdict_hash!==request.receipt_hash)
+   throw Error('Provider activity does not match a verified request in this conversation.');
+  check_activity_header(activity,chosen,turn);
+  if(!Array.isArray(activity.events))throw Error('Invalid public provider activity package.');
+  for(const [i,event] of activity.events.entries())check_activity_event(event,i+1);
+  return activity;
+ }
+ async function read_live(dir,chosen,turn,previous){
+  const name=turn.envelope_hash+'.jsonl';
+  let file;
+  try{file=await (await dir.getFileHandle(name)).getFile();}
+  catch(error){
+   if(error.name!=='NotFoundError')throw error;
+   if(previous)throw Error('Previously read activity file is missing.');
+   return null;
+  }
+  if(file.size>16*1024*1024)throw Error('Activity file exceeds 16 MiB.');
+  const bytes=new Uint8Array(await file.arrayBuffer()),end=bytes.lastIndexOf(10)+1;
+  const source=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes.subarray(0,end));
+  if(previous&&!source.startsWith(previous.source))throw Error('Activity records were changed or truncated.');
+  const prior_source=previous?.source??'';
+  if(source===prior_source)return previous;
+  const lines=source.slice(prior_source.length,-1).split('\n');
+  const header=previous?.header??parse_native_json(lines.shift());
+  check_activity_header(header,chosen,turn,true);
+  const before=previous?.activity.events??[];
+  const appended=lines.map((line,i)=>{
+   const event=parse_native_json(line);
+   check_activity_event(event,before.length+i+1);
+   return event;
+  });
+  return {source,header,activity:{...header,events:[...before,...appended]}};
+ }
+ function turn_in_room(turn,chosen){
+  return turn.body.conversation_id===chosen.conversation_id&&turn.body.agent_id===chosen.agent_id
+   &&turn.body.agent_session_id===chosen.agent_session_id;
+ }
+ function show_activity_status(message=''){
+  const status=by('activity-status');
+  const description=live_dir?live_dir.name+' · '+(live_observer||network_ready?'Watching for new activity':'Use Check for new turns to refresh activity'):'';
+  const text=[description,message].filter(Boolean).join(' · ');
+  if(status.textContent!==text)status.textContent=text;
+ }
+ function refresh_live(){
+  if(!live_dir||!connected)return live_refresh;
+  const dir=live_dir,folder=connected,chosen=selection;
+  if(live_queued?.dir===dir&&live_queued.folder===folder&&live_queued.chosen===chosen)return live_refresh;
+  const queued={dir,folder,chosen};live_queued=queued;
+  const current=()=>dir===live_dir&&folder===connected&&chosen===selection;
+  live_refresh=live_refresh.catch(()=>{}).then(async()=>{
+   if(live_queued===queued)live_queued=null;
+   if(!current())return;
+   const updates=new Map(),issues=[];
+   for(const turn of history.values()){
+    if(!turn_in_room(turn,chosen)||turn.body.role!=='user'||!/^[a-f0-9]{64}$/.test(turn.envelope_hash))continue;
+    const prior=live_activities.get(turn.envelope_hash);
+    try{
+     const next=await read_live(dir,chosen,turn,prior);
+     if(next&&next!==prior)updates.set(turn.envelope_hash,next);
+    }catch(error){issues.push('#'+turn.seq+' · '+error.message);}
+    if(!current())return;
+   }
+   if(!current())return;
+   for(const [hash,entry] of updates)live_activities.set(hash,entry);
+   if(updates.size)show_live_activity(updates);
+   show_activity_status(issues.join(' / '));
+  });
+  return live_refresh;
+ }
+ function detach_activity(){
+  live_observer?.disconnect();live_observer=null;live_dir=null;live_activities.clear();
+  show_activity_status();show_bus();
+ }
+ async function attach_activity(){
+  if(typeof window.showDirectoryPicker!=='function')throw Error('This browser cannot open a local activity folder.');
+  const folder=connected,chosen=selection;
+  let dir;
+  try{dir=await showDirectoryPicker({id:'proofbundle-provider-activity',mode:'read'});}
+  catch(error){if(error.name==='AbortError')return;throw error;}
+  if(!connected||folder!==connected||chosen!==selection)return;
+  if(await dir.isSameEntry(folder))throw Error('Choose the separate provider activity export folder.');
+  if(folder!==connected||chosen!==selection)return;
+  detach_activity();live_dir=dir;show_bus();show_messages();show_activity_status();
+  if(typeof window.FileSystemObserver==='function'){
+   let observer;
+   try{
+    observer=new FileSystemObserver(records=>{
+     if(observer!==live_observer)return;
+     if(records.some(record=>record.type==='errored')){observer.disconnect();live_observer=null;}
+     void refresh_live();
+    });
+    await observer.observe(dir);
+    if(dir===live_dir)live_observer=observer;
+    else observer.disconnect();
+   }catch{observer?.disconnect();}
+  }
+  await refresh_live();
+ }
+ function activity_details(label,value){
+  const details=document.createElement('details'), summary=document.createElement('summary'), pre=document.createElement('pre');
+  summary.textContent=label;
+  details.append(summary);
+  details.addEventListener('toggle',()=>{
+   if(details.open)show_activity_json(details,pre,typeof value==='function'?value():value);
+  });
+  return details;
+ }
+ function show_activity_json(details,pre,value){
+  pre.textContent=JSON.stringify(value,null,2);
+  if(!pre.isConnected)details.append(pre);
+ }
+ function render_activity(activity,live=false){
+  const section=document.createElement('div');
+  section.className='pc-activity';
+  const heading=document.createElement('b');
+  const provider=document.createElement('span');
+  const source=live?(network?'Live local verifier':'Live local file'):'Local trace';
+  heading.textContent='Provider activity · '+source;
+  provider.textContent=' · '+provider_names[activity.provider];
+  const state={live,activity:null,calls:new Map()};
+  state.json=activity_details('Activity JSON',()=>state.activity);
+  section.append(heading,provider,state.json);activity_sections.set(section,state);
+  extend_activity(section,activity);
+  return section;
+ }
+ function extend_activity(section,activity){
+  const state=activity_sections.get(section),start=state.activity?.events.length??0;
+  state.activity=activity;
+  const raw=state.json.querySelector('pre');
+  if(state.json.open&&raw)show_activity_json(state.json,raw,activity);
+  const calls=state.calls;
+  for(const event of activity.events.slice(start)){
+   const kind=event.item_type==='mcp_tool_call'||event.item_type==='tool_call'
+    ?(event.event_type==='item.started'?'tool-call':'tool-result')
+    :({command_execution:'terminal',agent_message:'message',file_change:'files',web_search:'search'})[event.item_type]??'lifecycle';
+   const card=document.createElement('section'), title=document.createElement('header'), label=document.createElement('b');
+   card.className='pc-event';card.dataset.kind=kind;card.dataset.eventSequence=String(event.seq);card.tabIndex=-1;
+   card.style.setProperty('--event-color','var(--pc-activity-'+kind+')');
+   const subject=kind==='tool-call'||kind==='tool-result'
+    ?[event.server,event.tool].filter(text=>typeof text==='string'&&text).join(' / '):'';
+   label.textContent=(event.item_type==='mcp_tool_call'?'MCP ':'')+activity_types[kind][0]+(subject?' · '+subject:'');
+   const identifier=document.createElement('span');
+   identifier.className='pc-event-id';
+   const status=typeof event.status==='string'?event.status:event.event_type;
+   identifier.textContent='#'+event.seq+' · '+status+(Number.isInteger(event.exit_code)?' · exit '+event.exit_code:'');
+   title.append(label,identifier);card.append(title);
+   const key=event.item_id==null?null:JSON.stringify([event.item_type,event.item_id]);
+   if(key!==null&&event.event_type==='item.started'&&!calls.has(key))calls.set(key,card);
+   const call=key===null?null:calls.get(key);
+   if(call&&call!==card){
+    const link=document.createElement('button');
+    link.type='button';link.className='btn btn-secondary btn-sm';
+    link.textContent='Go to #'+call.dataset.eventSequence;
+    link.setAttribute('aria-label','Go to starting event '+call.dataset.eventSequence);
+    link.onclick=()=>{call.scrollIntoView({block:'nearest'});call.focus({preventScroll:true});};
+    title.append(link);
+   }
+   for(const value of [event.command,event.aggregated_output,event.text,event.query,event.message]){
+    if(typeof value!=='string'||!value)continue;
+    const pre=document.createElement('pre');pre.textContent=value;card.append(pre);
+   }
+   if(Object.hasOwn(event,'arguments'))card.append(activity_details('Arguments',event.arguments));
+   if(Object.hasOwn(event,'result'))card.append(activity_details('Result',event.result));
+   if(Object.hasOwn(event,'error'))card.append(activity_details('Error',event.error));
+   if(Object.hasOwn(event,'changes'))card.append(activity_details('Changes',event.changes));
+   card.append(activity_details('Event JSON',event));section.append(card);
+  }
+ }
+ function show_live_activity(updates){
   const feed=by('messages'),follow=feed.scrollHeight-feed.scrollTop-feed.clientHeight<70;
-  const messages=[...history.values()].filter(turn=>turn.body.conversation_id===selection.conversation_id
-   &&turn.body.agent_id===selection.agent_id&&turn.body.agent_session_id===selection.agent_session_id).sort((a,b)=>a.seq-b.seq);
-  const by_hash=new Map(messages.map(turn=>[turn.envelope_hash,turn]));
+  for(const card of feed.children){
+   const entry=updates.get(card.dataset.envelopeHash);
+   if(!entry)continue;
+   const section=card.querySelector('.pc-activity');
+   if(section&&activity_sections.get(section).live)extend_activity(section,entry.activity);
+   else{
+    section?.remove();card.append(render_activity(entry.activity,true));
+   }
+  }
+  by('activity-colors').hidden=!(activities.size||live_activities.size);
+  if(follow)feed.scrollTop=feed.scrollHeight;
+ }
+ function mount_activity_colors(){
+  const inputs=by('activity-colors');
+  for(const [kind,[name,fallback]] of Object.entries(activity_types)){
+   const label=document.createElement('label'), input=document.createElement('input');
+   input.type='color';
+   const previous=activity_colors?.[kind];
+   input.value=typeof previous==='string'&&/^#[a-f0-9]{6}$/i.test(previous)?previous:fallback;
+   input.dataset.kind=kind;
+   box.style.setProperty('--pc-activity-'+kind,input.value);
+   input.oninput=()=>{
+    box.style.setProperty('--pc-activity-'+kind,input.value);
+    const colors=Object.fromEntries(Array.from(inputs.querySelectorAll('input'),field=>[field.dataset.kind,field.value]));
+    try{localStorage.setItem(colors_key,JSON.stringify(colors));}catch{}
+   };
+   label.append(name,input);inputs.append(label);
+  }
+ }
+ function room_messages(){
+  return selection?[...history.values()].filter(turn=>turn_in_room(turn,selection)).sort((a,b)=>a.seq-b.seq):[];
+ }
+ function show_roster(messages){
+  const list=by('roster');
+  if(!connected||!selection){
+   const row=document.createElement('li');row.textContent='Open a room to see its participants.';list.replaceChildren(row);return;
+  }
+  const recent=new Map(messages.map(turn=>[turn.from,turn.seq]));
   const participants=new Set([actor?.agent_id,selection.agent_id,...selection.observers,...messages.map(turn=>turn.from)].filter(Boolean));
-  by('roster').replaceChildren(...Array.from(participants,name=>{
-   const row=document.createElement('li');row.textContent=name;return row;
+  list.replaceChildren(...Array.from(participants,name=>{
+   const row=document.createElement('li'),contents=document.createElement('span'),detail=document.createElement('small');
+   contents.className='pc-participant';contents.textContent=name;
+   const role=name===actor?.agent_id?'Browser':name===selection.agent_id?'Provider':selection.observers.includes(name)?'Observer':'Participant';
+   const exact=name===actor?.agent_id?actor.session_id:name===selection.agent_id?selection.agent_session_id:null;
+   const sessions=registrations.filter(record=>record.agent_id===name&&(!exact||record.session_id===exact));
+   const identity=sessions.length===1?'Registered session '+sessions[0].session_id:
+    sessions.length>1?sessions.length+' registered sessions':'No matching local registration';
+   detail.textContent=[role,identity,recent.has(name)?'Latest verified message #'+recent.get(name):''].filter(Boolean).join(' · ');
+   contents.append(detail);row.append(contents);return row;
   }));
+ }
+ function show_messages(){
+  by('activity-colors').hidden=!(activities.size||live_activities.size);
+  const feed=by('messages'),follow=feed.scrollHeight-feed.scrollTop-feed.clientHeight<70;
+  const messages=room_messages(),by_hash=new Map(messages.map(turn=>[turn.envelope_hash,turn]));
+  show_roster(messages);
   by('head').textContent=messages.length?'Latest verified turn #'+messages[messages.length-1].seq:'Awaiting a verified turn.';
   const cards=messages.map(turn=>{
    const card=document.createElement('article');card.className='pb-room-message';card.dataset.sequence=String(turn.seq);
-   card.dataset.role=turn.body.role;
+   card.dataset.role=turn.body.role;card.dataset.envelopeHash=turn.envelope_hash;
    const heading=document.createElement('header'),who=document.createElement('b'),time=document.createElement('time');
    who.textContent='#'+turn.seq+' · '+turn.body.role+' · '+turn.from;
    time.dateTime=turn.timestamp;time.textContent=new Date(turn.timestamp).toLocaleString();heading.append(who,time);
@@ -55224,7 +55741,10 @@ window.pb_folder_conversation=(()=>{
    details.addEventListener('toggle',()=>{if(details.open)by('proof').textContent=proof.textContent;});
    const respond=document.createElement('button');respond.type='button';respond.className='btn btn-secondary btn-sm';
    respond.textContent='Reply';respond.onclick=()=>set_reply(turn,true);
-   card.append(heading,text,receipt,details,respond);return card;
+   card.append(heading,text,receipt,details,respond);
+   const live=live_activities.get(turn.envelope_hash),activity=live?.activity??activities.get(turn.envelope_hash);
+   if(activity)card.append(render_activity(activity,!!live));
+   return card;
   });
   if(cards.length)feed.replaceChildren(...cards);
   else feed.textContent='No verified turns for this conversation yet.';
@@ -55240,6 +55760,7 @@ window.pb_folder_conversation=(()=>{
    for(const turn of messages)history.set(turn.seq+'.json',turn);
    if(messages.length||!by('messages').children.length)show_messages();
    by('issues').textContent=errors.length?errors.length+' inbox file(s) unavailable · '+errors[0].file+' · '+errors[0].message:'';
+   await refresh_live();
   });
   return pending_refresh;
  }
@@ -55251,7 +55772,7 @@ window.pb_folder_conversation=(()=>{
   finally{operation=false;show_bus();}
  }
  async function initialize(){
-  const dir=pb_verifier.bus_handle();
+  const dir=source_dir();
   if(!dir)throw Error('Choose the shared bus folder first');
   await pb_local_identity.identity();
   if(!await pb_local_identity.custody_persistent()&&!await pb_local_identity.keep())throw Error('Keep the browser signing key to restore this conversation');
@@ -55262,30 +55783,80 @@ window.pb_folder_conversation=(()=>{
    localStorage.setItem(actor_key,canonical_json(next));actor=next;
   }
   await pb_verifier.prepare_conversation_actor(dir,actor);
-  show_identity();report('Browser registration and receive key are ready.');
+  show_identity();await refresh_registrations();report('Browser registration and receive key are ready.');
+ }
+ async function save_room(dir,next){
+  await pb_local_identity.put('folders',{id:resume_id,handle:dir,actor_id:actor.agent_id,
+   actor_session_id:actor.session_id,selection:next});
+ }
+ async function previous_room(){
+  const db=await pb_local_identity.database;
+  return new Promise((resolve,reject)=>{
+   const request=db.transaction('folders').objectStore('folders').get(resume_id);
+   request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+  });
+ }
+ function enter_room(dir,next){
+  selection=next;connected=dir;history.clear();activities.clear();live_activities.clear();
+  if(network?.dir===dir)live_dir=network.activity;
+  by('memory').replaceChildren();by('memory-file').value='';
+  by('proof').textContent='Select a receipt in the conversation.';
+  set_reply(null);show_messages();show_activity_status();
+ }
+ function opened_room(label,next){
+  by('setup').open=false;report(label+' · '+next.conversation_id+' · '+next.agent_id+' · '+next.agent_session_id);
+ }
+ async function restore_room(){
+  if(network)return;
+  const dir=pb_verifier.bus_handle(),next=selection;
+  if(!dir||dir!==pb_verifier.remembered_bus()||!actor||!next||connected||operation||box.hidden)return;
+  try{
+   const saved=await previous_room();
+   if(saved?.actor_id!==actor.agent_id||saved.actor_session_id!==actor.session_id
+     ||canonical_json(saved.selection)!==canonical_json(next)||!await saved.handle?.isSameEntry(dir))return;
+  }catch(error){report('Conversation resume unavailable · '+error.message);return;}
+  await busy(async()=>{
+   if(dir!==pb_verifier.bus_handle()||selection!==next||connected||box.hidden)return;
+   await pb_verifier.check_conversation_provider(next.agent_id,next.agent_session_id);
+   if(dir!==pb_verifier.bus_handle()||selection!==next||connected||box.hidden)return;
+   enter_room(dir,next);
+   try{await refresh();}
+   catch(error){
+    if(connected===dir&&selection===next){connected=null;show_messages();}
+    throw error;
+   }
+   if(connected===dir&&selection===next)opened_room('Restored',next);
+  });
  }
  async function open(event){
   event.preventDefault();
   await busy(async()=>{
-   const dir=pb_verifier.bus_handle();
+   const dir=source_dir();
    if(!dir||!actor)throw Error('Choose the bus folder and initialize the browser identity');
    const next={conversation_id:by('conversation').value.trim(),agent_id:by('provider').value.trim(),
     agent_session_id:by('session').value.trim(),observers:by('observers').value.split(/[\s,]+/).filter(Boolean)};
    if(!next.conversation_id||!next.agent_id||!next.agent_session_id)throw Error('Enter a conversation ID, provider actor and session');
    await pb_verifier.prepare_conversation_actor(dir,actor);
    await pb_verifier.check_conversation_provider(next.agent_id,next.agent_session_id);
-   if(dir!==pb_verifier.bus_handle())throw Error('The bus folder changed while opening the conversation');
+   if(dir!==source_dir())throw Error('The verifier source changed while opening the conversation');
    localStorage.setItem(settings_key,canonical_json(next));
-   selection=next;connected=dir;history.clear();by('memory').replaceChildren();by('memory-file').value='';by('proof').textContent='Select a receipt in the conversation.';set_reply(null);show_messages();
-   await pb_verifier.process(dir);
-   await refresh();by('setup').open=false;report('Open · '+next.conversation_id+' · '+next.agent_id+' · '+next.agent_session_id);
+   enter_room(dir,next);
+   try{await pb_verifier.process(dir);await refresh();}
+   catch(error){
+    if(network?.dir===dir&&connected===dir&&selection===next)clear_room();
+    throw error;
+   }
+   if(connected!==dir||selection!==next)return;
+   opened_room('Open',next);
+   if(!network)try{await save_room(dir,next);}
+   catch(error){report(by('status').textContent+' · Resume could not be saved');}
   });
  }
  async function send(event){
   event.preventDefault();
   await busy(async()=>{
    const dir=connected,chosen=selection,text=by('text').value;
-   if(!dir||dir!==pb_verifier.bus_handle())throw Error('Open the conversation in the selected folder');
+   if(!dir||dir!==source_dir())throw Error('Open the conversation in the selected verifier');
    if(!text.trim()||new TextEncoder().encode(text).length>8192)throw Error('Enter a message of up to 8192 UTF-8 bytes');
    const body={schema:'PB-CONVERSATION-1',conversation_id:chosen.conversation_id,agent_id:chosen.agent_id,
     agent_session_id:chosen.agent_session_id,role:'user',text,reply_to:reply?.envelope_hash??null,continuation:null};
@@ -55299,8 +55870,41 @@ window.pb_folder_conversation=(()=>{
    else report('Signed input retained · '+sent.envelope_hash+' · delivery unavailable');
   });
  }
- function mount(workspace){
-  if(box){box.hidden=false;show_bus();return;}
+ function network_refresh(){
+  const dir=network?.dir;
+  if(!dir||connected!==dir)return;
+  if(network_run){network_queued=true;return;}
+  network_run=(async()=>{
+   do{
+    network_queued=false;
+    await pb_verifier.process(dir);
+    if(connected===dir)await refresh();
+   }while(network_queued&&connected===dir);
+  })().catch(error=>{if(connected===dir)report(error.message);}).finally(()=>{
+   network_run=null;
+   if(network_queued)network_refresh();
+  });
+ }
+ function clear_room(){
+  connected=null;history.clear();activities.clear();detach_activity();by('activity-colors').hidden=true;
+  set_reply(null);by('setup').open=true;by('messages').textContent='Open a conversation in the selected verifier.';
+  by('issues').textContent='';show_roster([]);
+ }
+ function set_network(next){
+  if(next===network)return;
+  notifications?.close();notifications=null;network_ready=false;network=next;
+  clear_room();
+  if(!next||typeof EventSource!=='function')return;
+  const stream=new EventSource(next.events);notifications=stream;
+  const changed=event=>{if(notifications===stream&&(!event||event.origin===location.origin))network_refresh();};
+  stream.addEventListener('records-available',changed);
+  stream.addEventListener('resync-required',changed);
+  stream.onopen=()=>{if(notifications===stream){network_ready=true;show_bus();show_activity_status();changed();}};
+  stream.onerror=()=>{if(notifications===stream){network_ready=false;show_bus();show_activity_status();}};
+ }
+ function hide(){if(box){set_network(null);box.hidden=true;}}
+ function mount(workspace,source=null){
+  if(box){box.hidden=false;set_network(source);show_bus();void refresh_registrations();void restore_room();return;}
   box=document.createElement('section');box.id='pb-folder-conversation';
   box.innerHTML=`<div class="pc-mast"><span class="pc-emblem" aria-hidden="true">✥</span><h2>Conversation room</h2></div>
   <details id="pc-setup" class="card" open>
@@ -55312,11 +55916,15 @@ window.pb_folder_conversation=(()=>{
    <div class="btn-row"><button id="pc-initialize" class="btn btn-secondary" type="button">Initialize browser identity</button>
    <button id="pc-registration" class="btn btn-secondary" type="button">Download browser registration</button></div>
    <label class="label">Register peer public keys <input id="pc-register" type="file" accept=".json,application/json" multiple></label>
+   <p id="pc-registry-status" role="status"></p>
    <form id="pc-select">
     <div class="form-grid">
      <label>Conversation ID <input id="pc-conversation" type="text" maxlength="160" required></label>
-     <label>Provider actor <input id="pc-provider" type="text" maxlength="160" required></label>
-     <label>Provider session <input id="pc-session" type="text" maxlength="160" required></label>
+     <label id="pc-provider-menu" hidden>Registered provider session <select id="pc-provider-choice"></select></label>
+     <div id="pc-provider-manual" class="form-grid">
+      <label>Provider actor <input id="pc-provider" type="text" maxlength="160" required></label>
+      <label>Provider session <input id="pc-session" type="text" maxlength="160" required></label>
+     </div>
      <label>Other observing actors <input id="pc-observers" type="text" placeholder="Optional, comma-separated"></label>
     </div>
     <div class="btn-row"><button id="pc-open" class="btn btn-primary" type="submit">Open conversation</button>
@@ -55337,9 +55945,15 @@ window.pb_folder_conversation=(()=>{
    <ul id="pc-roster"><li>Open a room to see its actors.</li></ul>
    <h3>Relay</h3><p id="pc-head">Awaiting a verified turn.</p>
    <h3>Private memory</h3><label>Local trace <input id="pc-memory-file" type="file" accept=".json"></label><div id="pc-memory" aria-live="polite"></div>
+   <h3>Provider activity</h3>
+   <div class="btn-row"><button type="button" id="pc-activity-choose" class="btn btn-secondary btn-sm">Choose activity folder</button>
+   <button type="button" id="pc-activity-detach" class="btn btn-secondary btn-sm" hidden>Disconnect activity folder</button></div>
+   <p id="pc-activity-status" role="status"></p>
+   <details id="pc-activity-colors" hidden><summary>Activity colors</summary></details>
    <h3>Receipt inspector</h3><p id="pc-proof">Select a receipt in the conversation.</p>
   </aside></div>`;
-  workspace.append(box);
+  workspace.append(box);mount_activity_colors();
+  set_network(source);
   if(selection){
    by('conversation').value=selection.conversation_id;
    by('provider').value=selection.agent_id;
@@ -55347,7 +55961,15 @@ window.pb_folder_conversation=(()=>{
    by('observers').value=selection.observers.join(', ');
   }
   show_identity();show_bus();
-  by('reconnect').onclick=()=>busy(async()=>{if(!await pb_verifier.reconnect())report('Folder access was not granted.');});
+  by('provider-choice').onchange=event=>{
+   const value=event.target.value;
+   if(value)[by('provider').value,by('session').value]=parse_native_json(value);
+   by('provider-manual').hidden=!!value;
+  };
+  by('reconnect').onclick=async()=>{
+   await busy(async()=>{if(!await pb_verifier.reconnect())report('Folder access was not granted.');});
+   await restore_room();
+  };
   by('initialize').onclick=()=>busy(initialize);
   by('registration').onclick=()=>busy(async()=>{
    const registration=await pb_local_identity.agent_registration(actor.agent_id,actor.session_id);
@@ -55359,22 +55981,32 @@ window.pb_folder_conversation=(()=>{
     try{const result=await pb_verifier.register_agent_public(await file.text());outcomes.push(result.agent_id+' · '+result.state);}
     catch(error){outcomes.push(file.name+' · '+error.message);}
    }
-   event.target.value='';report(outcomes.join(' / '));
+   event.target.value='';await refresh_registrations();report(outcomes.join(' / '));
   });
   by('select').onsubmit=open;by('compose').onsubmit=send;
+  by('activity-choose').onclick=()=>busy(attach_activity);
+  by('activity-detach').onclick=()=>{detach_activity();show_messages();};
   by('memory-file').onchange=async()=>{
    const chosen=selection,room=connected,file=by('memory-file').files[0],out=by('memory');
    out.replaceChildren();
+   if(activities.size){activities.clear();if(chosen&&room)show_messages();}
    if(!file)return;
    try{
-    if(!chosen||!room||room!==pb_verifier.bus_handle())throw Error('Open the matching conversation first.');
-    if(file.size>8*1024*1024)throw Error('Trace exceeds 8 MiB.');
+    if(!chosen||!room||room!==source_dir())throw Error('Open the matching conversation first.');
+    if(file.size>32*1024*1024)throw Error('Trace exceeds 32 MiB. Export fewer actions.');
     const trace=parse_native_json(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()));
     if(file!==by('memory-file').files[0]||room!==connected||chosen!==selection)return;
     if(trace.schema!=='PB-MEMORY-TRACE-1'||trace.conversation_id!==chosen.conversation_id||
       trace.agent_id!==chosen.agent_id||trace.agent_session_id!==chosen.agent_session_id||!Array.isArray(trace.actions))
       throw Error('Trace identity or session differs from the open conversation.');
-    const turns=new Map([...history.values()].filter(t=>t.body.conversation_id===chosen.conversation_id&&t.body.agent_id===chosen.agent_id&&t.body.agent_session_id===chosen.agent_session_id).map(t=>[t.envelope_hash,t]));
+    const turns=new Map([...history.values()].filter(t=>turn_in_room(t,chosen)).map(t=>[t.envelope_hash,t]));
+    const activity_entries=new Map();
+    for(const action of trace.actions){
+     if(action.activity==null)continue;
+     const activity=read_activity(action,chosen,turns);
+     if(activity_entries.has(activity.request_hash))throw Error('Duplicate provider activity for a request.');
+     activity_entries.set(activity.request_hash,activity);
+    }
     const info=document.createElement('p');info.textContent='Local export · '+trace.actions.length+' actions';out.append(info);
     for(const a of trace.actions){
      const details=document.createElement('details'),summary=document.createElement('summary');
@@ -55388,21 +56020,29 @@ window.pb_folder_conversation=(()=>{
      }
      out.append(details);
     }
+    for(const [hash,activity] of activity_entries)activities.set(hash,activity);
+    if(activities.size)show_messages();
    }catch(error){out.textContent=error.message;}
   };
   by('refresh').onclick=()=>busy(async()=>{await pb_verifier.process(connected);await refresh();});
   by('cancel-reply').onclick=()=>set_reply(null);
   window.addEventListener('pb-folder-bus',event=>{
+   if(network)return;
    if(event.detail.changed){
-    connected=null;history.clear();set_reply(null);by('setup').open=true;
+    connected=null;history.clear();activities.clear();detach_activity();by('activity-colors').hidden=true;set_reply(null);by('setup').open=true;
     by('messages').textContent='Open a conversation in the selected folder.';
     by('issues').textContent='';
+    show_roster([]);
    }else if(connected)connected=pb_verifier.bus_handle();
    show_bus();
+   if(!event.detail.changed)void restore_room();
   });
   window.addEventListener('pb-folder-verdict',()=>refresh().catch(error=>report(error.message)));
+  window.addEventListener('pb-folder-auto-check',()=>{if(!live_observer)void refresh_live();});
+  void refresh_registrations();
+  void restore_room();
  }
- return {mount,refresh};
+ return {mount,refresh,hide};
 })();
 const folder_workspace=document.querySelector('#pb-agent-workspace[data-folder-conversation]');
 if(folder_workspace)pb_folder_conversation.mount(folder_workspace);

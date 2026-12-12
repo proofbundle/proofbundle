@@ -46,6 +46,8 @@ def texts(content):
 
 def project(provider, record, locator):
     """Yield only selected public fields; source hashes do not expose source text."""
+    if not isinstance(record, dict):
+        raise RuntimeError('Native source record must be a JSON object')
     if record.get('channel') in PRIVATE or record.get('isMeta'):
         return
     stamp = utc(record.get('timestamp', record.get('ts')))
@@ -53,6 +55,8 @@ def project(provider, record, locator):
         if record.get('type') != 'response_item':
             return
         message = record.get('payload') or {}
+        if not isinstance(message, dict):
+            raise RuntimeError('Native Codex payload must be a JSON object')
         if message.get('channel') in PRIVATE:
             return
         kind = message.get('type')
@@ -76,6 +80,8 @@ def project(provider, record, locator):
                     'channel': 'commentary', 'content': [{'type': 'text', 'text': body}]}
         return
     message = record.get('message', {}) if provider == 'claude' else record
+    if not isinstance(message, dict):
+        raise RuntimeError('Native message must be a JSON object')
     role = message.get('role', record.get('type'))
     if role not in {'user', 'assistant'} or message.get('channel') in PRIVATE:
         return
@@ -151,8 +157,11 @@ class Source:
                     new_offset = stream.tell()
                     records.append((start, raw, record))
         for locator, raw, record in records:
+            if not isinstance(record, dict):
+                raise RuntimeError('Native source record must be a JSON object')
             if self.provider == 'codex' and record.get('type') == 'session_meta':
-                if record.get('payload', {}).get('id') != self.session:
+                metadata = record.get('payload')
+                if not isinstance(metadata, dict) or metadata.get('id') != self.session:
                     raise RuntimeError('Codex source session does not match explicit binding')
                 bound = True
             projected = list(project(self.provider, record, locator))
@@ -223,14 +232,14 @@ def watch(parent):
     return fd
 
 
-def append_pending(source, retained, ingest_dir):
+def append_pending(source, retained, ingest_dir, return_rows=False):
     """Keep an already-read batch until its SQLite transaction and readback pass."""
     if source not in retained:
         retained[source] = source.read()
     rows = retained[source]
     receipt = append_memory(rows, ingest_dir) if rows else None
     retained.pop(source)
-    return receipt
+    return (receipt, rows) if return_rows else receipt
 
 
 def run_manifest(path, ingest_dir, once=False):
@@ -249,7 +258,7 @@ def run_manifest(path, ingest_dir, once=False):
                         print(canonical({'provider': source.provider, 'session': source.session,
                             'source': str(source.path), 'memory_append': receipt}), flush=True)
                     last_errors.pop(source, None)
-                except (RuntimeError, OSError, sqlite3.Error) as error:
+                except (RuntimeError, OSError, sqlite3.Error, UnicodeError) as error:
                     if once:
                         raise
                     if last_errors.get(source) != str(error):
@@ -294,12 +303,28 @@ def main():
         renderer.console.print(f'[bold cyan]{args.provider.upper()} · TOOL CALLS & TERMINAL OUTPUT[/bold cyan]')
         renderer.console.print(str(args.source), style='dim')
     first = True
+    retained = {}
+    last_error = None
     try:
         while True:
-            rows = source.read()
-            if args.ingest_dir and rows:
-                receipt = append_memory(rows, args.ingest_dir)
-                print('Memory append: ' + canonical(receipt), flush=True)
+            if args.ingest_dir:
+                try:
+                    receipt, rows = append_pending(source, retained, args.ingest_dir, return_rows=True)
+                    if receipt is not None:
+                        print('Memory append: ' + canonical(receipt), flush=True)
+                    last_error = None
+                except (RuntimeError, OSError, sqlite3.Error, UnicodeError) as error:
+                    if args.once:
+                        raise
+                    if last_error != str(error):
+                        print(canonical({'append_paused': str(error),
+                            'retained_events': len(retained.get(source, []))}), flush=True)
+                        last_error = str(error)
+                    select.select([fd], [], [])
+                    os.read(fd, 1024 * 1024)
+                    continue
+            else:
+                rows = source.read()
             if renderer:
                 calls = [i for i, r in enumerate(rows) if r['payload']['type'] in CALLS]
                 history = max(1, int(renderer.settings().get('initial_calls', 3)))

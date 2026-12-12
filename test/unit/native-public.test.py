@@ -86,7 +86,9 @@ class PublicProjection(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'capacity'):
                 public.append_pending(source, retained, None)
             self.assertEqual(len(retained[source]), 1)
-            self.assertEqual(public.append_pending(source, retained, None), {'inserted': 1})
+            receipt, rows = public.append_pending(source, retained, None, return_rows=True)
+            self.assertEqual(receipt, {'inserted': 1})
+            self.assertEqual(rows, [{'public': 'retained event'}])
         self.assertEqual(source.calls, 1)
         self.assertEqual(retained, {})
 

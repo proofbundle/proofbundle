@@ -65,8 +65,10 @@ export function createPublicationQueue({workerFile=PUBLICATION_WORKER_FILE,publi
   if(running||waiting.length===0)return;
   const item=waiting.shift();running=true;active=1;peak=Math.max(peak,1);
   let callerSettled=false;
-  const settle=(fn,value)=>{if(callerSettled)return;callerSettled=true;clearTimeout(timer);fn(value);};
-  const release=()=>{if(!running)return;running=false;active=0;completed+=1;pump();};
+  const settle=(fn,value)=>{if(callerSettled)return;callerSettled=true;fn(value);};
+  // A reported outcome does not prove the worker has exited. Keep its deadline
+  // until release so a lingering handle cannot hold the only slot forever.
+  const release=()=>{if(!running)return;clearTimeout(timer);running=false;active=0;completed+=1;pump();};
   let worker,timer;
   try{worker=new Worker(workerFile,{workerData:item.job,env:{},argv:[]});}
   catch(error){error.worker_outcome=false;settle(item.reject,error);release();return;}

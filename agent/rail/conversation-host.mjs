@@ -14,7 +14,7 @@ export function createConversationHostIntegration({transport,verifierDocument,ve
   const parsedOrigin=new URL(origin);
   if(parsedOrigin.origin!==origin||!['http:','https:'].includes(parsedOrigin.protocol))throw Error('Exact application origin required');
   if(!(scopeByLane instanceof Map)||typeof authenticate!=='function'||typeof publishAuthenticated!=='function'||typeof readAuthenticatedDelivery!=='function')throw Error('Existing authenticated host and rail capabilities required');
-  const scopes=new Map([...scopeByLane].map(([lane,s])=>[lane,Object.freeze({actors:Object.freeze([...s.actors]),verifier:s.verifier===true,write_outbox:s.write_outbox===true})]));
+  const scopes=new Map([...scopeByLane].map(([lane,s])=>[lane,Object.freeze({actors:Object.freeze([...s.actors]),verifier:s.verifier===true,write_outbox:s.write_outbox===true,anchor_read:s.anchor_read===true,anchor_write:s.anchor_write===true})]));
   async function authorize(req){
     if(req.headers.host!==parsedOrigin.host)refuse('Host rejected');
     if(req.headers.origin!==undefined&&req.headers.origin!==origin)refuse('Origin rejected');

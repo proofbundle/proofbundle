@@ -7,6 +7,7 @@ import {sha256hex} from '../../crypto/sha256.mjs';
 import {createActivityIndex} from './activity-index.mjs';
 import {createFileActivityIndex} from './file-activity-index.mjs';
 import {makeConversationHandler} from './conversation-runtime.mjs';
+import {attachAnchorHelper} from './anchor-helper.mjs';
 const config=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
 if(config.fileActivity&&(!config.activity||config.fileActivity.database!==config.activity.database))throw Error('File activity must share the configured activity database and change notifications');
 const policy=JSON.parse(fs.readFileSync(config.registry,'utf8'));
@@ -20,6 +21,9 @@ const conversation=config.conversation?makeConversationHandler({config:config.co
  if(!record)throw Error('Conversation record was not admitted by the signed rail');
  return {chain_verified:true,record};
 }}):null;
+if(config.anchors&&!conversation)throw Error('Anchor helper requires the existing conversation transport');
+const anchors=config.anchors?attachAnchorHelper(conversation.transport,config.anchors,
+ {initial:false,onEvent:record=>console.log(JSON.stringify(record))}):null;
 const activity=config.activity?createActivityIndex(config.activity,policy.registry):null;
 const fileActivity=config.fileActivity?createFileActivityIndex(config.fileActivity):null;
 activity?.events.on('source-error',error=>console.error(JSON.stringify({event:'activity-source-error',message:error.message})));
@@ -53,6 +57,6 @@ const server=http.createServer(async(req,res)=>{
  }catch(e){send(409,{error:e.message});}
 });
 let pending=null;const watcher=fs.watch(config.ledger,()=>{if(pending)return;pending=setTimeout(()=>{pending=null;try{index.refresh();}catch(e){console.error(JSON.stringify({event:'rail-source-error',message:e.message}));}},80);});
-server.listen(config.port,'127.0.0.1',()=>console.log(JSON.stringify({event:'listening',port:config.port,tip:index.tip,conformance_passed:gate.passed})));
-function stop(){watcher.close();clearTimeout(pending);activity?.close();fileActivity?.close();server.closeAllConnections();server.close();}
+server.listen(config.port,'127.0.0.1',()=>{console.log(JSON.stringify({event:'listening',port:config.port,tip:index.tip,conformance_passed:gate.passed}));anchors?.request();});
+function stop(){anchors?.close();watcher.close();clearTimeout(pending);activity?.close();fileActivity?.close();server.closeAllConnections();server.close();}
 process.on('SIGTERM',stop);process.on('SIGINT',stop);

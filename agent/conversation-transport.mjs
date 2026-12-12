@@ -38,6 +38,17 @@ export function createRecordTransport({root, activityRoot, verifierSha256}) {
         if (!isId(key.recipient) || !validSeq(key.seq)) fail('Invalid delivery key');
         if (!scope.verifier && !scope.actors.includes(key.recipient)) fail('Delivery recipient is outside this session', 403);
         relative = join('inbox', key.recipient, key.seq + '.json'); break;
+      case 'anchor_request':
+        if (!isHash(key.digest_hex)) fail('Invalid anchor digest');
+        if (!scope.verifier) fail('Anchor requests are signed by the verifier only', 403);
+        if (!scope.anchor_write || !scope.anchor_read) fail('Anchor access is outside this session', 403);
+        relative = join('anchors', 'requests', key.digest_hex + '.json'); break;
+      case 'anchor_proof':
+        if (!isHash(key.digest_hex)) fail('Invalid anchor digest');
+        if (typeof key.suffix !== 'string' || !/^(?:\.[A-Za-z0-9_-][A-Za-z0-9._-]{0,80})?\.ots$/.test(key.suffix)) fail('Invalid anchor proof suffix');
+        if (writing) fail('Anchor proofs are committed by their stamper, not this endpoint', 403);
+        if (!scope.anchor_read) fail('Anchor access is outside this session', 403);
+        relative = join('anchors', 'proofs', key.digest_hex + key.suffix); break;
       case 'activity':
         if (!activityRoot || !isHash(key.request_hash)) fail('Invalid activity key');
         if (!scope.activity_requests?.includes(key.request_hash)) fail('Activity request is outside this session', 403);
@@ -45,7 +56,8 @@ export function createRecordTransport({root, activityRoot, verifierSha256}) {
         base = activityRoot; relative = key.request_hash + '.jsonl'; break;
       default: fail('Unknown record kind');
     }
-    if (writing && key.kind !== 'outbox' && !scope.verifier) fail('Only the verifier can publish this record', 403);
+    if (writing && key.kind !== 'outbox' && key.kind !== 'anchor_request' && !scope.verifier)
+      fail('Only the verifier can publish this record', 403);
     const path = join(base, relative);
     if (writing) {
       let parent=base;
@@ -88,6 +100,8 @@ export function createRecordTransport({root, activityRoot, verifierSha256}) {
     const directory = openSync(dirname(path),constants.O_RDONLY);
     try {fsyncSync(directory);} finally {closeSync(directory);}
     events.emit('available');
+    // A NEW anchor request append only: a 200/idempotent repeat does not re-trigger.
+    if(key.kind==='anchor_request')events.emit('anchor-request-available',{kind:'anchor_request',digest_hex:key.digest_hex});
     return {status:201,existing:false};
   }
   function list({collection,recipient,cursor = 0,limit = 100},scope) {
@@ -102,6 +116,18 @@ export function createRecordTransport({root, activityRoot, verifierSha256}) {
       folder = join(root,'inbox',recipient);convert = name => /^\d+\.json$/.test(name) ? {kind:'delivery',recipient,seq:Number(name.slice(0,-5))} : null;
     } else if (collection === 'verdicts') {
       folder = join(root,'verdicts');convert = name => /^\d+\.json$/.test(name) ? {kind:'verdict',seq:Number(name.slice(0,-5))} : null;
+    } else if (collection === 'anchor-requests') {
+      if (!scope.anchor_read) fail('Anchor access is outside this session', 403);
+      folder = join(root, 'anchors', 'requests');
+      convert = name => /^[a-f0-9]{64}\.json$/.test(name) ? { kind: 'anchor_request', digest_hex: name.slice(0, -5) } : null;
+    } else if (collection === 'anchor-proofs') {
+      if (!scope.anchor_read) fail('Anchor access is outside this session', 403);
+      folder = join(root, 'anchors', 'proofs');
+      convert = name => {
+        const m = /^([a-f0-9]{64})(\.[A-Za-z0-9_-][A-Za-z0-9._-]{0,80})?\.ots$/.exec(name);
+        if (!m) return null;
+        return { kind: 'anchor_proof', digest_hex: m[1], suffix: name.slice(64) };
+      };
     } else if (collection === 'outbox') {
       if (!scope.verifier) fail('Only verifier sessions list the outbox',403);
       folder=join(root,'outbox');convert=name=>/^[A-Za-z0-9][A-Za-z0-9._-]{0,199}\.json$/.test(name)?{kind:'outbox',name}:null;
@@ -113,11 +139,13 @@ export function createRecordTransport({root, activityRoot, verifierSha256}) {
       names = readdirSync(folder);
     } catch (error) {if (error.code === 'ENOENT') return {entries:[],next_cursor:null};throw error;}
     const keys=names.map(convert).filter(Boolean).filter(key=>key.seq === undefined || validSeq(key.seq));
-    keys.sort((a,b)=>a.seq !== undefined ? a.seq-b.seq : a.name.localeCompare(b.name));
+    const order=key=>key.name ?? (key.digest_hex ? key.digest_hex+(key.suffix??'.json') : '');
+    keys.sort((a,b)=>a.seq !== undefined ? a.seq-b.seq : order(a).localeCompare(order(b)));
     return {entries:keys.slice(cursor,cursor+limit),next_cursor:cursor+limit<keys.length?String(cursor+limit):null};
   }
   return {read,append,list,events,root,activityRoot,
-    capability:{schema:TRANSPORT_SCHEMA,verifier_sha256:verifierSha256,events:prefix+'events'}};
+    capability:{schema:TRANSPORT_SCHEMA,verifier_sha256:verifierSha256,events:prefix+'events',
+      anchor_requests:true}};
 }
 
 export function createTransportHandler({transport,authorize}) {

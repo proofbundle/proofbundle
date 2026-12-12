@@ -106,6 +106,22 @@ records and read their own deliveries; verifier credentials can publish the
 verifier's signed records. The handler preserves the selected website verifier's
 identity and receipts and does not create a replacement verifier.
 
+Authenticated publication runs in a worker thread so signing and rail writes do
+not block the host's HTTP requests or event streams. One publication runs at a
+time, with at most eight waiting jobs. The slot stays occupied until the worker
+actually exits, including when its caller reaches a deadline. A full queue
+rejects additional work before queuing it. Failed or interrupted publications
+retain their operation claims and are never retried automatically.
+
+`conversation.command_timeout_ms` sets each signing or bridge command's budget
+(default 60000 ms). `conversation.publication_timeout_ms` sets the caller's total
+publication deadline (default 180000 ms). Both accept integer values from 100
+through 600000 ms; the command budget must be smaller than the total deadline.
+The synchronous envelope capability remains available to CLI callers.
+`test/unit/conversation-publication-worker.test.mjs` checks HTTP responsiveness,
+bounded queueing, worker errors and exit handling, and actual subprocess
+non-overlap after a timeout.
+
 `browser-message-relay.mjs` connects a website page to this loopback host through
 a private `MessageChannel`. Install `installLocalRelay` in the loopback iframe
 and `installParentRelay` in its HTTPS parent, supplying the same random nonce and

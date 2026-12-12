@@ -93,12 +93,22 @@ export function sealCanonicalPayload(payload,sender,recipient,dualSign,random=ra
   } finally {key.fill(0);kem.sharedSecret.fill(0);}
 }
 
-function run(command,args,input=Buffer.alloc(0)) {
-  const p=spawnSync(command,args,{input,encoding:null,maxBuffer:128*1024,timeout:60000});
+export const CAPABILITY_TIMEOUT_MS_DEFAULT=60000;
+export const CAPABILITY_TIMEOUT_MS_MIN=100;
+export const CAPABILITY_TIMEOUT_MS_MAX=600000;
+export function capabilityTimeout(value) {
+  if(value===undefined)return CAPABILITY_TIMEOUT_MS_DEFAULT;
+  requireValue(Number.isSafeInteger(value)&&value>=CAPABILITY_TIMEOUT_MS_MIN&&value<=CAPABILITY_TIMEOUT_MS_MAX,
+    'Canonical capability timeout outside the validated range');
+  return value;
+}
+function run(command,args,input=Buffer.alloc(0),timeout) {
+  const p=spawnSync(command,args,{input,encoding:null,maxBuffer:128*1024,timeout:capabilityTimeout(timeout)});
   if(p.error||p.status!==0) {
     const error=Error('Canonical capability refused'+(p.error?': '+p.error.code:''));
     error.diagnostic={status:p.status,signal:p.signal,error_code:p.error?.code??null,
       stdout:p.stdout?.toString('utf8')??'',stderr:p.stderr?.toString('utf8')??''};
+    if(p.error?.code==='ETIMEDOUT')error.diagnostic.timeout=true;
     throw error;
   }
   return p.stdout;
@@ -123,9 +133,9 @@ export function createCanonicalEnvelopeCapability(config) {
     publicInfo.public_key_raw_hex===hex(own.ed25519)&&publicInfo.state_packet_sha256===own.state_packet_sha256,
     'Canonical signer disagrees with admitted binding');
   const peerFor=id=>{const peer=peers.get(id);requireValue(peer,'Unregistered encrypted peer');return peer;};
-  function seal(recipient,payload) {
+  function seal(recipient,payload,{timeout_ms}={}) {
     requireValue(sha256hex(boundedFile(config.own.state_packet_path,1024*1024))===own.state_packet_sha256,'Canonical state packet pin changed');
-    return sealCanonicalPayload(payload,own,peerFor(recipient),bytes=>JSON.parse(run(signer,['dual-sign',...signerArgs],bytes)));
+    return sealCanonicalPayload(payload,own,peerFor(recipient),bytes=>JSON.parse(run(signer,['dual-sign',...signerArgs],bytes,timeout_ms)));
   }
   function open(envelope,sender) {
     const peer=peerFor(sender);
@@ -151,7 +161,7 @@ export function createCanonicalEnvelopeCapability(config) {
       'Canonical sealed record rejected');
     return {record,payload:open(JSON.parse(record.body),peer.id)};
   }
-  function publish(recipient,payload,{subject='sealed conversation record',reply_to,operation_id}={}) {
+  function publish(recipient,payload,{subject='sealed conversation record',reply_to,operation_id,timeout_ms}={}) {
     requireValue(payload instanceof Uint8Array&&payload.length<=MAX_PAYLOAD,'Rail payload size rejected');
     requireValue(typeof subject==='string'&&subject.length<=500&&!subject.includes('\0'),'Sealed record subject rejected');
     requireValue(reply_to===undefined||Number.isSafeInteger(reply_to)&&reply_to>0,'Invalid reply sequence');
@@ -176,12 +186,12 @@ export function createCanonicalEnvelopeCapability(config) {
       try{fs.fsyncSync(parent);}finally{fs.closeSync(parent);}
     };
     save('claim.json',{operation_id:op,...claim});
-    const envelope=seal(recipient,payload),file=path.join(folder,'sealed.json');save('sealed.json',envelope);
+    const envelope=seal(recipient,payload,{timeout_ms}),file=path.join(folder,'sealed.json');save('sealed.json',envelope);
     const argv=['send','--identity',own.id,'--state-packet',config.own.state_packet_path,'--public-binding',config.own.binding.path,
       '--agent-root',root,'--to',recipient,'--kind','sealed-envelope','--subject',subject,'--body-file',file,'--ref',op];
     if(reply_to!==undefined)argv.push('--reply-to',String(reply_to));
     let output;
-    try{output=run(config.bridge??path.join(process.env.PB_ROOT??path.join(homedir(),'pb'),'bin','pb-canonical-bridge'),argv).toString('utf8');}
+    try{output=run(config.bridge??path.join(process.env.PB_ROOT??path.join(homedir(),'pb'),'bin','pb-canonical-bridge'),argv,Buffer.alloc(0),timeout_ms).toString('utf8');}
     catch(error){save('outcome-unresolved.json',{operation_id:op,diagnostic:error.diagnostic??{message:error.message}});throw error;}
     const seq=/^seq (\d+)\s/m.exec(output),digest=/^hash\s+([a-f0-9]{64})$/m.exec(output);
     requireValue(seq&&digest&&Number.isSafeInteger(Number(seq[1])),'Publication outcome requires receipt recovery; do not replay');

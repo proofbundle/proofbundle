@@ -54793,7 +54793,9 @@ window.pb_verifier=(()=>{
     encryption key must be signed by the registered Ed25519 key for its session. */
  async function registered_agents(){
   const db=await pb_local_identity.database,rows=await req(db.transaction('identities').objectStore('identities').getAll()),out=new Map();
-  for(const r of rows){
+  for(const base of rows){
+   if(!base?.id?.startsWith('agent:'))continue;
+   const r=await effective_registration(base,rows);
    if(typeof r?.id!=='string'||!r.id.startsWith('agent:')||typeof r.identity?.id!=='string'||!SAFE_ID.test(r.identity.id)||typeof r.identity?.session_id!=='string'||!r.identity.session_id.trim()||r.identity.session_id.length>160)continue;
    if(r.id!=='agent:'+sha_hex(utf8(canonical_json({agent_id:r.identity.id,session_id:r.identity.session_id}))))continue;
    const i=r.identity,sp=r.state_packet,b=sp?.body;
@@ -55595,7 +55597,7 @@ window.pb_verifier=(()=>{
   ledger_queue=run;return run;
  }
  const ledger_ok=l=>(l.state==='appended'||l.state==='already-present')&&l.persisted===true;
- async function register_agent_public(request){
+ function validate_public_registration(request){
   const q=typeof request==='string'?parse_native_json(request):request,bad=[];
   if(!q||typeof q!=='object'||q.version!==REGISTRATION)throw new Error('not a '+REGISTRATION+' request');
   const i=q.identity||{},sp=q.state_packet||{},b=sp.body||{};
@@ -55615,6 +55617,10 @@ window.pb_verifier=(()=>{
   let pq_pinned=[];
   if(pq_declared(sp,b)){const r=pq_check(i,sp,b,digest);if(r.bad.length)throw new Error('registration request refused: declared post-quantum binding rejected: '+r.bad.join('; '));pq_pinned=r.pinned;}
   const pq_ids=pq_pinned.map(k=>k.public_key_sha256).sort().join(',');
+  return {q,i,sp,b,raw,pq_pinned,pq_ids};
+ }
+ async function register_agent_public(request){
+  const {q,i,sp,b,raw,pq_pinned,pq_ids}=validate_public_registration(request);
   const key='agent:'+sha_hex(utf8(canonical_json({agent_id:i.id,session_id:i.session_id}))),existing=await identity_record(key);
   if(existing){
    if(existing.identity?.public_key_raw_b64u!==i.public_key_raw_b64u)throw new Error('agent '+i.id+' session '+i.session_id+' is already registered with a different key; not replaced');
@@ -55633,6 +55639,58 @@ window.pb_verifier=(()=>{
   if(!ledger_ok(ledger))console.warn('register-agent-public: stored, ledger receipt pending',ledger);
   return {state:ledger_ok(ledger)?'registered':'stored; ledger receipt pending',stored:'new',ledger,key,agent_id:i.id,session_id:i.session_id,fingerprint_sha256:i.fingerprint_sha256,request_sha256,...(pq_pinned.length&&{pq_key_sha256:pq_pinned.map(k=>k.public_key_sha256).sort()})};
  }
+
+ /* Additive, same-session legacy KEM admission. Original identity rows remain immutable.
+    Both registrations and the transition are dual-signed; the old packet bytes are
+    committed by the old signed registration and establish the pre-existing KEM key.
+    A deterministic add-only transition slot prevents competing successors. A pending
+    transition is never active until its action-chain entry has authoritative readback. */
+ function validate_registration_transition(request,base){
+  const q=typeof request==='string'?parse_native_json(request):request;
+  if(q?.version!=='PB-AGENT-REGISTRATION-TRANSITION-1')throw new Error('invalid registration transition version');
+  const old=validate_public_registration(q.old_registration),next=validate_public_registration(q.new_registration);
+  if(old.i.id!==next.i.id||old.i.session_id!==next.i.session_id||old.i.public_key_raw_b64u!==next.i.public_key_raw_b64u||old.i.fingerprint_sha256!==next.i.fingerprint_sha256)throw new Error('transition changes identity, session or Ed key');
+  if(!old.pq_ids||old.pq_ids!==next.pq_ids)throw new Error('transition changes PQ signing keys');
+  if(Object.hasOwn(old.b,'dialogue')||!Object.hasOwn(next.b,'dialogue'))throw new Error('transition only admits a previously absent dialogue binding');
+  const baseKey='agent:'+sha_hex(utf8(canonical_json({agent_id:old.i.id,session_id:old.i.session_id})));
+  if(base?.id!==baseKey||base.registration?.request_sha256!==chash(old.q)||canonical_json(base.state_packet)!==canonical_json(old.sp)||base.identity?.public_key_raw_b64u!==old.i.public_key_raw_b64u||pq_pin_ids(base)!==old.pq_ids)throw new Error('transition predecessor is not the retained registration');
+  if(typeof q.old_state_packet_utf8!=='string'||utf8(q.old_state_packet_utf8).length>1048576)throw new Error('old canonical packet bytes missing or too large');
+  const oldHash=sha_hex(utf8(q.old_state_packet_utf8));
+  if(oldHash!==old.b.canonical_state_packet_sha256)throw new Error('old canonical packet hash differs from signed predecessor');
+  const packet=parse_native_json(q.old_state_packet_utf8),kemHash=sha_hex(pq_hex(next.b.dialogue.receive_public_hex,2368));
+  if(packet.agent_id!==old.i.id||packet.session_id!==old.i.session_id||packet.mlkem?.param_set!=='ML-KEM-768'||packet.mlkem?.encaps_key_sha256!==kemHash||(packet.mlkem.ek_sha256!==undefined&&packet.mlkem.ek_sha256!==kemHash))throw new Error('transition changes existing ML-KEM key or packet identity');
+  const body={schema:'ProofBundleAgentRegistrationTransition/v1',agent_id:old.i.id,session_id:old.i.session_id,old_registration_sha256:chash(old.q),new_registration_sha256:chash(next.q),old_canonical_packet_sha256:oldHash,new_canonical_packet_sha256:next.b.canonical_state_packet_sha256,mlkem_public_key_sha256:kemHash};
+  if(!/^[0-9a-f]{64}$/.test(body.new_canonical_packet_sha256)||canonical_json(q.body)!==canonical_json(body))throw new Error('transition linkage mismatch');
+  if(!Array.isArray(q.signatures)||q.signatures.length!==2)throw new Error('transition requires exactly two signatures');
+  const sig=q.signatures.find(x=>x.alg==='sig.ed25519.v1'),ps=q.signatures.filter(x=>x.alg===PQ_REG),digest=pb_core['crypto/keccak.mjs'].sha3_384(utf8(canonical_json(body)));
+  if(!sig||sig.lane!==old.i.id||sig.pub!==hex(old.raw)||!pq_hex(sig.value,128)||!ed.verify(pq_hex(sig.value,128),digest,old.raw))throw new Error('transition Ed signature invalid');
+  const checked=pq_check(next.i,{additional_signatures:ps},next.b,digest);
+  if(checked.bad.length)throw new Error('transition PQ signature invalid: '+checked.bad.join('; '));
+  return {q,next,baseKey,key:'agent-transition:'+baseKey.slice(6),fingerprint:chash(body)};
+ }
+ async function register_agent_transition(request){
+  const q=typeof request==='string'?parse_native_json(request):request;
+  const i=q?.old_registration?.identity;
+  if(!i)throw new Error('transition predecessor missing');
+  const baseKey='agent:'+sha_hex(utf8(canonical_json({agent_id:i.id,session_id:i.session_id}))),base=await identity_record(baseKey);
+  const v=validate_registration_transition(q,base);
+  const saved=await pb_local_identity.keep_identity({id:v.key,transition:q,predecessor:baseKey,transition_sha256:v.fingerprint});
+  if(canonical_json(saved.transition)!==canonical_json(q)||saved.predecessor!==baseKey||saved.transition_sha256!==v.fingerprint)throw new Error('a different transition already occupies this session; preserved without replacement');
+  const ledger=await ledger_ensure(v.key,v.fingerprint);
+  return {state:ledger_ok(ledger)?'registration transition committed':'stored; ledger receipt pending',key:v.key,predecessor:baseKey,agent_id:i.id,session_id:i.session_id,transition_sha256:v.fingerprint,ledger};
+ }
+ async function effective_registration(base,rows){
+  const t=rows.find(r=>r?.id==='agent-transition:'+base.id.slice(6));
+  if(!t)return base;
+  let v;try{v=validate_registration_transition(t.transition,base);}catch(e){return null;}
+  if(t.predecessor!==base.id||t.transition_sha256!==v.fingerprint)return null;
+  const c=ledger_chain(),found=c&&ledger_find(c,v.key,v.fingerprint);
+  if(!found)return base;
+  const valid=await verify_chain(c);if(!valid?.ok)return null;
+  const cu=await ledger_read_custody(),authority=cu.state==='absent'?ledger_read_ls():cu;
+  if(ledger_read_back(c,authority,found.entry.seq,found.entry.hash)!=='entry-read-back')return base;
+  return {...base,state_packet:v.next.sp,identity:{...base.identity,additional_signing_keys:v.next.pq_pinned}};
+ }
 async function register_from_file(input){
   const f=input?.files?.[0];if(!f)return null;const el=by('pb-verifier-register-status');
   try{const r=await register_agent_public(await f.text());if(el)el.textContent=r.state+': '+r.agent_id+' · session '+r.session_id+' · key fingerprint '+r.fingerprint_sha256;return r;}
@@ -55642,7 +55700,7 @@ async function register_from_file(input){
  /* v12: anchor requests are signed like verdicts, under their own domain */
  async function sign_anchor_request(body){const k=await init(),b={...body,verifier_x25519_public_hex:k.public.x25519_public_hex};return {...b,signatures:await dual_sign('PB-ANCHOR-REQUEST-1',b)};}
  setTimeout(()=>{auto_render();void restore();},0);
- return {OUTCOMES,init,publish,process,prepare_conversation_actor,conversation_inbox,check_conversation_provider,registered_conversation_sessions,open_conversation_endpoint,send_conversation,classify_text:async(text)=>{const k=await init();const lineage=new Map((await dall('state')).filter(s=>s.id.startsWith('lineage:')).map(s=>[s.agent_id,s]));const r=classify(text,await registered_agents(),lineage,k);return {outcome:r.outcome,reasons:r.reasons};},connect_agent,verifier_document,choose,restore,reconnect,remembered_bus:()=>remembered_bus,process_now,list,verdict_rows,console_refresh,status_text:()=>by('pb-verifier-status')?.textContent||'',attach_folder,watch,kick,set_observe,set_interval,auto_state,register_agent_public,register_from_file,sign_anchor_request,bus_handle:()=>bus};
+ return {OUTCOMES,init,publish,process,prepare_conversation_actor,conversation_inbox,check_conversation_provider,registered_conversation_sessions,open_conversation_endpoint,send_conversation,classify_text:async(text)=>{const k=await init();const lineage=new Map((await dall('state')).filter(s=>s.id.startsWith('lineage:')).map(s=>[s.agent_id,s]));const r=classify(text,await registered_agents(),lineage,k);return {outcome:r.outcome,reasons:r.reasons};},connect_agent,verifier_document,choose,restore,reconnect,remembered_bus:()=>remembered_bus,process_now,list,verdict_rows,console_refresh,status_text:()=>by('pb-verifier-status')?.textContent||'',attach_folder,watch,kick,set_observe,set_interval,auto_state,register_agent_public,register_agent_transition,register_from_file,sign_anchor_request,bus_handle:()=>bus};
 })();
 
 </script>

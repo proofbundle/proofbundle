@@ -21,6 +21,8 @@ function publicEvent(value) {
     throw Error('Activity row is not a public event');
   if (value.channel && !['commentary','final'].includes(value.channel))
     throw Error('Activity channel rejected');
+  if (Object.hasOwn(value,'call_id') && typeof value.call_id !== 'string')
+    throw Error('Activity call ID must be a string');
   if (value.type === 'provider_status' &&
       (!['turn.started','turn.completed','turn.failed','error'].includes(value.status) ||
        Object.hasOwn(value,'message') && typeof value.message !== 'string'))
@@ -49,10 +51,13 @@ export function createActivityIndex({database,manifest},registry,{watch = true} 
         typeof entry.canonical_session_id !== 'string' || !identifier.test(entry.canonical_session_id) ||
         typeof entry.source !== 'string' || !path.isAbsolute(entry.source))
       throw Error('Activity source requires a registered identity and explicit native session');
-    const key = `${provider}:${session}`;
-    if (bindings.has(key)) throw Error('Duplicate activity native session');
+    // MiMo keeps one source per request. Other providers retain a single source
+    // per session. The agent list remains one entry for each canonical session.
+    const key = provider === 'mimo' ? `${provider}:${session}:${entry.source}` : `${provider}:${session}`;
+    if (bindings.has(key)) throw Error('Duplicate activity native session source');
     bindings.set(key,entry);
-    agents.push({agent_id:id,provider,session_id:session});
+    if (!agents.some(a => a.agent_id === id && a.provider === provider && a.session_id === session))
+      agents.push({agent_id:id,provider,session_id:session});
   }
   // SQLite writes beside the resolved database, including its WAL. Watching a
   // symlink's containing directory would miss those writes.
@@ -87,7 +92,8 @@ export function createActivityIndex({database,manifest},registry,{watch = true} 
         // Never read transcript/private kinds or accept caller-selected paths.
         if (!row || row.meta_bytes > MAX_META) throw Error('Activity provenance bounds rejected');
         const meta = JSON.parse(Buffer.from(row.meta).toString('utf8'));
-        const binding = bindings.get(`${meta.provider}:${meta.session_id}`);
+        const sourceKey = meta.provider === 'mimo' ? `${meta.provider}:${meta.session_id}:${meta.path}` : `${meta.provider}:${meta.session_id}`;
+        const binding = bindings.get(sourceKey);
         if (!binding || binding.source !== meta.path ||
             row.source !== `${meta.provider}:${meta.session_id}:public:${meta.event_id}` ||
             agent !== undefined && binding.canonical_identity_id !== agent) {

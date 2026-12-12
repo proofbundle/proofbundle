@@ -84,6 +84,8 @@ function checkedEvent(event,session) {
       !Number.isFinite(Date.parse(event.time))) throw Error('File activity timestamp rejected');
   if (['request','result','timeout'].includes(event.event) &&
       (!Object.hasOwn(event,'id') || !OPS.has(event.op))) throw Error('File worker operation rejected');
+  if (Object.hasOwn(event,'request_event_id') && !['result','timeout'].includes(event.event))
+    throw Error('File activity request reference is only valid on result or timeout');
   if (['result','timeout'].includes(event.event) || Object.hasOwn(event,'request_event_id')) {
     const match = typeof event.request_event_id === 'string' &&
       event.request_event_id.match(new RegExp(`^${prefix}:event:([1-9][0-9]*)$`));
@@ -183,6 +185,7 @@ export function createFileActivityIndex({database,sources}) {
         if (found.length>1) throw Error('Ambiguous application request event ID');
         const request=found.length ? readRow(found[0].id,item.session_id,false) : null;
         if (request) checkRequestLink(item,request);
+        item.request_available = !!request;
       }
       return item;
     }

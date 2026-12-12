@@ -86,6 +86,34 @@ const fixture={database,sources,session:SESSION,other_session:OTHER,expected,
   legacy_source:legacySource,legacy_expected:legacyExpected,artifacts:dir,objectPath};
 // Fixture databases remain available under TMPDIR for failure diagnosis.
 
+test('file results preserve their request ID and report whether that request is present',()=>{
+  const database=copiedDatabase();
+  let index=createFileActivityIndex({...fixture,database});
+  try {assert.equal(index.get(fixture.expected[1].event.event_id).request_available,true);}
+  finally {index.close();}
+  const db=new DatabaseSync(database);
+  try {db.prepare('DELETE FROM events WHERE source=?').run(fixture.expected[0].event.event_id);}
+  finally {db.close();}
+  index=createFileActivityIndex({...fixture,database});
+  try {
+    const result=index.get(fixture.expected[1].event.event_id);
+    assert.equal(result.request_event_id,fixture.expected[0].event.event_id);
+    assert.equal(result.request_available,false);
+  } finally {index.close();}
+});
+
+test('a request cannot carry another request reference even when their action matches',()=>{
+  const database=copiedDatabase(),id=fixture.expected[2].event.event_id;
+  const prior=fixture.expected[0].event;
+  alterObservation(database,id,value=>{
+    value.event.id=prior.id;value.event.action_id=prior.action_id;
+    value.event.request_event_id=prior.event_id;
+  });
+  const index=createFileActivityIndex({...fixture,database});
+  try {assert.throws(()=>index.get(id),/only valid on result or timeout/);}
+  finally {index.close();}
+});
+
 function copiedDatabase() {
   const target = path.join(fixture.artifacts,`node-case-${randomUUID()}.sqlite`);
   fs.copyFileSync(fixture.database,target);

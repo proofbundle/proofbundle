@@ -55291,6 +55291,49 @@ window.pb_verifier=(()=>{
     with keep_identity under the id register_agent uses, so registered_agents() trusts it. No seed enters this browser, so this
     browser cannot sign for such an agent (sign_agent_envelope finds no wrapped seed for it). */
  const REGISTRATION='PB-AGENT-REGISTRATION-1';
+ /* 2026-12-11 claude-browser lane (claude-opus-5-5), candidate for bus 11755, revision 2. Replaces register_agent_public
+    in the pb-verifier-relay script. Ed-only requests take the original path unchanged. When a request
+    declares ML-DSA-65 keys (state_packet.body.additional_signing_keys) or signatures
+    (state_packet.additional_signatures), every declared key must be bound by a verifying ML-DSA-65
+    signature over the same SHA3-384(canonical_json(body)) digest the Ed25519 signature covers, before
+    anything is persisted. Declared-but-malformed, missing, unbound or tampered PQ is refused. Pins: the
+    Ed25519 pin is unchanged; a PQ key set, once stored, is never replaced or added to in place.
+    Revision 2 (root review): fail closed. Once an agent session is stored with a PQ key set, every later
+    request for it must carry a verifying proof for exactly that set; an Ed-only request is refused, not
+    answered 'already registered'. Ed-only historical registrations keep the original path. Concurrent
+    conflicting requests: keep_identity uses IndexedDB add, so the first valid record stands and the
+    post-save comparison refuses every other one (Ed key or PQ set). Uses the
+    page's own mldsa (pb_core['crypto/mldsa.mjs']), already in scope as `mldsa`. */
+ const PQ_ALG='ML-DSA-65',PQ_REG='sig.ml-dsa-65.v1',PQ_PK_HEX=3904,PQ_SIG_HEX=6618,PQ_MAX=4;
+ function pq_hex(s,n){if(typeof s!=='string'||s.length!==n||!/^[0-9a-f]+$/.test(s))return null;const o=new Uint8Array(n/2);for(let k=0;k<o.length;k++)o[k]=parseInt(s.substr(2*k,2),16);return o;}
+ function pq_declared(sp,b){return Object.prototype.hasOwnProperty.call(b,'additional_signing_keys')||Object.prototype.hasOwnProperty.call(sp,'additional_signatures');}
+ function pq_check(i,sp,b,digest){
+  const keys=b.additional_signing_keys,sigs=sp.additional_signatures,bad=[];
+  if(!Array.isArray(keys)||!Array.isArray(sigs))return {bad:['additional_signing_keys and additional_signatures must both be arrays when either is present']};
+  if(keys.length<1||keys.length>PQ_MAX)bad.push('additional_signing_keys must hold 1..'+PQ_MAX+' keys');
+  if(sigs.length!==keys.length)bad.push('each declared PQ key needs exactly one additional signature ('+keys.length+' keys, '+sigs.length+' signatures)');
+  if(bad.length)return {bad};
+  const pinned=[],seen=new Set();
+  keys.forEach((k,n)=>{
+   const s=sigs[n],at='additional key '+n+': ';
+   if(!k||typeof k!=='object'||!s||typeof s!=='object'){bad.push(at+'not an object');return;}
+   if(k.algorithm!==PQ_ALG||k.registry_algorithm!==PQ_REG)bad.push(at+'only '+PQ_ALG+' / '+PQ_REG+' is admitted');
+   const pk=pq_hex(k.public_key_hex,PQ_PK_HEX);
+   if(!pk){bad.push(at+'public_key_hex must be '+PQ_PK_HEX+' lowercase hex characters');return;}
+   if(k.public_key_sha256!==sha_hex(pk))bad.push(at+'public_key_sha256 is not SHA-256(public key)');
+   if(seen.has(k.public_key_hex))bad.push(at+'duplicate key');seen.add(k.public_key_hex);
+   if(s.alg!==PQ_REG)bad.push(at+'signature alg must be '+PQ_REG);
+   if(s.lane!==i.id)bad.push(at+'signature lane must equal identity.id');
+   if(s.pub!==k.public_key_hex)bad.push(at+'signature pub does not match the declared key');
+   const sig=pq_hex(s.value,PQ_SIG_HEX);
+   if(!sig){bad.push(at+'signature value must be '+PQ_SIG_HEX+' lowercase hex characters');return;}
+   let ok=false;try{ok=mldsa.mldsa_verify(pk,digest,sig,PQ_ALG)===true;}catch(e){ok=false;}
+   if(!ok)bad.push(at+PQ_ALG+' signature does not verify over SHA3-384(canonical_json(state_packet.body))');
+   pinned.push({algorithm:PQ_ALG,registry_algorithm:PQ_REG,public_key_hex:k.public_key_hex,public_key_sha256:k.public_key_sha256});
+  });
+  return {bad,pinned};
+ }
+ const pq_pin_ids=rec=>(Array.isArray(rec?.identity?.additional_signing_keys)?rec.identity.additional_signing_keys.map(k=>k.public_key_sha256):[]).sort().join(',');
  async function register_agent_public(request){
   const q=typeof request==='string'?parse_native_json(request):request,bad=[];
   if(!q||typeof q!=='object'||q.version!==REGISTRATION)throw new Error('not a '+REGISTRATION+' request');
@@ -55305,21 +55348,29 @@ window.pb_verifier=(()=>{
   if(Object.hasOwn(b,'dialogue')&&!pq.valid_policy(b.dialogue))bad.push('invalid ML-KEM dialogue policy or receive key');
   if(sp.digest_alg!=='SHA3-384'||sp.signature_algorithm!=='Ed25519')bad.push('state_packet must be SHA3-384 / Ed25519');
   if(bad.length)throw new Error('registration request refused: '+bad.join('; '));
-  let pop=false;try{pop=ed.verify(b64u_decode(sp.signature_b64u),pb_core['crypto/keccak.mjs'].sha3_384(utf8(canonical_json(b))),raw);}catch(e){pop=false;}
+  const digest=pb_core['crypto/keccak.mjs'].sha3_384(utf8(canonical_json(b)));
+  let pop=false;try{pop=ed.verify(b64u_decode(sp.signature_b64u),digest,raw);}catch(e){pop=false;}
   if(!pop)throw new Error('registration request refused: state_packet signature does not verify under the requested key (no proof of possession)');
+  let pq_pinned=[];
+  if(pq_declared(sp,b)){const r=pq_check(i,sp,b,digest);if(r.bad.length)throw new Error('registration request refused: declared post-quantum binding rejected: '+r.bad.join('; '));pq_pinned=r.pinned;}
+  const pq_ids=pq_pinned.map(k=>k.public_key_sha256).sort().join(',');
   const key='agent:'+sha_hex(utf8(canonical_json({agent_id:i.id,session_id:i.session_id}))),existing=await identity_record(key);
   if(existing){
-   if(existing.identity?.public_key_raw_b64u===i.public_key_raw_b64u&&canonical_json(existing.state_packet?.body?.dialogue??null)===canonical_json(b.dialogue??null))return {state:'already registered with this key',key,agent_id:i.id,session_id:i.session_id,fingerprint_sha256:i.fingerprint_sha256};
-   throw new Error('agent '+i.id+' session '+i.session_id+' is already registered with a different key or dialogue policy');
+   if(existing.identity?.public_key_raw_b64u!==i.public_key_raw_b64u)throw new Error('agent '+i.id+' session '+i.session_id+' is already registered with a different key; not replaced');
+   if(canonical_json(existing.state_packet?.body?.dialogue??null)!==canonical_json(b.dialogue??null))throw new Error('agent '+i.id+' session '+i.session_id+' is already registered with a different dialogue policy');
+   const have=pq_pin_ids(existing);
+   if(have&&!pq_ids)throw new Error('agent '+i.id+' session '+i.session_id+' is registered with a post-quantum key; this request carries no post-quantum proof and is refused');
+   if(have!==pq_ids)throw new Error('agent '+i.id+' session '+i.session_id+' is already registered with '+(have?'a different post-quantum key set':'no post-quantum key')+'; pins are not replaced or extended in place');
+   return {state:'already registered with this key',key,agent_id:i.id,session_id:i.session_id,fingerprint_sha256:i.fingerprint_sha256,...(have&&{pq_key_sha256:have.split(',')})};
   }
-  const identity={id:i.id,session_id:i.session_id,algorithm:'Ed25519',public_key_raw_b64u:i.public_key_raw_b64u,fingerprint_sha256:i.fingerprint_sha256,registered_at:new Date().toISOString(),requested_at:typeof b.registered_at==='string'?b.registered_at:null,scope:'Agent-held Ed25519 key; public key registered by the operator from a '+REGISTRATION+' request. The seed never entered this browser.'};
+  const identity={id:i.id,session_id:i.session_id,algorithm:'Ed25519',public_key_raw_b64u:i.public_key_raw_b64u,fingerprint_sha256:i.fingerprint_sha256,...(pq_pinned.length&&{additional_signing_keys:pq_pinned}),registered_at:new Date().toISOString(),requested_at:typeof b.registered_at==='string'?b.registered_at:null,scope:'Agent-held Ed25519 key'+(pq_pinned.length?' with '+pq_pinned.length+' verified ML-DSA-65 key(s)':'')+'; public key registered by the operator from a '+REGISTRATION+' request. The seed never entered this browser.'};
   const request_sha256=chash(q);
   const saved=await pb_local_identity.keep_identity({id:key,identity,aibom:null,state_packet:sp,registration:{basis:'operator-imported public key',request_sha256,seed_custody:'agent process'}});
-  if(saved.identity?.public_key_raw_b64u!==i.public_key_raw_b64u||canonical_json(saved.state_packet?.body?.dialogue??null)!==canonical_json(b.dialogue??null))throw new Error('another registration for this agent session was stored at the same time');
+  if(saved.identity?.public_key_raw_b64u!==i.public_key_raw_b64u||pq_pin_ids(saved)!==pq_ids||canonical_json(saved.state_packet?.body?.dialogue??null)!==canonical_json(b.dialogue??null))throw new Error('another registration for this agent session was stored at the same time; not replaced');
   try{if(typeof chain_append==='function')await chain_append('register-agent-public',key,i.fingerprint_sha256);}catch(e){console.warn('register-agent-public chain_append failed',e);}
-  return {state:'registered',key,agent_id:i.id,session_id:i.session_id,fingerprint_sha256:i.fingerprint_sha256,request_sha256};
+  return {state:'registered',key,agent_id:i.id,session_id:i.session_id,fingerprint_sha256:i.fingerprint_sha256,request_sha256,...(pq_pinned.length&&{pq_key_sha256:pq_pinned.map(k=>k.public_key_sha256).sort()})};
  }
- async function register_from_file(input){
+async function register_from_file(input){
   const f=input?.files?.[0];if(!f)return null;const el=by('pb-verifier-register-status');
   try{const r=await register_agent_public(await f.text());if(el)el.textContent=r.state+': '+r.agent_id+' · session '+r.session_id+' · key fingerprint '+r.fingerprint_sha256;return r;}
   catch(e){if(el)el.textContent=e.message;return null;}

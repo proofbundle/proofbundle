@@ -48082,7 +48082,11 @@ window.pb_local_identity=(()=>{
    return Object.assign({},record,{seed_b64u:b64u_encode(seed)}); // in-memory only, never persisted
  }
  async function put(store,value){const db=await database;return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).put(value);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Identity storage aborted'));});}
- async function keep_identity(value){const db=await database;try{await new Promise((resolve,reject)=>{const tx=db.transaction('identities','readwrite');tx.objectStore('identities').add(value);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Identity storage aborted'));});return value;}catch(error){if(error.name!=='ConstraintError')throw error;return request(db.transaction('identities').objectStore('identities').get(value.id));}}
+ async function keep_identity(value){const db=await database;try{await new Promise((resolve,reject)=>{const tx=db.transaction('identities','readwrite');const req=tx.objectStore('identities').add(value);let failure=null;
+  /* STAGED (claude-browser lane 2026-12-12, for the owner): on an add conflict the request's error event reaches tx.onerror before tx.error is set,
+     so the old code rejected with null and the catch threw on error.name. The add request's own error is captured first and used; a
+     ConstraintError therefore still loads the winning row below. */
+  req.onerror=()=>{failure=req.error||null;};tx.oncomplete=resolve;tx.onerror=()=>reject(failure||tx.error||new Error('Identity storage failed'));tx.onabort=()=>reject(failure||tx.error||new Error('Identity storage aborted'));});return value;}catch(error){if(error?.name!=='ConstraintError')throw error;return request(db.transaction('identities').objectStore('identities').get(value.id));}}
  function fresh_session_identity(){
    const seed=native_random(32),kp=pb_core['crypto/ed25519.mjs'].key_pair_from_seed(seed),fingerprint=bytes_hex(pb_core['crypto/sha256.mjs'].sha256(kp.public_key));
    const identity={id:'browser-'+fingerprint.slice(0,24),algorithm:'Ed25519',public_key_raw_b64u:b64u_encode(kp.public_key),fingerprint_sha256:fingerprint,created_at:new Date().toISOString(),scope:'Local browser custody recorder; model authorship and operator endorsement are separate.'};
@@ -48907,12 +48911,48 @@ window.pb_native_basis={render(){
     }
   }
 
+  function chain_prefix_equal(stored, next) {
+    if (!Array.isArray(stored) || !Array.isArray(next) || stored.length > next.length) return false;
+    return stored.every((entry, i) => canonical_json(entry) === canonical_json(next[i]));
+  }
+
+  function abort_custody_write(tx, error) {
+    tx.pb_error ||= error;
+    try { tx.abort(); } catch (failure) {
+      if (failure.name !== 'InvalidStateError') throw failure;
+    }
+  }
+
+  function guarded_workspace_put(tx, record, replacement = null) {
+    const store = tx.objectStore('meta'), read = store.get('workspace');
+    read.onsuccess = () => {
+      try {
+        const current = read.result;
+        if (replacement) {
+          if (canonical_json(current?.state ?? null) !== replacement.expected_state_json)
+            throw new Error('Workspace changed in another tab. Reload before replacing it.');
+        } else if (current && !chain_prefix_equal(current.state?.chain, record.state?.chain)) {
+          throw new Error('A newer ledger is stored in another tab. Reload before saving this view.');
+        }
+        store.put(record);
+      } catch (error) { abort_custody_write(tx, error); }
+    };
+  }
+
+  function mirror_workspace(state) {
+    try {
+      const current = parse_native_json(localStorage.getItem(pb_ls_key) || 'null');
+      if (!current || chain_prefix_equal(current.chain, state.chain))
+        localStorage.setItem(pb_ls_key, JSON.stringify({ v: 3, ...state }));
+    } catch {}
+  }
+
   function transaction(stores, mode, fn) {
     return new Promise((resolve, reject) => {
       const tx = db.transaction(stores, mode);
       let result;
       tx.oncomplete = () => resolve(result);
-      tx.onabort = tx.onerror = () => reject(tx.error || new Error('Custody transaction failed'));
+      tx.onabort = tx.onerror = () => reject(tx.pb_error || tx.error || new Error('Custody transaction failed'));
       try { result = fn(tx); } catch (e) { tx.abort(); reject(e); }
     });
   }
@@ -48966,23 +49006,36 @@ window.pb_native_basis={render(){
     return event;
   }
 
-  async function commit_direct(action, ref, payload, artifact, extra) {
+  async function commit_direct(action, ref, payload, artifact, extra, replacement = null) {
     const state = state_snapshot();
     const state_hash = await hash(state);
     const event = await make_event(action, ref, payload, state_hash);
     await transaction(['events', 'artifacts', 'meta', 'retained'], 'readwrite', tx => {
-      tx.objectStore('events').add(event);
-      tx.objectStore('meta').put({ id: 'event-head', event });
+      const publish_event = current => {
+        if ((current?.record_sha256 || null) !== event.predecessor_sha256 ||
+            (current?.sequence || 0) + 1 !== event.sequence) {
+          abort_custody_write(tx, new Error('Custody history changed in another tab. Retry after reloading.'));
+          return;
+        }
+        tx.objectStore('events').add(event);
+        tx.objectStore('meta').put({ id: 'event-head', event });
+      };
+      const head = tx.objectStore('meta').get('event-head');
+      head.onsuccess = () => {
+        if (head.result?.event) return publish_event(head.result.event);
+        const previous = tx.objectStore('events').index('sequence').openCursor(null, 'prev');
+        previous.onsuccess = () => publish_event(previous.result?.value);
+      };
       if (artifact) tx.objectStore('artifacts').put(artifact);
       if (extra) extra(tx);
-      tx.objectStore('meta').put({ id: 'workspace', state, state_sha256: state_hash, saved_at: now() });
+      guarded_workspace_put(tx, { id: 'workspace', state, state_sha256: state_hash, saved_at: now() }, replacement);
     });
     render_workbench();
     return event;
   }
 
-  function retain(action, ref, payload, artifact, extra) {
-    return enqueue(() => commit_direct(action, ref, payload, artifact, extra));
+  function retain(action, ref, payload, artifact, extra, replacement = null) {
+    return enqueue(() => commit_direct(action, ref, payload, artifact, extra, replacement));
   }
 
   async function read_snapshot() {
@@ -49107,7 +49160,7 @@ window.pb_native_basis={render(){
             if(merge_archive){const old=target.get(record.id);old.onsuccess=()=>{if(old.result)tx.objectStore('retained').put({id:'pre-import:'+receipt.archive_id+':'+kind+':'+record.id,reason:'Original record before archive import',observed_at:now(),original:old.result});};}
             target.put(record);
           }row.continue();};
-        tx.objectStore('meta').put({id:'workspace',state:manifest.state,state_sha256:manifest.state_sha256,saved_at:now()});
+        guarded_workspace_put(tx,{id:'workspace',state:manifest.state,state_sha256:manifest.state_sha256,saved_at:now()},{expected_state_json:canonical_json(prior?.state ?? null)});
         if(!merge_archive){if(event_head)tx.objectStore('meta').put({id:'event-head',event:event_head});else tx.objectStore('meta').delete('event-head');}
       });
       console.info('PB-DIAG recovery publication transaction complete');
@@ -49213,6 +49266,7 @@ window.pb_native_basis={render(){
                 await validate_artifact(artifact);
               }
             }
+            const before_recovery = await request(db.transaction('meta').objectStore('meta').get('workspace'));
             apply_state(recovered.state);
             await transaction(['meta', 'artifacts', 'events', 'retained'], 'readwrite', tx => {
               tx.objectStore('events').clear();
@@ -49220,8 +49274,9 @@ window.pb_native_basis={render(){
               for (const event of recovered.events || []) tx.objectStore('events').add(event);
               for (const artifact of recovered.artifacts || []) tx.objectStore('artifacts').put(artifact);
               for (const record of recovered.retained || []) tx.objectStore('retained').put(record);
-              tx.objectStore('meta').put({ id: 'workspace', state: clone(recovered.state),
-                state_sha256: recovered.state_sha256, saved_at: now() });
+              guarded_workspace_put(tx, { id: 'workspace', state: clone(recovered.state),
+                state_sha256: recovered.state_sha256, saved_at: now() },
+                {expected_state_json:canonical_json(before_recovery?.state ?? null)});
             });
             await commit_direct('checkpoint-recovery', retained.id, { checkpoint_sha256: retained.sha256 });
             }
@@ -49244,11 +49299,12 @@ window.pb_native_basis={render(){
     const snapshot = state_snapshot();
     // IndexedDB is authoritative. Small v3 state remains readable by the legacy
     // client as a migration source; localStorage quota never silently drops IDB.
-    try { localStorage.setItem(pb_ls_key, JSON.stringify({ v: 3, ...snapshot })); } catch {}
     const op = enqueue(async () => {
       const checksum = await hash(snapshot);
-      return transaction('meta', 'readwrite', tx =>
-        tx.objectStore('meta').put({ id: 'workspace', state: snapshot, state_sha256: checksum, saved_at: now() }));
+      await transaction('meta', 'readwrite', tx =>
+        guarded_workspace_put(tx, { id: 'workspace', state: snapshot, state_sha256: checksum, saved_at: now() }));
+      mirror_workspace(snapshot);
+      return true;
     });
     op.catch(() => {});
     return op;
@@ -49283,7 +49339,7 @@ window.pb_native_basis={render(){
         const state = state_snapshot(), checksum = await hash(state);
         return transaction(['artifacts', 'meta'], mode, tx => {
       const result = fn(tx.objectStore('artifacts'));
-      tx.objectStore('meta').put({ id: 'workspace', state, state_sha256: checksum, saved_at: now() });
+      guarded_workspace_put(tx, { id: 'workspace', state, state_sha256: checksum, saved_at: now() });
       return result;
         });
       })
@@ -49409,12 +49465,18 @@ window.pb_native_basis={render(){
   };
 
   clear_ledger = async () => {
-    await ready;
-    const previous = state_snapshot();
-    original.clear_ledger();
-    if (pb_state.chain.length === previous.chain.length && pb_state.store.length === previous.store.length) return;
-    await retain('ledger-reset', null, { previous_state_retained: true }, null, tx =>
-      tx.objectStore('retained').add({ id: make_id(), reason: 'ledger-reset', observed_at: now(), state: previous }));
+    await flush();
+    if (!confirm('Clear the bundle store AND the action chain from this browser? The current state will remain in the custody archive.')) return;
+    const previous = await read_snapshot(), prior_view = state_snapshot();
+    apply_state({ ...previous.state, store: [], chain: [] });
+    try {
+      await retain('ledger-reset', null, { previous_state_retained: true }, null, tx =>
+        tx.objectStore('retained').add({ id: make_id(), reason: 'ledger-reset', observed_at: now(), state: previous.state }),
+        {expected_state_json:canonical_json(previous.state)});
+    } catch (error) { apply_state(prior_view); throw error; }
+    // Explicit replacement follows the guarded transaction that retains the old state.
+    try { localStorage.setItem(pb_ls_key, JSON.stringify({ v: 3, ...state_snapshot() })); } catch {}
+    render_ledger_panel();
   };
 
   register_bundle = async (bundle, source) => {
@@ -49654,7 +49716,7 @@ window.pb_native_basis={render(){
             tx.objectStore('artifacts').put({ ...old, retired: true, retired_at: now() });
         }
         for (const artifact of artifacts) tx.objectStore('artifacts').put(artifact);
-      });
+      }, {expected_state_json:canonical_json(previous.state)});
     } catch (e) { apply_state(previous_state); throw e; }
     render_claims(); render_predictions(); render_ledger_panel(); await render_library(); render_workbench();
     return { outcome, complete, artifacts: artifacts.length, missing: artifacts.filter(a => !a.blob).length };
@@ -55291,7 +55353,7 @@ window.pb_verifier=(()=>{
     with keep_identity under the id register_agent uses, so registered_agents() trusts it. No seed enters this browser, so this
     browser cannot sign for such an agent (sign_agent_envelope finds no wrapped seed for it). */
  const REGISTRATION='PB-AGENT-REGISTRATION-1';
- /* 2026-12-11 claude-browser lane (claude-opus-5-5), candidate for bus 11755, revision 2. Replaces register_agent_public
+ /* 2026-12-11 claude-browser lane (claude-opus-5-5), candidate for bus 11755, revision 2; revision 3 (ledger receipt), revision 4 (verified ledger entry, awaited persistence, cross-tab), revision 5 (one chain lock, bounded persistence, authoritative read-back), revision 6 (no append while the authoritative store is unreadable) on the integration checkout. Replaces register_agent_public
     in the pb-verifier-relay script. Ed-only requests take the original path unchanged. When a request
     declares ML-DSA-65 keys (state_packet.body.additional_signing_keys) or signatures
     (state_packet.additional_signatures), every declared key must be bound by a verifying ML-DSA-65
@@ -55334,6 +55396,90 @@ window.pb_verifier=(()=>{
   return {bad,pinned};
  }
  const pq_pin_ids=rec=>(Array.isArray(rec?.identity?.additional_signing_keys)?rec.identity.additional_signing_keys.map(k=>k.public_key_sha256):[]).sort().join(',');
+ /* Revision 3 (claude-browser lane, 2026-12-12): the identity record (IndexedDB 'identities', keep_identity -> add)
+    and the action chain (pb_state.chain, persisted by persist_state to localStorage) are separate stores with no shared
+    transaction, so registration cannot be atomic. The two states are reported separately and the ledger step is
+    idempotent: every call, new or retry, looks for the chain entry ('register-agent-public', key, fingerprint) and
+    appends it only if absent, under a per-key lock so concurrent same-key calls append once. A receipt carries
+    ledger.hash only for an entry found in pb_state.chain. 'registered' / 'already registered with this key' are
+    returned only when that entry exists and persist_state() did not report failure; otherwise the state is
+    'stored; ledger receipt pending' and a retry of the same request completes it. Pins (Ed25519, ML-DSA-65, dialogue)
+    and their checks are unchanged. */
+ /* Revision 5 (review of rev4, root reproductions 2026-12-12T0158 and real-Chromium probe): (a) all identities append to one
+    action chain, so the ledger section is serialised by ONE lock for the whole chain (navigator.locks
+    'pb-action-chain-ledger', else one in-page queue), not per key. (b) Under that lock the in-memory chain is compared with
+    every readable stored copy: localStorage[pb_ls_key] (written synchronously by persist_state) and, when the custody
+    layer is present and unlocked, its authoritative IndexedDB meta/workspace chain; a stored copy longer than or
+    disagreeing with this tab's chain means another tab wrote, and nothing is appended. (c) persist_state's result is
+    bounded: in the real page the custody Promise waits for the custody key, so it is raced against LEDGER_WAIT_MS; a
+    resolved false, a rejection or a timeout is not persistence. (d) persisted is claimed only after reading the entry
+    back from the authoritative store (custody IndexedDB when window.aletheia_ready exists, else localStorage) at its
+    position with the same hash and the same prefix hashes. Locked custody leaves the receipt pending with the
+    localStorage read-back reported; a retry after unlock completes it. verify_chain and seq==position (rev4) are kept. */
+ const LEDGER_ACTION='register-agent-public',LEDGER_LOCK='pb-action-chain-ledger',LEDGER_WAIT_MS=3000;let ledger_queue=Promise.resolve();
+ const ledger_race=(p,ms)=>Promise.race([Promise.resolve(p).then(v=>({ok:true,value:v}),e=>({ok:false,error:String(e?.message||e)})),new Promise(r=>setTimeout(()=>r({timeout:true}),ms))]);
+ function ledger_chain(){return typeof pb_state==='object'&&pb_state&&Array.isArray(pb_state.chain)?pb_state.chain:null;}
+ function ledger_find(c,key,fp){const k=c.findIndex(x=>x&&x.action===LEDGER_ACTION&&x.ref===key&&x.note===fp);return k<0?null:{index:k,entry:c[k]};}
+ function ledger_read_ls(){
+  let raw=null;try{if(typeof localStorage==='undefined'||typeof pb_ls_key!=='string')return {state:'unavailable'};raw=localStorage.getItem(pb_ls_key);}catch(e){return {state:'unreadable'};}
+  if(raw==null)return {state:'ok',chain:[]};
+  try{const c=parse_native_json(raw)?.chain;return {state:'ok',chain:Array.isArray(c)?c:[]};}catch(e){return {state:'unreadable'};}
+ }
+ async function ledger_read_custody(){
+  if(typeof window==='undefined'||!window.aletheia_ready||typeof library_db!=='function')return {state:'absent'};
+  const r=await ledger_race(library_db(),LEDGER_WAIT_MS);
+  if(r.timeout)return {state:'locked'};
+  const db=r.ok?r.value:null;if(!db||!db.objectStoreNames?.contains('meta'))return {state:'error',error:r.error||'custody database has no meta store'};
+  const w=await ledger_race(new Promise((res,rej)=>{const q=db.transaction('meta').objectStore('meta').get('workspace');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);}),LEDGER_WAIT_MS);
+  if(!w.ok)return {state:'error',error:w.error||'custody read timed out'};
+  const c=w.value?.state?.chain;return {state:'ok',chain:Array.isArray(c)?c:[]};
+ }
+ function ledger_compare(mem,stored){
+  for(let k=0;k<Math.min(stored.length,mem.length);k++)if(stored[k]?.hash!==mem[k]?.hash)return 'diverged';
+  return stored.length>mem.length?'stale':'consistent';
+ }
+ function ledger_read_back(mem,store,seq,hash){
+  if(store.state!=='ok')return store.state;
+  const c=store.chain;if(!(c.length>seq)||c[seq]?.hash!==hash)return 'absent';
+  for(let k=0;k<=seq;k++)if(c[k]?.hash!==mem[k]?.hash)return 'mismatch';
+  return 'entry-read-back';
+ }
+ async function ledger_section(key,fp){
+  const c0=ledger_chain();
+  if(!c0||typeof chain_append!=='function')return {state:'unavailable',error:'action chain not available in this page'};
+  const ls0=ledger_read_ls(),cu0=await ledger_read_custody();
+  for(const [name,st] of [['local_storage',ls0],['custody',cu0]])if(st.state==='ok'){const v=ledger_compare(c0,st.chain);if(v!=='consistent')return {state:'chain-'+v,store:name,error:'this tab\'s action chain does not match the stored chain ('+name+'); reload the page and retry'};}
+  /* rev6: the authoritative store must be readable before anything is appended. With the custody layer present but locked or failing,
+     this tab cannot show it is current against custody, and an entry appended now would exist only in localStorage, where custody
+     boot later drops it from memory (measured in a real browser, rev5 run7 CL). */
+  if(cu0.state!=='absent'&&cu0.state!=='ok')return {state:'authority-unreadable',store:'custody',custody:cu0.state,...(cu0.error&&{custody_error:cu0.error}),error:'the custody store is '+cu0.state+'; nothing was appended; unlock custody and retry'};
+  if(ls0.state!=='ok'&&cu0.state!=='ok')return {state:'chain-unreadable',error:'no stored copy of the action chain could be read to establish that this tab is current',stores:{local_storage:ls0.state,custody:cu0.state}};
+  const v0=await verify_chain(c0);
+  if(!v0?.ok)return {state:'chain-invalid',error:'action chain fails verify_chain at '+v0?.broken_at+': '+v0?.why};
+  let f=ledger_find(c0,key,fp),state='already-present';
+  if(!f){
+   try{await chain_append(LEDGER_ACTION,key,fp);}catch(e){return {state:'failed',error:String(e?.message||e)};}
+   const c1=ledger_chain();f=c1&&ledger_find(c1,key,fp);
+   if(!f)return {state:'failed',error:'chain_append returned but no matching entry is in pb_state.chain'};
+   const v1=await verify_chain(c1);if(!v1?.ok)return {state:'chain-invalid',error:'action chain fails verify_chain after append at '+v1?.broken_at+': '+v1?.why};
+   state='appended';
+  }
+  if(f.entry.seq!==f.index||typeof f.entry.hash!=='string')return {state:'chain-invalid',error:'ledger entry seq '+f.entry.seq+' is not its position '+f.index};
+  let persist;
+  if(typeof persist_state!=='function')persist={result:'missing'};
+  else{try{const r=persist_state();if(r&&typeof r.then==='function'){const w=await ledger_race(r,LEDGER_WAIT_MS);persist={result:w.timeout?'timeout':!w.ok?'rejected':w.value===false?'false':'resolved',...(w.error&&{error:w.error})};}else persist={result:r===false?'false':r===true?'true':'no-signal'};}catch(e){persist={result:'threw',error:String(e?.message||e)};}}
+  const mem=ledger_chain(),ls1=ledger_read_ls(),cu1=await ledger_read_custody();
+  const stored={local_storage:ledger_read_back(mem,ls1,f.entry.seq,f.entry.hash),custody:ledger_read_back(mem,cu1,f.entry.seq,f.entry.hash)};
+  const authority=cu1.state==='absent'?'local_storage':'custody';
+  const persisted=stored[authority]==='entry-read-back'&&persist.result!=='false'&&persist.result!=='rejected'&&persist.result!=='threw'&&persist.result!=='missing';
+  return {state,seq:f.entry.seq,hash:f.entry.hash,prev:f.entry.prev,persisted,authority,stored,persist};
+ }
+ function ledger_ensure(key,fp){
+  if(typeof navigator!=='undefined'&&navigator.locks?.request)return navigator.locks.request(LEDGER_LOCK,()=>ledger_section(key,fp)).then(r=>({...r,lock:'web-locks'}));
+  const run=ledger_queue.catch(()=>{}).then(()=>ledger_section(key,fp)).then(r=>({...r,lock:'page'}));
+  ledger_queue=run;return run;
+ }
+ const ledger_ok=l=>(l.state==='appended'||l.state==='already-present')&&l.persisted===true;
  async function register_agent_public(request){
   const q=typeof request==='string'?parse_native_json(request):request,bad=[];
   if(!q||typeof q!=='object'||q.version!==REGISTRATION)throw new Error('not a '+REGISTRATION+' request');
@@ -55361,14 +55507,16 @@ window.pb_verifier=(()=>{
    const have=pq_pin_ids(existing);
    if(have&&!pq_ids)throw new Error('agent '+i.id+' session '+i.session_id+' is registered with a post-quantum key; this request carries no post-quantum proof and is refused');
    if(have!==pq_ids)throw new Error('agent '+i.id+' session '+i.session_id+' is already registered with '+(have?'a different post-quantum key set':'no post-quantum key')+'; pins are not replaced or extended in place');
-   return {state:'already registered with this key',key,agent_id:i.id,session_id:i.session_id,fingerprint_sha256:i.fingerprint_sha256,...(have&&{pq_key_sha256:have.split(',')})};
+   const ledger=await ledger_ensure(key,i.fingerprint_sha256);
+   return {state:ledger_ok(ledger)?'already registered with this key':'stored; ledger receipt pending',stored:'existing',ledger,key,agent_id:i.id,session_id:i.session_id,fingerprint_sha256:i.fingerprint_sha256,...(have&&{pq_key_sha256:have.split(',')})};
   }
   const identity={id:i.id,session_id:i.session_id,algorithm:'Ed25519',public_key_raw_b64u:i.public_key_raw_b64u,fingerprint_sha256:i.fingerprint_sha256,...(pq_pinned.length&&{additional_signing_keys:pq_pinned}),registered_at:new Date().toISOString(),requested_at:typeof b.registered_at==='string'?b.registered_at:null,scope:'Agent-held Ed25519 key'+(pq_pinned.length?' with '+pq_pinned.length+' verified ML-DSA-65 key(s)':'')+'; public key registered by the operator from a '+REGISTRATION+' request. The seed never entered this browser.'};
   const request_sha256=chash(q);
   const saved=await pb_local_identity.keep_identity({id:key,identity,aibom:null,state_packet:sp,registration:{basis:'operator-imported public key',request_sha256,seed_custody:'agent process'}});
   if(saved.identity?.public_key_raw_b64u!==i.public_key_raw_b64u||pq_pin_ids(saved)!==pq_ids||canonical_json(saved.state_packet?.body?.dialogue??null)!==canonical_json(b.dialogue??null))throw new Error('another registration for this agent session was stored at the same time; not replaced');
-  try{if(typeof chain_append==='function')await chain_append('register-agent-public',key,i.fingerprint_sha256);}catch(e){console.warn('register-agent-public chain_append failed',e);}
-  return {state:'registered',key,agent_id:i.id,session_id:i.session_id,fingerprint_sha256:i.fingerprint_sha256,request_sha256,...(pq_pinned.length&&{pq_key_sha256:pq_pinned.map(k=>k.public_key_sha256).sort()})};
+  const ledger=await ledger_ensure(key,i.fingerprint_sha256);
+  if(!ledger_ok(ledger))console.warn('register-agent-public: stored, ledger receipt pending',ledger);
+  return {state:ledger_ok(ledger)?'registered':'stored; ledger receipt pending',stored:'new',ledger,key,agent_id:i.id,session_id:i.session_id,fingerprint_sha256:i.fingerprint_sha256,request_sha256,...(pq_pinned.length&&{pq_key_sha256:pq_pinned.map(k=>k.public_key_sha256).sort()})};
  }
 async function register_from_file(input){
   const f=input?.files?.[0];if(!f)return null;const el=by('pb-verifier-register-status');

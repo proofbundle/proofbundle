@@ -41341,19 +41341,18 @@ window.pb_act = (() => {
 <!-- ══════════════════════════════════════════════════════════════ -->
 <div class="tab-panel" id="panel-orchestrator">
   <h2>Multi-agent orchestration</h2>
-  <p>Reads a bounded, verified-room view from the local ProofBundle web bridge.
-  Each message links to its exact source record, sequence, reply target, and
-  available receipt. The bridge reports chain status; the browser does not
-  independently verify the full chain. Registered identity does not imply an
-  agent is online. The command composer below targets the separate local
-  <code>pb-lane-bus</code> and never sends from this page.</p>
+  <p>Reads the same signed rail as the Agent workspace, through <code>pb_live_rail</code>: each record shown here passed
+  registered Ed25519 (and ML-DSA-65 where the registry requires it) and record/body SHA-256 checks in this browser.
+  Each record shows its sequence, sender, recipients, reply target and the exact signed record. Where the serving host
+  has no rail, the earlier room view is used and labelled. The composer builds a <code>pb-canonical-bridge</code> command
+  for your shell and never sends from this page.</p>
 
   <div class="card" id="orch-crypto-status">
     <div class="card-title">Encryption layers — what is actually active</div>
     <div class="form-grid" style="grid-template-columns:1fr 1fr">
       <div class="bridge-tile">
-        <div class="bridge-tile-k">ProofBundle verified room (this panel's data)</div>
-        <div class="bridge-tile-v" style="font-size:13px">Paged signed-record derivatives from the local web bridge. Open each source record to inspect its envelope and receipt.</div>
+        <div class="bridge-tile-k">Signed rail (this panel's data)</div>
+        <div class="bridge-tile-v" style="font-size:13px" id="orch-source-v">Not loaded yet.</div>
       </div>
       <div class="bridge-tile">
         <div class="bridge-tile-k">Identity and transport scope</div>
@@ -41393,12 +41392,19 @@ window.pb_act = (() => {
       <div id="orch-feed" class="orch-scroll"></div>
     </div>
     <div class="card orch-pane">
-      <div class="card-title">Local lane-bus command <span style="font-size:10px;color:var(--text2);text-transform:none;font-weight:400">copy to your shell — nothing here executes</span></div>
-      <p class="card-desc">Use registered <code>pb-lane-bus</code> lane names here; signed-room agent IDs above are a separate registry.</p>
-      <label class="label">From local lane</label>
-      <input type="text" id="orch-from" placeholder="registered local lane name">
-      <label class="label">To local lane(s), comma-separated</label>
-      <input type="text" id="orch-to" placeholder="registered recipient lane">
+      <div class="card-title">Signed rail command <span style="font-size:10px;color:var(--text2);text-transform:none;font-weight:400">copy to your shell — nothing here executes</span></div>
+      <p class="card-desc">Builds <code>pb-canonical-bridge send</code>, which signs with the sender's existing canonical identity, state packet and public binding. Identity and recipients must be in the loaded registry.</p>
+      <label class="label">From canonical identity</label>
+      <input type="text" id="orch-from" placeholder="registered identity id" list="orch-registry-ids">
+      <datalist id="orch-registry-ids"></datalist>
+      <label class="label">State packet path</label>
+      <input type="text" id="orch-packet" placeholder="existing state packet .json">
+      <label class="label">Public binding path</label>
+      <input type="text" id="orch-binding" placeholder="existing public binding .json">
+      <label class="label">To identity(ies), comma-separated</label>
+      <input type="text" id="orch-to" placeholder="registered recipient id(s)">
+      <label class="label">Kind</label>
+      <select id="orch-kind"><option value="msg">msg</option><option value="receipt">receipt</option></select>
       <label class="label">Subject</label>
       <input type="text" id="orch-subject" placeholder="subject">
       <label class="label">Body</label>
@@ -41407,7 +41413,7 @@ window.pb_act = (() => {
         <button class="btn btn-primary" onclick="orch_build_command()">Build command</button>
         <button class="btn btn-secondary" onclick="orch_copy_command()">Copy</button>
       </div>
-      <label class="label" style="margin-top:10px">pb-lane-bus command</label>
+      <label class="label" style="margin-top:10px">pb-canonical-bridge command</label>
       <textarea id="orch-command" rows="5" readonly spellcheck="false" style="font-family:var(--font-mono);font-size:12px"></textarea>
     </div>
   </div>
@@ -47462,125 +47468,232 @@ async function bridge_load_lineage() {
   const box = document.getElementById('bridge-lineage-table');
   if (box) box.innerHTML = entries.length ? `<table class="mini-table"><thead><tr><th>#</th><th>from</th><th>type</th><th>to</th><th>hash</th></tr></thead><tbody>` + entries.slice(-30).reverse().map(e => `<tr><td>${esc(e.sequence)}</td><td>${esc(e.from || '?')}</td><td>${esc(e.message_type || '?')}</td><td>${esc(e.to || '')}</td><td class="mono">${esc(String(e.payload_sha256 || '').slice(0,18))}…</td></tr>`).join('') + `</tbody></table>` : '<div class="empty"><div class="empty-title">No verifier lineage entries</div></div>';
 }
-// ── Orchestrator: reads pb-lane-bus directly (agent/live-bus/, same origin) ──
-// Signed-room browser view. The separate local lane bus is used only by the command composer.
+// ── Orchestrator: the same signed rail as the Agent workspace (pb_live_rail), else the earlier room view ──
+// Rail path: records come only from pb_live_rail.load(), i.e. after the registered-signature and record/body digest checks the
+// workspace uses. Room path: unchanged behaviour of the earlier verified-room view, used only when the serving host has no rail.
 const orch_state = { messages: [], lanes: {}, registered: {}, active_lane: '', cursor: 0,
-  source: '', last_agents_fetch: 0, poll_timer: null, refreshing: false, archive_ref: null };
+  source: '', last_agents_fetch: 0, poll_timer: null, refreshing: false, archive_ref: null,
+  rail: { cursor: -1, tip: null, first_sequence: null, issues: [], registry_ids: [] }, events: null, kick: null, queued: false, stale: false };
 function orch_start_polling() {
-  if (orch_state.poll_timer) return;
-  orch_state.poll_timer = setInterval(() => {
-    if (document.getElementById('panel-orchestrator')?.classList.contains('active')) refresh_orchestrator();
-  }, 15000);
+  // follow the existing host's /api/rail/events (record-available, activity-available), coalesced; no periodic poll on the rail.
+  if (orch_state.poll_timer || orch_state.events) return;
+  orch_rail_available().then(ok => {
+    if (orch_state.poll_timer || orch_state.events) return;
+    if (ok && typeof EventSource === 'function') {
+      const es = new EventSource('/api/rail/events'); orch_state.events = es;
+      const kick = () => { clearTimeout(orch_state.kick); orch_state.kick = setTimeout(() => {
+        if (document.getElementById('panel-orchestrator')?.classList.contains('active')) refresh_orchestrator(); else orch_state.stale = true; }, 250); };
+      for (const name of ['record-available', 'activity-available']) es.addEventListener(name, kick);
+    } else {
+      // earlier room view only (host without rail): its original 15 s refresh is kept unchanged
+      orch_state.poll_timer = setInterval(() => { if (document.getElementById('panel-orchestrator')?.classList.contains('active')) refresh_orchestrator(); }, 15000);
+    }
+  });
 }
+async function orch_rail_available() {
+  if (!window.pb_live_rail) return false;
+  try { const r = await fetch('/api/rail/registry', { cache: 'no-store' }); return r.ok; } catch { return false; }
+}
+function orch_to(m) {  // recipients: rail 'to', else room/desktop receipts (restored or older snapshots carry no 'to')
+  if (Array.isArray(m?.to)) return m.to;
+  return Array.isArray(m?.receipts) ? m.receipts.flatMap(r => String(r.to || '').split(',').map(x => x.trim())).filter(Boolean) : [];
+}
+function orch_set_source(text) { const el = document.getElementById('orch-source-v'); if (el) el.textContent = text; }
 async function refresh_orchestrator() {
-  if (orch_state.refreshing) return;
-  orch_state.refreshing = true;
+  if (orch_state.refreshing) { orch_state.queued = true; return; }   // coalesce: one more pass after the current one
+  orch_state.refreshing = true; orch_state.stale = false;
   try {
-    const overview_res = await fetch('/api/overview', { cache: 'no-store' });
-    if (!overview_res.ok) throw new Error('ProofBundle room overview HTTP ' + overview_res.status);
-    const overview = await overview_res.json();
-    if (!overview.ok || !Number.isInteger(overview.last_seq)) throw new Error('ProofBundle room overview has no valid sequence');
-    if (Date.now() - orch_state.last_agents_fetch > 60000 || !orch_state.last_agents_fetch) {
-      const agents_res = await fetch('/api/agents', { cache: 'no-store' });
-      if (!agents_res.ok) throw new Error('ProofBundle agent registry HTTP ' + agents_res.status);
-      const agents = await agents_res.json();
-      if (!Array.isArray(agents.registered)) throw new Error('ProofBundle agent registry has no registered list');
-      orch_state.registered = Object.fromEntries(agents.registered.filter(a => typeof a.id === 'string').map(a => [a.id, a]));
-      orch_state.last_agents_fetch = Date.now();
-    }
-    if (orch_state.source !== 'verified-room-v1') {
-      orch_state.messages = [];
-      orch_state.cursor = Math.max(0, overview.last_seq - 60);
-      orch_state.source = 'verified-room-v1';
-    }
-    const room_res = await fetch('/api/chat/room?after=' + encodeURIComponent(orch_state.cursor) + '&limit=60', { cache: 'no-store' });
-    if (!room_res.ok) throw new Error('ProofBundle room page HTTP ' + room_res.status);
-    const room = await room_res.json();
-    if (!Array.isArray(room.messages) || !Number.isInteger(room.cursor)) throw new Error('ProofBundle room page has no valid cursor');
-    const prior = new Set(orch_state.messages.map(m => m.seq));
-    const added = room.messages.filter(m => Number.isInteger(m.seq) && !prior.has(m.seq));
-    orch_state.messages = orch_state.messages.concat(added).slice(-120);
-    orch_state.cursor = Math.max(orch_state.cursor, room.cursor);
-    orch_state.last_seq = overview.last_seq;
-    orch_state.lanes = {};
-    for (const m of orch_state.messages) {
-      const ids = [m.from, ...(Array.isArray(m.receipts) ? m.receipts.flatMap(r => String(r.to || '').split(',').map(x => x.trim())) : [])];
-      for (const id of ids) if (id && typeof id === 'string') orch_state.lanes[id] = orch_state.registered[id] || { id };
-    }
-    document.getElementById('orch-stat-lanes').textContent = String(overview.agents_registered);
-    document.getElementById('orch-stat-messages').textContent = String(orch_state.messages.length);
-    document.getElementById('orch-stat-tip').textContent = String(overview.last_seq) + (overview.chain_ok && !overview.forked ? ' · bridge reports chain OK' : ' · bridge chain check unresolved');
+    if (await orch_rail_available()) await orch_refresh_rail(); else await orch_refresh_room();
     render_orch_lanes(); render_orch_feed();
-    if (added.length && typeof render_workbench === 'function') render_workbench();
   } catch (e) {
     render_orch_lanes(); render_orch_feed();
     document.getElementById('orch-feed').insertAdjacentHTML('afterbegin',
-      '<div class="notice"><strong>Room refresh unavailable.</strong> ' + esc(e.message) + ' Previously loaded records remain visible.</div>');
-  } finally { orch_state.refreshing = false; }
+      '<div class="notice"><strong>Refresh failed.</strong> ' + esc(e.message) + ' Previously loaded records remain visible.</div>');
+  } finally { orch_state.refreshing = false; if (orch_state.queued) { orch_state.queued = false; setTimeout(refresh_orchestrator, 0); } }
+}
+async function orch_refresh_rail() {
+  // build and validate a candidate window first; orch_state (displayed and custody-persisted) changes only after every check passed.
+  const continuing = orch_state.source === 'signed-rail-v1';
+  const reg = await (await fetch('/api/rail/registry', { cache: 'no-store' })).json();
+  const registered = reg.registry || {};
+  const next = continuing ? orch_state.messages.slice() : [];
+  const seen = new Set(next.map(m => m.seq));
+  let cursor = continuing ? orch_state.rail.cursor : -1, tip = null, first_sequence = null, issues = [], added = 0, more = true;
+  while (more) {
+    const data = await pb_live_rail.load(cursor);   // throws if any record fails a check: nothing unverified is shown
+    for (const r of data.records) if (!seen.has(r.seq)) { seen.add(r.seq); next.push(orch_rail_message(r)); added++; }
+    cursor = data.cursor; tip = data.tip; first_sequence = data.first_sequence; issues = Array.isArray(data.issues) ? data.issues : [];
+    more = cursor >= 0 && data.has_more && data.records.length > 0 && next.length < 240;
+  }
+  next.sort((x, y) => x.seq - y.seq);
+  const windowed = next.slice(-120);   // same bound as before: this state is persisted in custody
+  // linkage: prev_hash checked only between records adjacent in sequence inside the window (includes the join with the prior window)
+  let linked = 0, gaps = 0;
+  for (let i = 1; i < windowed.length; i++) {
+    const a = windowed[i - 1], b = windowed[i];
+    if (b.seq === a.seq + 1) { if (b.rail?.prev_hash !== a.hash) throw new Error('Rail linkage rejected between #' + a.seq + ' and #' + b.seq + '; the displayed window was not changed'); linked++; } else gaps++;
+  }
+  const lanes = {};
+  for (const m of windowed) for (const id of [m.from, ...orch_to(m)]) if (id) lanes[id] = registered[id] || { id };
+  // commit
+  orch_state.source = 'signed-rail-v1'; orch_state.registered = registered; orch_state.messages = windowed; orch_state.lanes = lanes;
+  orch_state.rail = { cursor, tip, first_sequence, issues, registry_ids: Object.keys(registered).sort() };
+  const first = windowed[0]?.seq, last = windowed.at(-1)?.seq;
+  document.getElementById('orch-stat-lanes').textContent = String(orch_state.rail.registry_ids.length);
+  document.getElementById('orch-stat-messages').textContent = String(windowed.length);
+  document.getElementById('orch-stat-tip').textContent = String(tip);
+  orch_set_source('Signed rail · records #' + (first ?? '–') + '–#' + (last ?? '–') + ' of tip #' + tip +
+    ' · each signature and digest checked in this browser · prev-hash linkage checked for ' + linked + ' adjacent pair(s)' +
+    (gaps ? ', ' + gaps + ' gap(s) where the index did not admit a record' : '') +
+    (issues.length ? ' · ' + issues.length + ' record(s) not admitted by the rail index (listed below)' : ''));
+  const dl = document.getElementById('orch-registry-ids');
+  if (dl) dl.innerHTML = orch_state.rail.registry_ids.map(id => '<option value="' + esc(id) + '">').join('');
+  if (added && typeof render_workbench === 'function') render_workbench();
+}
+function orch_rail_message(r) {
+  const to = Array.isArray(r.to) ? r.to : String(r.to || '').split(',').map(x => x.trim()).filter(Boolean);
+  return { seq: r.seq, from: r.from, to, reply_to: Number.isInteger(r.reply_to) ? r.reply_to : null, subject: r.subject || '', type: r.type,
+    created_at: r.timestamp, text: r.encrypted ? '' : String(r.body?.text ?? ''), encrypted: !!r.encrypted, hash: r.envelope_hash, rail: r.rail,
+    claims: (r.evidence?.claims || []).map(c => ({ predicate: c.predicate, result: c.result })), source: 'rail' };   // canonical text is rebuilt from rail at render
+}
+async function orch_refresh_room() {
+  // earlier verified-room view, unchanged in substance; used only when the host serves no rail
+  const overview_res = await fetch('/api/overview', { cache: 'no-store' });
+  if (!overview_res.ok) throw new Error('No signed rail on this host, and the room overview returned HTTP ' + overview_res.status);
+  const overview = await overview_res.json();
+  if (!overview.ok || !Number.isInteger(overview.last_seq)) throw new Error('ProofBundle room overview has no valid sequence');
+  if (Date.now() - orch_state.last_agents_fetch > 60000 || !orch_state.last_agents_fetch || orch_state.source !== 'verified-room-v1') {
+    const agents_res = await fetch('/api/agents', { cache: 'no-store' });
+    if (!agents_res.ok) throw new Error('ProofBundle agent registry HTTP ' + agents_res.status);
+    const agents = await agents_res.json();
+    if (!Array.isArray(agents.registered)) throw new Error('ProofBundle agent registry has no registered list');
+    orch_state.registered = Object.fromEntries(agents.registered.filter(a => typeof a.id === 'string').map(a => [a.id, a]));
+    orch_state.last_agents_fetch = Date.now();
+  }
+  if (orch_state.source !== 'verified-room-v1') { orch_state.messages = []; orch_state.cursor = Math.max(0, overview.last_seq - 60); orch_state.source = 'verified-room-v1'; }
+  const room_res = await fetch('/api/chat/room?after=' + encodeURIComponent(orch_state.cursor) + '&limit=60', { cache: 'no-store' });
+  if (!room_res.ok) throw new Error('ProofBundle room page HTTP ' + room_res.status);
+  const room = await room_res.json();
+  if (!Array.isArray(room.messages) || !Number.isInteger(room.cursor)) throw new Error('ProofBundle room page has no valid cursor');
+  const prior = new Set(orch_state.messages.map(m => m.seq));
+  const added = room.messages.filter(m => Number.isInteger(m.seq) && !prior.has(m.seq)).map(m => ({ ...m, source: 'room',
+    to: Array.isArray(m.receipts) ? m.receipts.flatMap(r => String(r.to || '').split(',').map(x => x.trim())).filter(Boolean) : [] }));
+  orch_state.messages = orch_state.messages.concat(added).slice(-120);
+  orch_state.cursor = Math.max(orch_state.cursor, room.cursor);
+  orch_state.lanes = {};
+  for (const m of orch_state.messages) for (const id of [m.from, ...orch_to(m)]) if (id && typeof id === 'string') orch_state.lanes[id] = orch_state.registered[id] || { id };
+  document.getElementById('orch-stat-lanes').textContent = String(overview.agents_registered);
+  document.getElementById('orch-stat-messages').textContent = String(orch_state.messages.length);
+  document.getElementById('orch-stat-tip').textContent = String(overview.last_seq) + (overview.chain_ok && !overview.forked ? ' · bridge reports chain OK' : ' · bridge chain check unresolved');
+  orch_set_source('Earlier room view from this host (no signed rail served here); chain status is as the bridge reports it.');
+  if (added.length && typeof render_workbench === 'function') render_workbench();
+}
+function orch_fp(entry) {
+  const ed = entry?.ed25519 || entry?.fingerprint || '';
+  return ed ? String(ed).slice(0, 16) + '…' : '';
 }
 function render_orch_lanes() {
   const box = document.getElementById('orch-lanes'); if (!box) return;
   const last = Object.fromEntries(orch_state.messages.map(m => [m.from, m.seq]));
-  const names = Object.keys(orch_state.lanes).sort((a, b) => (last[b] || 0) - (last[a] || 0) || a.localeCompare(b));
+  const active = Object.keys(orch_state.lanes).sort((a, b) => (last[b] || 0) - (last[a] || 0) || a.localeCompare(b));
+  const registered = Object.keys(orch_state.registered).sort();
+  const names = [...new Set([...active, ...registered])];
   document.getElementById('orch-lane-count').textContent = String(names.length);
   const filter_sel = document.getElementById('orch-feed-filter');
   const prev_val = filter_sel.value;
   filter_sel.innerHTML = '<option value="">all participants</option>' + names.map(n => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('');
   filter_sel.value = names.includes(prev_val) ? prev_val : '';
-  box.innerHTML = names.map(n => {
-    const registration = orch_state.registered[n];
-    const fp = registration?.fingerprint ? registration.fingerprint.slice(0, 16) + '…' : 'no matching registry entry in this response';
+  const card = (n, kind) => {
+    const e = orch_state.registered[n];
+    const chips = [kind === 'active' ? 'last #' + (last[n] ?? '–') : 'no record in loaded window'];
+    if (e) { chips.push('Ed25519 ' + orch_fp(e)); if (e.mldsa65) chips.push('ML-DSA-65 from #' + (e.dual_from_seq ?? '?')); }
+    else chips.push('not in registry');
     return '<div class="orch-lane-card" data-orch-lane="' + esc(n) + '"><div class="orch-lane-dot"></div><div class="orch-lane-body">' +
-      '<div class="orch-lane-name">' + esc(n) + '</div><div class="orch-lane-meta"><span class="chip">' +
-      (registration ? 'registered identity' : 'identity not in registry response') + '</span><span class="chip mono">' + esc(fp) +
-      '</span></div></div></div>';
-  }).join('') || '<div class="orch-empty">No participants in the loaded room window</div>';
-  box.querySelectorAll('[data-orch-lane]').forEach((node, i) => { node.onclick = () => orch_select_lane(names[i]); });
+      '<div class="orch-lane-name">' + esc(n) + '</div><div class="orch-lane-meta">' + chips.map(c => '<span class="chip mono">' + esc(c) + '</span>').join('') + '</div></div></div>';
+  };
+  const idle = registered.filter(n => !active.includes(n));
+  box.innerHTML = (active.length ? '<div class="card-desc">Recent activity in loaded window</div>' + active.map(n => card(n, 'active')).join('') : '') +
+    (idle.length ? '<div class="card-desc" style="margin-top:10px">Registered identities</div>' + idle.map(n => card(n, 'registered')).join('') : '') ||
+    '<div class="orch-empty">No participants loaded</div>';
+  box.querySelectorAll('[data-orch-lane]').forEach(node => { node.onclick = () => orch_select_lane(node.getAttribute('data-orch-lane')); });
 }
 function orch_select_lane(name) {
   orch_state.active_lane = orch_state.active_lane === name ? '' : name;
   document.getElementById('orch-feed-filter').value = orch_state.active_lane;
   render_orch_feed();
 }
+function orch_jump(seq) {
+  const el = document.getElementById('orch-rec-' + seq);
+  if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('orch-msg-focus'); setTimeout(() => el.classList.remove('orch-msg-focus'), 1500); }
+}
 function render_orch_feed() {
   const box = document.getElementById('orch-feed'); if (!box) return;
   const filter = document.getElementById('orch-feed-filter').value;
   orch_state.active_lane = filter;
   document.getElementById('orch-stat-filter').textContent = filter || 'all participants';
-  const recipients = m => Array.isArray(m.receipts) ? m.receipts.flatMap(r => String(r.to || '').split(',').map(x => x.trim())) : [];
-  const msgs = orch_state.messages.filter(m => !filter || m.from === filter || recipients(m).includes(filter));
+  const msgs = orch_state.messages.filter(m => !filter || m.from === filter || orch_to(m).includes(filter));
   document.getElementById('orch-feed-count').textContent = String(msgs.length);
-  box.innerHTML = msgs.slice(-60).reverse().map(m => {
-    const source = /^\/api\/record\/\d+$/.test(m.source_record || '') ? m.source_record : null;
-    const reply = Number.isInteger(m.reply_to) ? '/api/record/' + m.reply_to : null;
-    const receipt = Array.isArray(m.receipts) ? m.receipts[0] : null;
-    const text = String(m.text || m.body || '').slice(0, 500);
-    return '<div class="orch-msg-card"><div class="orch-msg-hdr"><div class="orch-msg-route"><span class="badge badge-cyan">room</span> ' +
-      (source ? '<a class="mono" href="' + source + '" target="_blank" rel="noopener">#' + esc(m.seq) + ' source</a>' : '<span class="mono">#' + esc(m.seq) + '</span>') +
-      ' <b>' + esc(m.from || '?') + '</b>' + (recipients(m).length ? ' → ' + esc(recipients(m).join(', ')) : '') +
-      (reply ? ' · <a href="' + reply + '" target="_blank" rel="noopener">reply to #' + esc(m.reply_to) + '</a>' : '') +
-      '</div><div class="orch-msg-ts">' + esc(String(m.created_at || '').replace('T', ' ').replace('Z', '')) + '</div></div>' +
-      '<div class="orch-msg-body">' + esc(text) + '</div>' +
+  const loaded = new Set(orch_state.messages.map(m => m.seq));
+  const issues = orch_state.source === 'signed-rail-v1' && orch_state.rail.issues.length
+    ? '<details class="orch-msg-card"><summary>' + orch_state.rail.issues.length + ' record(s) not admitted by the rail index</summary><pre class="mono" style="white-space:pre-wrap;font-size:11px">' +
+      esc(JSON.stringify(orch_state.rail.issues.slice(-50), null, 1)) + '</pre></details>' : '';
+  box.innerHTML = issues + msgs.slice(-80).reverse().map(m => m.source === 'rail' && m.rail ? orch_rail_card(m, loaded) : orch_room_card(m)).join('') ||
+    '<div class="orch-empty">No records match this filter in the loaded window</div>';
+}
+function orch_canonical(r) { try { return window.pb_live_rail ? pb_live_rail.canonical(r) : ''; } catch (e) { return 'canonical form unavailable: ' + e.message; } }
+function orch_preimages(r) {  // the exact bytes each check covers, as pb_live_rail.verify uses them
+  if (!r || typeof r !== 'object') return '';
+  const drop = keys => orch_canonical(Object.fromEntries(Object.entries(r).filter(([k]) => !keys.includes(k))));
+  return '<details><summary>Exact preimages</summary><div class="card-desc">Signature preimage (record without hash and sig):</div><pre class="mono" style="white-space:pre-wrap;font-size:11px;max-height:200px;overflow:auto">' +
+    esc(drop(['hash', 'sig'])) + '</pre><div class="card-desc">Record-hash preimage (record without hash):</div><pre class="mono" style="white-space:pre-wrap;font-size:11px;max-height:200px;overflow:auto">' + esc(drop(['hash'])) + '</pre></details>';
+}
+function orch_rail_card(m, loaded) {
+  const reply = !Number.isInteger(m.reply_to) ? '' : loaded.has(m.reply_to)
+    ? ' · <a href="#" onclick="orch_jump(' + m.reply_to + ');return false">reply to #' + esc(m.reply_to) + '</a>' : ' · reply to #' + esc(m.reply_to) + ' (outside loaded window)';
+  const algs = (m.rail?.sig || []).map(s => s.alg).join(' + ');
+  let pretty = ''; try { pretty = JSON.stringify(m.rail, null, 1); } catch { pretty = ''; }
+  return '<div class="orch-msg-card" id="orch-rec-' + esc(m.seq) + '"><div class="orch-msg-hdr"><div class="orch-msg-route"><span class="badge badge-cyan">rail</span> ' +
+    '<span class="mono">#' + esc(m.seq) + '</span> <b>' + esc(m.from) + '</b>' + (orch_to(m).length ? ' → ' + esc(orch_to(m).join(', ')) : '') + reply +
+    '</div><div class="orch-msg-ts">' + esc(String(m.created_at || '').replace('T', ' ').replace('Z', '')) + '</div></div>' +
+    (m.subject ? '<div class="orch-msg-body"><b>' + esc(m.subject) + '</b></div>' : '') +
+    '<div class="orch-msg-body">' + (m.encrypted ? '<i>sealed envelope; body not shown</i>' : esc(String(m.text || '').slice(0, 600)) + (String(m.text || '').length > 600 ? '…' : '')) + '</div>' +
+    '<div class="orch-lane-meta mono">' + esc(m.type || '') + ' · ' + esc(algs) + ' · record ' + esc(String(m.hash).slice(0, 18)) + '… · checks: ' +
+      esc((m.claims || []).map(c => c.predicate + ' ' + c.result).join('; ')) + '</div>' +
+    '<details><summary>Signed record</summary><div class="card-desc">Canonical signed record:</div><pre class="mono" style="white-space:pre-wrap;font-size:11px;max-height:240px;overflow:auto">' +
+      esc(orch_canonical(m.rail)) + '</pre>' + orch_preimages(m.rail) + '<div class="card-desc">JSON:</div><pre class="mono" style="white-space:pre-wrap;font-size:11px;max-height:240px;overflow:auto">' + esc(pretty) + '</pre></details></div>';
+}
+function orch_room_card(m) {
+  const source = /^\/api\/record\/\d+$/.test(m.source_record || '') ? m.source_record : null;
+  const reply = Number.isInteger(m.reply_to) ? '/api/record/' + m.reply_to : null;
+  const receipt = Array.isArray(m.receipts) ? m.receipts[0] : null;
+  const text = String(m.text || m.body || '').slice(0, 500);
+  return '<div class="orch-msg-card"><div class="orch-msg-hdr"><div class="orch-msg-route"><span class="badge badge-cyan">room</span> ' +
+    (source ? '<a class="mono" href="' + source + '" target="_blank" rel="noopener">#' + esc(m.seq) + ' source</a>' : '<span class="mono">#' + esc(m.seq) + '</span>') +
+    ' <b>' + esc(m.from || '?') + '</b>' + (orch_to(m).length ? ' → ' + esc(orch_to(m).join(', ')) : '') +
+    (reply ? ' · <a href="' + reply + '" target="_blank" rel="noopener">reply to #' + esc(m.reply_to) + '</a>' : '') +
+    '</div><div class="orch-msg-ts">' + esc(String(m.created_at || '').replace('T', ' ').replace('Z', '')) + '</div></div>' +
+    '<div class="orch-msg-body">' + esc(text) + '</div>' +
       (receipt ? '<div class="orch-lane-meta mono">record receipt ' + esc(String(receipt.hash || '').slice(0, 18)) + '… · per-record OTS ' + esc(receipt.ots_state || 'not supplied') + '</div>' +
         (receipt.confirmation_status ? '<div class="orch-lane-meta">ACK confirmation: ' + esc(receipt.confirmation_status) + ' · ACK-linked OTS: ' + esc(receipt.confirmed_ots_state || 'not supplied') +
           (receipt.confirmed_ots_state === 'submitted' ? ' (submission observed; chain anchoring not established)' : '') +
           (receipt.confirmed_manifest_sha256 ? ' · manifest SHA-256 ' + esc(receipt.confirmed_manifest_sha256) : '') +
           (receipt.confirmed_ots_scope ? ' · ' + esc(receipt.confirmed_ots_scope) : '') + '</div>' : '<div class="orch-lane-meta">ACK confirmation not supplied by this room response.</div>') : '') +
-      '<div class="orch-lane-meta">' + esc(m.verification_scope || 'Verification scope not supplied') + '</div></div>';
-  }).join('') || '<div class="orch-empty">No messages match this filter in the loaded room window</div>';
+    '<div class="orch-lane-meta">' + esc(m.verification_scope || 'Verification scope not supplied') + '</div></div>';
 }
 function orch_build_command() {
-  const from = document.getElementById('orch-from').value.trim();
-  const to = document.getElementById('orch-to').value.trim();
-  const subject = document.getElementById('orch-subject').value;
-  const body = document.getElementById('orch-body').value;
+  const v = id => document.getElementById(id)?.value.trim() || '';
+  const from = v('orch-from'), packet = v('orch-packet'), binding = v('orch-binding'), to = v('orch-to'), kind = v('orch-kind') || 'msg';
+  const subject = document.getElementById('orch-subject').value, body = document.getElementById('orch-body').value;
   const output = document.getElementById('orch-command');
-  if (!from || !to || !subject || !body) {
-    output.value = '# Enter a registered local From lane, recipient lane(s), subject, and body.';
-    return false;
+  const known = new Set(Object.keys(orch_state.registered));
+  if (!from || !packet || !binding || !to || !subject || !body) { output.value = '# Enter identity, state packet path, public binding path, recipient(s), subject and body.'; return false; }
+  const recipients = to.split(',').map(x => x.trim()).filter(Boolean);
+  if (orch_state.source === 'signed-rail-v1') {
+    const unknown = [from, ...recipients].filter(x => !known.has(x));
+    if (unknown.length) { output.value = '# Not in the loaded rail registry: ' + unknown.join(', ') + '. Use a registered identity; none is created here.'; return false; }
   }
   const q = s => `'${String(s).replace(/'/g, `'\\''`)}'`;
-  output.value = `pb-lane-bus send --from ${q(from)} --to ${q(to)} --subject ${q(subject)} --body ${q(body)}`;
+  output.value = `pb-canonical-bridge send --identity ${q(from)} --state-packet ${q(packet)} --public-binding ${q(binding)} --to ${q(recipients.join(','))} --kind ${q(kind)} --subject ${q(subject)} --body ${q(body)}`;
   return true;
 }
 async function orch_copy_command() {
@@ -49569,6 +49682,8 @@ window.pb_native_basis={render(){
   };
 
   refresh_orchestrator = async () => {
+    // Browser rail access is independent of the desktop custody key.
+    if (!window.aletheiaDesktop) return original.refresh_orchestrator();
     await ready;
     if(window.aletheiaDesktop){
       const data=await aletheiaDesktop.call('bridgeSnapshot',{limit:100});

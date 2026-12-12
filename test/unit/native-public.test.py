@@ -2,6 +2,7 @@ import importlib.util
 import copy
 import io
 import json
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
@@ -242,6 +243,54 @@ class PublicProjection(unittest.TestCase):
         self.assertEqual(len(row['provenance']['manifest_binding_sha256']), 64)
         source.binding_metadata['identity_binding_evidence']['seq'] = 18
         self.assertEqual(metadata['identity_binding_evidence']['seq'], 17)
+
+
+class MimoSource(unittest.TestCase):
+    def source(self, records):
+        path = Path(tempfile.mkdtemp(prefix='pb-mimo-source-')) / 'activity.jsonl'
+        path.write_text(''.join(json.dumps(r) + '\n' for r in records))
+        source = public.Source('mimo', path, 'session')
+        source.binding_metadata = {'canonical_identity_id': 'agent'}
+        return source
+
+    def header(self):
+        return {'schema': 'PB-PROVIDER-ACTIVITY-1', 'provider': 'mimo',
+                'agent_session_id': 'session', 'agent_id': 'agent',
+                'request_hash': 'a' * 64, 'request_receipt_hash': 'b' * 64}
+
+    def test_calls_results_and_later_reply_keep_source_pairing(self):
+        source = self.source([self.header(),
+            {'event_type': 'turn.started'},
+            {'event_type': 'item.started', 'item_type': 'tool_call',
+             'item_id': 'call-1', 'tool': 'read', 'arguments': {'name': 'source'}},
+            {'event_type': 'item.completed', 'item_type': 'tool_call',
+             'item_id': 'call-1', 'result': {'stdout': 'visible'}},
+            {'event_type': 'item.completed', 'item_type': 'agent_message',
+             'text': 'PRIVATE_SENTINEL', 'channel': 'analysis'}])
+        rows = source.read()
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(rows[1]['payload']['call_id'], rows[2]['payload']['call_id'])
+        self.assertEqual(rows[0]['provenance']['timestamp_basis'], 'import-observed')
+        self.assertNotIn('PRIVATE_SENTINEL', json.dumps(rows))
+        self.assertEqual(source.read(), [])
+        with source.path.open('a') as stream:
+            stream.write(json.dumps({'event_type': 'item.completed',
+                'item_type': 'agent_message', 'text': 'Completed review'}) + '\n')
+        self.assertEqual(source.read()[0]['payload']['content'][0]['text'], 'Completed review')
+
+    def test_wrong_identity_session_or_receipt_refuses_without_advancing(self):
+        for change in ({'agent_id': 'other'}, {'agent_session_id': 'other'},
+                       {'request_receipt_hash': 'invalid'}, {'request_hash': 'invalid'}):
+            source = self.source([dict(self.header(), **change)])
+            with self.assertRaisesRegex(RuntimeError, 'header differs'):
+                source.read()
+            self.assertEqual(source.offset, 0)
+
+    def test_events_without_bound_header_are_refused(self):
+        source = self.source([{'event_type': 'turn.started'}])
+        with self.assertRaises(RuntimeError):
+            source.read()
+        self.assertEqual(source.offset, 0)
 
 
 if __name__ == '__main__':

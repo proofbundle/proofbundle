@@ -69,7 +69,54 @@ function readSecret(file) {
   }
 }
 
+import { loadCanonicalSigner } from './canonical-signer.mjs';
+function loadCanonicalActor(config) {
+  const c = config.canonical;
+  requireWire(config.dialogue_transport === PQ_DIALOGUE, 'Canonical signer mode requires PQ dialogue');
+  requireWire(!config.signing_seed_file, 'Canonical signer mode must not configure a signing seed file');
+  requireWire(c.identity === config.actor_id, 'Canonical identity must equal the configured actor id');
+  requireWire(c.session_id === config.actor_session_id, 'Canonical session must equal the configured actor session');
+  requireWire(config.actors?.[config.actor_id] === c.ed25519_pub, 'Canonical Ed25519 pin must equal the actor registration pin');
+  requireWire(/^[0-9a-f]{64}$/.test(c.state_packet_sha256 || ''), 'Canonical admitted state packet digest is required');
+  requireWire(typeof c.public_binding === 'string' && c.public_binding.length > 0,
+    'Canonical public binding path is required');
+  const bindingRecord = readRecord(c.public_binding);
+  requireWire(isHash(c.public_binding_sha256) && digest(bindingRecord.source) === c.public_binding_sha256,
+    'Canonical public binding differs from its admitted byte pin');
+  const binding = bindingRecord.value;
+  requireWire(binding?.identity?.id === c.identity && binding?.identity?.session_id === c.session_id,
+    'Canonical public binding names a different identity or session');
+  requireWire(binding?.state_packet?.body?.canonical_state_packet_sha256 === c.state_packet_sha256,
+    'Canonical public binding does not bind the admitted state packet');
+  const signer = loadCanonicalSigner({ identity: c.identity, statePacket: c.state_packet,
+    statePacketSha256: c.state_packet_sha256,
+    sessionId: c.session_id, ed25519Pub: c.ed25519_pub, signerBin: c.signer_bin });
+  const raw = readFileSync(config.mlkem_receive_key_file);
+  let decoded;
+  try {
+    // Canonical custody stores pq.priv.key as 2400 bytes encoded in lowercase
+    // hex. Decode only in memory; retain the existing custody file in place.
+    if (raw.length === 4800 && raw.every(b => (b >= 48 && b <= 57) || (b >= 97 && b <= 102)))
+      decoded = Buffer.from(raw.toString('ascii'), 'hex');
+    const { encapsKey, decapsKey } = loadMlkemReceiver(decoded ?? raw);
+    const receivePublic = hex(encapsKey);
+    requireWire(!config.ledger_receive_keys?.[config.actor_id] ||
+      config.ledger_receive_keys[config.actor_id] === receivePublic,
+      'ML-KEM secret differs from the pinned public ledger identity');
+    const dialogue = binding?.state_packet?.body?.dialogue;
+    requireWire(dialogue && dialogue.receive_public_hex === receivePublic,
+      'Canonical public binding ML-KEM receive key differs from the configured actor key');
+    return { canonical: true, seed: null, receiveKey: decapsKey, receivePublic,
+      registration: binding, sign: signer.sign };
+  } finally {
+    decoded?.fill(0);
+    raw.fill(0);
+  }
+}
+
+
 export function loadActor(config) {
+  if (config.canonical) return loadCanonicalActor(config);
   const seed = readSecret(config.signing_seed_file);
   let receiveKey;
   try {
@@ -84,13 +131,13 @@ export function loadActor(config) {
         requireWire(!config.ledger_receive_keys?.[config.actor_id] ||
           config.ledger_receive_keys[config.actor_id] === receivePublic,
           'ML-KEM secret differs from the pinned public ledger identity');
-        return { seed, receiveKey, receivePublic };
+        return { seed, receiveKey, receivePublic, sign: (bytes) => sign(bytes, seed) };
       } finally {
         raw.fill(0);
       }
     }
     receiveKey = readSecret(config.receive_key_file);
-    return { seed, receiveKey, receivePublic: hex(x25519Keygen(receiveKey).publicKey) };
+    return { seed, receiveKey, receivePublic: hex(x25519Keygen(receiveKey).publicKey), sign: (bytes) => sign(bytes, seed) };
   } catch (error) {
     seed.fill(0);
     receiveKey?.fill(0);
@@ -98,7 +145,10 @@ export function loadActor(config) {
   }
 }
 
-export function publicRegistration({ actor_id, actor_session_id, actors, dialogue_transport }, { seed, receivePublic }) {
+export function publicRegistration(config, actor) {
+  if (actor.canonical) return JSON.parse(JSON.stringify(actor.registration));
+  const { actor_id, actor_session_id, actors, dialogue_transport } = config;
+  const { receivePublic } = actor;
   const raw = hexBytes(actors[actor_id]);
   const public_key_raw_b64u = base64(raw);
   const body = { schema: 'ProofBundleAgentStatePacket/v1', agent_id: actor_id,
@@ -110,7 +160,7 @@ export function publicRegistration({ actor_id, actor_session_id, actors, dialogu
     identity: { id: actor_id, session_id: actor_session_id, algorithm: 'Ed25519',
       public_key_raw_b64u, fingerprint_sha256: digest(raw) },
     state_packet: { body, digest_alg: 'SHA3-384', signature_algorithm: 'Ed25519',
-      signature_b64u: base64(sign(sha3_384(canonicalizeObject(body)), seed)) },
+      signature_b64u: base64(actor.sign(sha3_384(canonicalizeObject(body)))) },
   };
 }
 
@@ -220,7 +270,7 @@ export function signEnvelope(config, actor, doc, body, recipients, seq, prev_has
     prediction: null, signature: null, recipients,
   };
   if (pq) envelope.from.session_id = config.actor_session_id;
-  envelope.signature = hex(sign(canonicalizeObject(envelope), actor.seed));
+  envelope.signature = hex(actor.sign(canonicalizeObject(envelope)));
   return envelope;
 }
 

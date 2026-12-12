@@ -200,7 +200,7 @@ Usage:
   proofbundle conversation send|sync|history|run --config FILE
   proofbundle ledger help   (public signed identities, attestations and checkpoint proofs)
   proofbundle ots stamp|upgrade|info|verify ...   (built-in OpenTimestamps client; run "proofbundle ots help")`);
-      process.exit(cmd ? 2 : 0);
+      process.exit(!cmd || ['help', '--help', '-h'].includes(cmd) ? 0 : 2);
   }
 }
 

@@ -96,6 +96,23 @@ def project(provider, record, locator):
     if record.get('channel') in PRIVATE or record.get('isMeta'):
         return
     stamp = utc(record.get('timestamp', record.get('ts')))
+    if provider == 'mimo':
+        kind, item = record.get('event_type'), record.get('item_type')
+        key = str(locator)
+        if item == 'tool_call' and isinstance(record.get('item_id'), str):
+            if kind == 'item.started':
+                yield key, stamp, {'type': 'function_call', 'call_id': record['item_id'],
+                    'name': record.get('tool', ''), 'arguments': canonical(record.get('arguments', {}))}
+            elif kind == 'item.completed':
+                yield key, stamp, {'type': 'function_call_output', 'call_id': record['item_id'],
+                    'output': canonical(record.get('result', {}))}
+        elif kind == 'item.completed' and item == 'agent_message' and isinstance(record.get('text'), str):
+            yield key, stamp, {'type': 'message', 'role': 'assistant', 'channel': 'final',
+                'content': [{'type': 'text', 'text': record['text']}]}
+        elif kind in {'turn.started', 'turn.completed', 'turn.failed', 'error'}:
+            yield key, stamp, {'type': 'provider_status', 'status': kind,
+                **({'message': record['message']} if isinstance(record.get('message'), str) else {})}
+        return
     if provider == 'codex':
         if record.get('type') != 'response_item':
             return
@@ -190,7 +207,7 @@ def project(provider, record, locator):
 
 class Source:
     def __init__(self, provider, path, session):
-        if provider not in {'codex', 'claude', 'cline'} or not isinstance(session, str) or not session:
+        if provider not in {'codex', 'claude', 'cline', 'mimo'} or not isinstance(session, str) or not session:
             raise ValueError('A supported provider and explicit native session are required')
         self.provider, self.path, self.session = provider, Path(path), session
         self.offset = 0
@@ -241,6 +258,17 @@ class Source:
                 if not isinstance(metadata, dict) or metadata.get('id') != self.session:
                     raise RuntimeError('Codex source session does not match explicit binding')
                 bound = True
+            if self.provider == 'mimo' and locator == 0:
+                if (record.get('schema') != 'PB-PROVIDER-ACTIVITY-1'
+                        or record.get('provider') != 'mimo'
+                        or record.get('agent_session_id') != self.session
+                        or record.get('agent_id') != self.binding_metadata.get('canonical_identity_id')
+                        or not re.fullmatch('[0-9a-f]{64}', str(record.get('request_hash', '')))
+                        or not re.fullmatch('[0-9a-f]{64}', str(record.get('request_receipt_hash', '')))):
+                    raise RuntimeError('MiMo activity header differs from canonical source binding')
+                bound = True
+            if self.provider == 'mimo' and not bound:
+                raise RuntimeError('MiMo activity header must precede public events')
             projected = list(project(self.provider, record, locator))
             if projected and self.provider == 'codex' and not bound:
                 raise RuntimeError('Codex session metadata must precede public events')
@@ -256,6 +284,7 @@ class Source:
                     'provenance': {'provider': self.provider, 'session_id': self.session,
                         'path': str(self.path), 'locator': locator, 'event_id': key,
                         'source_record_sha256': hashlib.sha256(raw).hexdigest(),
+                        **({'timestamp_basis': 'import-observed'} if self.provider == 'mimo' else {}),
                         **({'manifest_binding': json.loads(canonical(self.binding_metadata)),
                             'manifest_binding_sha256': hashlib.sha256(
                                 canonical(self.binding_metadata).encode()).hexdigest()}
@@ -413,7 +442,7 @@ def run_manifest(path, ingest_dir, once=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--provider', choices=['codex', 'cline', 'claude'])
+    parser.add_argument('--provider', choices=['codex', 'cline', 'claude', 'mimo'])
     parser.add_argument('--source', type=Path)
     parser.add_argument('--session')
     parser.add_argument('--manifest', type=Path, help='Explicit source bindings for memory appends')

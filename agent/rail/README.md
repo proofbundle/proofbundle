@@ -72,6 +72,40 @@ Database and WAL writes emit `activity-available` on the existing
 new daemon or a periodic database poll. Replace the host's manifest pin
 explicitly when admitting a newly registered native session.
 
+An optional `fileActivity` object adds PB Files application actions to this same
+host. Its `database` must equal `activity.database`; `sources` lists explicit log
+paths and application session IDs. Historical logs instead require
+`format: "PB-FILES-LEGACY-1"`, `path`, `source_bytes`, and `source_sha256`.
+Their derived session and event IDs remain separate from the original JSON.
+
+`GET /api/file-activity/sessions` returns the configured source bindings.
+`GET /api/file-activity` uses `session`, `after`, `before`, and `limit` with the
+same pagination shape as native activity. `GET /api/file-activity/event?id=ID`
+resolves a request or result by its application event ID. Each returned event
+includes its original JSON, source locator, and request/action/object links.
+The reader checks the existing SQLite row digest and pinned source provenance;
+it opens neither source logs nor arbitrary paths supplied through requests.
+The existing database notifications also emit `file-activity-available`.
+Importing application logs remains an explicit operation through the PB Files
+ingestion helper. These routes do not create an importer or alter source logs.
+
+An optional `conversation` configuration enables the existing conversation
+transport on this host. `receiverConfig` and each carrier's `config` supply the
+registered canonical envelope capabilities. `carriers` contains one
+`browser-verifier-carrier` and one `provider-carrier`, each with its own private
+`tokenFile`. Token files must belong to the process user, have mode `0600`, and
+contain distinct credentials. The remaining settings are `origin`, `deliveryRoot`,
+optional `activityRoot`, `verifierDocumentFile`, and the pinned `verifierPin`.
+
+The handler uses `/api/conversations/transport` and the existing conversation
+event stream. Host authentication selects the sending identity. An append first
+publishes through that identity's encrypted rail capability; the host then reads
+the exact admitted sequence, opens the envelope, and compares the record key and
+bytes before materializing the delivery. Provider credentials can submit outbox
+records and read their own deliveries; verifier credentials can publish the
+verifier's signed records. The handler preserves the selected website verifier's
+identity and receipts and does not create a replacement verifier.
+
 `node --test test/unit/rail-activity.test.mjs` checks call/result pairing,
 pagination, native identity binding, digest and channel refusal, large-output
 bounds, and a real SQLite write notification.

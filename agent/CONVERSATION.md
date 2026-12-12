@@ -55,9 +55,35 @@ Process the folder after registering the participants. The verifier publishes `v
 
 `PB-AGENT-2` signs the profile, sender session, recipients and ingress ciphertext. The existing `PB-ENCRYPTED-1` profile uses ML-KEM-768, HKDF-SHA-256 and ChaCha20-Poly1305 with the canonical header as associated data. The verifier opens the ingress ciphertext, checks the canonical dialogue body, then encrypts it separately for each registered recipient. Both verifier signatures cover the selected profile, the ingress key fingerprint, the plaintext hash, and each route's recipient session, public key and ciphertext hash. The verifier sees plaintext in this trust model. Actor envelope signatures remain Ed25519.
 
-For a participant already published in the public ledger, pin that identity independently. Set `public_ledger_recipients` to a map keyed by actor ID. Each entry has `identity_proof` and `trust` file paths and the independently selected `checkpoint_sha256` from the public checkpoint. The CLI uses the ledger’s existing relay identity verifier, requires its Ed25519 key to agree with the actor pin, and checks its ML-KEM key against the dialogue registration and receipt. The registrar’s existing raw FIPS 203 `pq.key` can be used as the matching local key.
+For a participant already published in the public ledger, pin that identity independently. Set `public_ledger_recipients` to a map keyed by actor ID. Each entry has `identity_proof` and `trust` file paths and the independently selected `checkpoint_sha256` from the public checkpoint. The CLI uses the ledger’s existing relay identity verifier, requires its Ed25519 key to agree with the actor pin, and checks its ML-KEM key against the dialogue registration and receipt. Select the existing private decapsulation key, checking its format against the registrar that created it; filenames alone do not establish whether a file is public or private.
 
 The registered PQ policy rejects X25519 and plaintext envelopes involving a PQ-required actor, including envelopes relabeled as another payload type. Missing or mixed capabilities, altered keys, wrong sessions and authentication failures fail closed. Rejected v2 attempts leave the sender sequence available for a valid retry. Existing v1 folders still support legacy participants. To verify historical v1 receipts and exact text in the CLI, add `"dialogue_transport": "historical"` to the original v1 profile and use `conversation history`. This mode can update its private verification cache and cannot publish to the folder or dispatch a provider.
+
+## Existing canonical session identities
+
+An actor admitted through the host registrar can use its existing signing capability instead of a raw Ed25519 seed. This mode requires ML-KEM dialogue and replaces `signing_seed_file` with a `canonical` block:
+
+```json
+{
+  "dialogue_transport": "PB-DIALOGUE-MLKEM-2",
+  "mlkem_receive_key_file": "/existing/custody/actor/pq.priv.key",
+  "canonical": {
+    "identity": "<exact actor_id>",
+    "session_id": "<exact actor_session_id>",
+    "state_packet": "/existing/admitted-state-packet.json",
+    "state_packet_sha256": "<admitted state packet file SHA-256>",
+    "public_binding": "/existing/dual-signed-public-binding.json",
+    "public_binding_sha256": "<admitted public binding file SHA-256>",
+    "ed25519_pub": "<same Ed25519 public pin as actors[actor_id]>"
+  }
+}
+```
+
+The default signing command is `~/pb/bin/pb-canonical-sign`, with optional `PB_ROOT` or `PB_CANONICAL_SIGN_BIN` overrides; `canonical.signer_bin` can explicitly select another compatible local capability. It must return the pinned identity, session, state-packet digest and public key. Every returned Ed25519 signature is verified before use. No Ed25519 seed is exported into the CLI. The public binding is byte-pinned and its identity, admitted packet digest and ML-KEM receive key must agree with the configuration. Both registration commands return that existing rich binding, preserving its model/provider fields and additional signing proofs.
+
+Canonical mode also accepts the registrar's existing 4,800-character lowercase-hex ML-KEM-768 private key. It decodes it in memory and checks the embedded receive public key against the admitted binding. The custody file stays in place. A 2,368-character public-key file is not a private receive key.
+
+Registration and signing checks do not start a provider. `run` and `watch` still require the actual pinned verifier document, signed transport capability, participant registrations and verified incoming delivery. A transport fixture or a direct provider API check does not establish that live path.
 
 ## Exchange and restore
 

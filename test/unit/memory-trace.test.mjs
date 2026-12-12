@@ -14,10 +14,14 @@
 // are about admission, bounds, idempotency and the export contract.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, appendFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createActivity, loadActivity, publicActivity } from '../../agent/provider-activity.mjs';
 import { DatabaseSync } from 'node:sqlite';
+import { Conversation } from '../../agent/conversation.mjs';
 import { Memory, MEMORY_SCHEMA, MEMORY_VERSION, migrateMemory, recall } from '../../agent/memory.mjs';
 
 const CORE_V1 = `
@@ -251,4 +255,67 @@ test('the CLI rejects an unknown memory flag instead of ignoring it', () => {
   assert.notEqual(bad.status, 0);
   assert.match(bad.stderr + bad.stdout, /Usage: proofbundle conversation/);
   assert.notEqual(run(['memory', '--include-text']).status, 0, 'a missing --config must fail');
+});
+
+
+test('public activity is attached by request only on explicit export and detects changed bytes', () => {
+  const { db } = fixture();
+  const { memory, request, action_id } = actionFor(db);
+  const dir = mkdtempSync(join(tmpdir(), 'pb-activity-'));
+  const job = { conversation_id: ROOM, agent_id: AGENT, agent_session_id: SESSION, request };
+  const capture = createActivity(join(dir, 'events.jsonl'), job);
+  capture.append({ type: 'item.started', item: { id: 'c1', type: 'command_execution', command: 'printf test' } });
+  capture.append({ type: 'item.completed', item: { id: 'c1', type: 'command_execution', aggregated_output: 'test', exit_code: 0 } });
+  capture.append({ type: 'item.completed', item: { id: 'p1', type: 'reasoning', text: 'PRIVATE' } });
+  capture.close();
+  const descriptor = capture.descriptor();
+  memory.recordEvent(action_id, 'provider_activity', descriptor);
+  assert.equal(memory.exportTrace().actions[0].activity, undefined);
+  const action = memory.exportTrace({ includeActivity: true }).actions[0];
+  assert.equal(action.activity.request_hash, action.request.envelope_hash);
+  assert.equal(action.activity.events.length, 2);
+  assert.equal(action.activity.events[1].aggregated_output, 'test');
+  assert.equal(typeof action.events[0].detail, 'object');
+  assert.equal(publicActivity({ type: 'item.completed', channel: 'analysis', item: { type: 'agent_message', text: 'PRIVATE' } }, 1), null);
+  assert.equal(publicActivity({ type: 'unknown', text: 'PRIVATE' }, 1), null);
+  assert.throws(() => loadActivity(descriptor, { ...job, request_hash: 'wrong' }), /identity mismatch/);
+  appendFileSync(descriptor.path, 'changed');
+  assert.throws(() => memory.exportTrace({ includeActivity: true }), /size/);
+  db.close();
+});
+
+
+test('worker retains activity on success and adapter failure before resolving outcome', () => {
+  for (const fail of [false, true]) {
+    const { db } = fixture();
+    const { memory, request, action_id, retrieval } = actionFor(db);
+    const dir = mkdtempSync(join(tmpdir(), 'pb-worker-activity-'));
+    const adapter = join(dir, 'adapter.mjs');
+    writeFileSync(adapter, `
+      import { readFileSync } from 'node:fs';
+      import { createActivity } from ${JSON.stringify(new URL('../../agent/provider-activity.mjs', import.meta.url).href)};
+      const job = JSON.parse(readFileSync(0, 'utf8'));
+      const activity = createActivity(${JSON.stringify(join(dir, 'events.jsonl'))}, job);
+      activity.append({type:'item.completed',item:{id:'c1',type:'command_execution',command:'false',exit_code:1,aggregated_output:'example failure'}});
+      activity.close();
+      console.log(JSON.stringify({ provider:'codex', mode:'provider-native', conversation_ref:'fixture-thread', text:'reply', activity:activity.descriptor() }));
+      process.exitCode = ${fail ? 1 : 0};
+    `);
+    const worker = Object.create(Conversation.prototype);
+    worker.config = { conversation_id: ROOM, agent_id: AGENT, agent_session_id: SESSION,
+      provider: { name:'codex', mode:'provider-native', argv:[process.execPath,adapter] } };
+    worker.db = db; worker.memory = memory;
+    worker.prepareProvider = () => ({ state:'ready', action_id, request, retrieval, context:[], conversation_ref:null });
+    worker.sync = () => ({});
+    db.prepare("INSERT INTO provider_calls VALUES (?, 'claimed')").run(request.envelope_hash);
+    if (fail) assert.throws(() => worker.runProvider(), /unresolved/);
+    else assert.equal(worker.runProvider().state, 'provider-reply-queued');
+    const trace = memory.exportTrace({ includeActivity:true });
+    assert.equal(trace.actions[0].activity.events[0].exit_code, 1);
+    assert.equal(trace.actions[0].activity.request_hash, request.envelope_hash);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM outgoing').get().n, fail ? 0 : 1);
+    assert.equal(db.prepare('SELECT state FROM provider_calls').get().state, fail ? 'claimed' : 'produced');
+    if (fail) assert.equal(trace.actions[0].outcome, 'failed');
+    db.close();
+  }
 });

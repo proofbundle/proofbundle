@@ -1,6 +1,7 @@
+import { loadActivity } from './provider-activity.mjs';
 import { constants, closeSync, existsSync, fsyncSync, fstatSync, linkSync, mkdirSync,
   openSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { canonicalizeObject } from '../src/canonical/canonical-json.mjs';
@@ -67,6 +68,13 @@ function loadConfig(path) {
       'Provider configuration requires the provider actor, name, mode and a local command argv');
     requireWire(p.conversation_ref === undefined || (p.mode === 'provider-native' && isLabel(p.conversation_ref)),
       'A provider conversation reference must belong to native mode');
+    if (p.activity_export_dir !== undefined) {
+      requireWire(typeof p.activity_export_dir === 'string' && p.activity_export_dir.length > 0,
+        'Activity export requires a local directory');
+      p.activity_export_dir = realpathSync(resolve(dirname(resolve(path)), p.activity_export_dir));
+      requireWire(p.activity_export_dir !== c.bus && !p.activity_export_dir.startsWith(c.bus + sep) &&
+        !c.bus.startsWith(p.activity_export_dir + sep), 'Activity export directory must be separate from the verifier bus');
+    }
   }
   return c;
 }
@@ -420,15 +428,23 @@ export class Conversation {
     const input = JSON.stringify({ schema: CONVERSATION, conversation_id: c.conversation_id,
       agent_id: c.agent_id, agent_session_id: c.agent_session_id,
       mode: c.provider.mode, conversation_ref: job.conversation_ref,
+      ...(c.provider.activity_export_dir ? { activity_export_dir: c.provider.activity_export_dir } : {}),
       request: job.request, context: job.context });
     requireWire(Buffer.byteLength(input) <= MAX_RECORD, 'Verified provider context exceeds the adapter input limit');
     const [command, ...args] = c.provider.argv;
     let result;
     try {
       const child = spawnSync(command, args, { input, timeout: 180000, maxBuffer: MAX_RECORD });
+      if (child.stdout?.length) {
+        result = parse(child.stdout);
+        if (result.activity) {
+          loadActivity(result.activity, { conversation_id: c.conversation_id, agent_id: c.agent_id,
+            agent_session_id: c.agent_session_id, request_hash: job.request.envelope_hash });
+          if (job.action_id) this.memory.recordEvent(job.action_id, 'provider_activity', result.activity);
+        }
+      }
       requireWire(!child.error && child.status === 0,
         'Provider outcome unresolved. Adapter failed or timed out; the request remains claimed');
-      result = parse(child.stdout);
       requireWire(result?.mode === c.provider.mode && result.provider === c.provider.name &&
         (result.mode !== 'provider-native' || job.conversation_ref === null ||
           result.conversation_ref === job.conversation_ref),
@@ -463,7 +479,7 @@ async function stdinText() {
   return decode(Buffer.concat(parts));
 }
 
-const usage = 'Usage: proofbundle conversation send|sync|history|run|watch|memory|registration|receive-key --config FILE [--reply-to ENVELOPE_HASH] [--include-text] [--out PATH]';
+const usage = 'Usage: proofbundle conversation send|sync|history|run|watch|memory|registration|receive-key --config FILE [--reply-to ENVELOPE_HASH] [--include-text] [--include-activity] [--out PATH]';
 
 export async function main(args) {
   if (args.length === 0 || (args.length === 1 && args[0] === 'help')) {
@@ -478,9 +494,9 @@ export async function main(args) {
     const flags = args.slice(3);
     for (let i = 0; i < flags.length; i++) {
       const flag = flags[i];
-      if (flag === '--include-text') {
-        requireWire(!('--include-text' in options), usage);
-        options['--include-text'] = true;
+      if (flag === '--include-text' || flag === '--include-activity') {
+        requireWire(!(flag in options), usage);
+        options[flag] = true;
       } else if (flag === '--out') {
         const target = flags[i + 1];
         requireWire(!('--out' in options) && typeof target === 'string' && target.length > 0, usage);
@@ -490,7 +506,7 @@ export async function main(args) {
     }
     const project = new Conversation(file);
     try {
-      const trace = project.memoryTrace({ includeText: '--include-text' in options });
+      const trace = project.memoryTrace({ includeText: '--include-text' in options, includeActivity: '--include-activity' in options });
       const text = JSON.stringify(trace, null, 2) + '\n';
       if (options['--out']) {
         writeFileSync(options['--out'], text, { flag: 'wx', mode: 0o600 });

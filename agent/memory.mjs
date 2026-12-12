@@ -19,6 +19,7 @@
 //     filter on both.
 //   - custody: the trace export carries hashes and ids by default; message text is
 //     included only on explicit request.
+import { loadActivity } from './provider-activity.mjs';
 import { hash } from './conversation-wire.mjs';
 
 export const MEMORY_SCHEMA = 'PB-MEMORY-TRACE-1';
@@ -218,7 +219,7 @@ export class Memory {
   // the others. Message text is off by default; when asked for, it is resolved by
   // joining each input's source id to a verified local turn, and both the join and its
   // absence are stated rather than implied.
-  exportTrace({ includeText = false, limit = LIMITS.export_actions } = {}) {
+  exportTrace({ includeText = false, includeActivity = false, limit = LIMITS.export_actions } = {}) {
     const actions = this.db.prepare(`
       SELECT * FROM memory_actions WHERE agent_id = ? AND agent_session_id = ?
        ORDER BY action_id DESC LIMIT ?
@@ -238,7 +239,11 @@ export class Memory {
         text: includeText ? 'included-by-request' : 'withheld-by-default' },
       actions: actions.reverse().map(action => {
         const reply = replyOf.get(action.action_id);
-        const events = eventsOf.all(action.action_id);
+        const events = eventsOf.all(action.action_id).map(event => ({ ...event, detail: JSON.parse(event.detail) }));
+        const activityEvent = events.find(event => event.kind === 'provider_activity');
+        const activity = includeActivity && activityEvent ? loadActivity(activityEvent.detail, {
+          conversation_id: this.conversationId, agent_id: this.agentId,
+          agent_session_id: this.agentSessionId, request_hash: action.request_hash }) : null;
         const dispatchEvent = events.find(event => event.kind === 'dispatched');
         const failedEvent = events.find(event => event.kind === 'failed');
         const outcome = reply ? 'replied' : failedEvent ? 'failed'
@@ -256,6 +261,7 @@ export class Memory {
           return record;
         });
         return {
+          ...(activity ? { activity } : {}),
           action_id: action.action_id,
           created_utc: action.created_utc,
           request: { envelope_hash: action.request_hash, seq: action.request_seq,

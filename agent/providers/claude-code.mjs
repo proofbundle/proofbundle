@@ -38,7 +38,15 @@ try {
   const result = spawnSync(binary, args, {
     cwd: workspace, input: prompt, timeout: 150000, maxBuffer: MAX_RECORD,
   });
-  requireWire(!result.error && result.status === 0, 'Claude Code did not return a successful result');
+  if (result.error) {
+    const reasons = { ETIMEDOUT: 'Claude Code exceeded the 150-second adapter deadline; provider outcome remains unresolved',
+      ENOENT: 'Claude Code executable was not found', EACCES: 'Claude Code executable could not be started with current permissions',
+      ENOBUFS: 'Claude Code output exceeded the adapter limit; provider outcome remains unresolved' };
+    throw Error(reasons[result.error.code] ?? 'Claude Code process could not complete; provider outcome remains unresolved');
+  }
+  requireWire(result.status === 0, Number.isInteger(result.status)
+    ? 'Claude Code exited with status ' + result.status + '; provider outcome remains unresolved'
+    : 'Claude Code terminated before returning a result; provider outcome remains unresolved');
   const output = parse(result.stdout);
   requireWire(output?.type === 'result' && output.subtype === 'success' && output.is_error === false &&
     typeof output.result === 'string' && output.result.length, 'Claude Code returned no successful assistant text');

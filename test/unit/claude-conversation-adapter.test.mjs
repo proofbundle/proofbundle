@@ -56,3 +56,15 @@ process.stdout.write(JSON.stringify({type:'result', subtype:'success', is_error:
   assert.deepEqual(JSON.parse(restoredCall.input).history, context);
   assert.equal(JSON.parse(restoredCall.input).current_input, current);
 });
+
+
+test('Claude Code adapter reports process exit status without copying provider stderr', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pb-claude-adapter-exit-'));
+  const fixture = join(root, 'claude-fixture');
+  writeFileSync(fixture, '#!/bin/sh\nprintf "PRIVATE_PROVIDER_ERROR_SENTINEL" >&2\nexit 17\n', {flag:'wx',mode:0o700});
+  const result=spawnSync(process.execPath,[adapter,fixture,root],{
+    input:JSON.stringify({schema:'PB-CONVERSATION-1',mode:'verifier-restored',context:[],request:{text:'fixture'}}),encoding:'utf8'});
+  assert.equal(result.status,1);assert.equal(result.stdout,'');
+  assert.match(result.stderr,/exited with status 17/);
+  assert.equal(result.stderr.includes('PRIVATE_PROVIDER_ERROR_SENTINEL'),false);
+});

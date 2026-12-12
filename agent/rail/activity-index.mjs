@@ -46,14 +46,17 @@ export function createActivityIndex({database,manifest},registry,{watch = true} 
   for (const entry of declared) {
     if (!Object.hasOwn(entry,'canonical_identity_id')) continue;
     const id = entry.canonical_identity_id, session = entry.session, provider = entry.provider;
+    const directory = entry.source_directory !== undefined;
+    const source = directory ? entry.source_directory : entry.source;
     if (!['codex','claude','cline','mimo'].includes(provider) || typeof session !== 'string' || !identifier.test(session) ||
         typeof id !== 'string' || !identifier.test(id) || !Object.hasOwn(registry,id) ||
         typeof entry.canonical_session_id !== 'string' || !identifier.test(entry.canonical_session_id) ||
-        typeof entry.source !== 'string' || !path.isAbsolute(entry.source))
+        typeof source !== 'string' || !path.isAbsolute(source) ||
+        directory && (provider !== 'mimo' || entry.source !== undefined || source !== path.normalize(source)))
       throw Error('Activity source requires a registered identity and explicit native session');
     // MiMo keeps one source per request. Other providers retain a single source
     // per session. The agent list remains one entry for each canonical session.
-    const key = provider === 'mimo' ? `${provider}:${session}:${entry.source}` : `${provider}:${session}`;
+    const key = provider === 'mimo' ? `${provider}:${session}:${directory ? 'directory:' : ''}${source}` : `${provider}:${session}`;
     if (bindings.has(key)) throw Error('Duplicate activity native session source');
     bindings.set(key,entry);
     if (!agents.some(a => a.agent_id === id && a.provider === provider && a.session_id === session))
@@ -93,8 +96,18 @@ export function createActivityIndex({database,manifest},registry,{watch = true} 
         if (!row || row.meta_bytes > MAX_META) throw Error('Activity provenance bounds rejected');
         const meta = JSON.parse(Buffer.from(row.meta).toString('utf8'));
         const sourceKey = meta.provider === 'mimo' ? `${meta.provider}:${meta.session_id}:${meta.path}` : `${meta.provider}:${meta.session_id}`;
-        const binding = bindings.get(sourceKey);
-        if (!binding || binding.source !== meta.path ||
+        let binding = bindings.get(sourceKey), directoryBound = false;
+        if (!binding && meta.provider === 'mimo' && typeof meta.path === 'string' && path.isAbsolute(meta.path)) {
+          const folder = path.dirname(meta.path), name = path.basename(meta.path);
+          const candidate = bindings.get(`${meta.provider}:${meta.session_id}:directory:${folder}`);
+          if (candidate && /^[0-9a-f]{64}\.jsonl$/.test(name) && meta.path === path.join(folder,name) &&
+              meta.source_directory === folder && meta.request_hash === name.slice(0,-6) &&
+              Number.isSafeInteger(meta.locator) && meta.locator >= 0 &&
+              meta.event_id === `${meta.request_hash}:${meta.locator}`) {
+            binding = candidate; directoryBound = true;
+          }
+        }
+        if (!binding || !directoryBound && binding.source !== meta.path ||
             row.source !== `${meta.provider}:${meta.session_id}:public:${meta.event_id}` ||
             agent !== undefined && binding.canonical_identity_id !== agent) {
           cursor = id; oldest = Math.min(oldest,id); scanned++; continue;
@@ -106,7 +119,7 @@ export function createActivityIndex({database,manifest},registry,{watch = true} 
         const item = {id,timestamp:row.ts,agent_id:binding.canonical_identity_id,
           provider:meta.provider,session_id:meta.session_id,
           provenance:Object.fromEntries(['path','locator','event_id','source_record_sha256',
-            'manifest_binding','manifest_binding_sha256'].filter(k=>Object.hasOwn(meta,k)).map(k=>[k,meta[k]]))};
+            'manifest_binding','manifest_binding_sha256','source_directory','request_hash'].filter(k=>Object.hasOwn(meta,k)).map(k=>[k,meta[k]]))};
         if (row.body_bytes > MAX_BODY) {
           item.content_available = false;
           item.body_bytes = row.body_bytes;

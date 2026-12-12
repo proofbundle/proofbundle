@@ -96,6 +96,21 @@ class PublicProjection(unittest.TestCase):
         with self.assertRaises(ValueError):
             public.Source('unknown', 'unused-fixture', 'session-A')
 
+    def test_manifest_updates_preserve_offsets_and_refuse_removal_or_rebinding(self):
+        first = {'provider': 'codex', 'source': '/source/first.jsonl', 'session': 'A'}
+        second = {'provider': 'cline', 'source': '/source/second.json', 'session': 'B'}
+        bound = public.merge_bindings({}, [first])
+        source = bound[('codex', 'A')]
+        source.offset = 913
+        expanded = public.merge_bindings(bound, [first, second])
+        self.assertIs(expanded[('codex', 'A')], source)
+        self.assertEqual(expanded[('codex', 'A')].offset, 913)
+        self.assertEqual(len(expanded), 2)
+        for invalid in ([second], [dict(first, source='/source/replacement.jsonl')], [first, first]):
+            with self.assertRaises(RuntimeError):
+                public.merge_bindings(bound, invalid)
+        self.assertEqual(source.offset, 913)
+
 
 if __name__ == '__main__':
     unittest.main()

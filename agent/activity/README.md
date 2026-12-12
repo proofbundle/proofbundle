@@ -34,9 +34,12 @@ incomplete Cline rewrites wait for a later write. Other bound sources continue.
 Memory ingestion uses Linux inotify. It preserves a refused batch for retry and
 checks a 4 GiB free-space reserve plus an estimated write allowance before each
 batch. Restarting replays source records through the existing unique row index.
-Closing the memory process does not delete its source or SQLite rows. To include
-another live session, update the explicit manifest and restart the visible
-importer; a launcher must provide a validated native-session binding.
+Closing the memory process does not delete its source or SQLite rows. The importer
+watches the manifest's parent directory and admits additive updates without a
+restart. Existing offsets and pending batches remain intact; replacement paths,
+duplicate bindings and removal of active sources are refused. A launcher must
+provide a validated native-session binding. Preserve versioned manifest snapshots
+and atomically replace only the active pointer under the manifest writer's lock.
 
 `activity_view.py` and `result_views.py` retain the established terminal renderer.
 They require Python Rich. Existing preferences remain in

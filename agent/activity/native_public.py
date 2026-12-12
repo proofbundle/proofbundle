@@ -242,10 +242,37 @@ def append_pending(source, retained, ingest_dir, return_rows=False):
     return (receipt, rows) if return_rows else receipt
 
 
+def merge_bindings(existing, bindings):
+    """Admit additional explicit sources without resetting existing read state."""
+    if not isinstance(bindings, list):
+        raise RuntimeError('Native source manifest must be an array')
+    staged = {}
+    for binding in bindings:
+        if not isinstance(binding, dict) or not all(isinstance(binding.get(k), str) and binding[k]
+                for k in ('provider', 'source', 'session')) or not Path(binding['source']).is_absolute():
+            raise RuntimeError('Native source binding requires provider, absolute source and session')
+        key = (binding['provider'], binding['session'])
+        if key in staged:
+            raise RuntimeError('Duplicate native source binding')
+        if key in existing:
+            source = existing[key]
+            if source.path.resolve() != Path(binding['source']).resolve():
+                raise RuntimeError('Existing native session source cannot be replaced by a manifest update')
+        else:
+            source = Source(binding['provider'], binding['source'], binding['session'])
+        staged[key] = source
+    if not set(existing).issubset(staged):
+        raise RuntimeError('Manifest update cannot remove an active source')
+    return staged
+
+
 def run_manifest(path, ingest_dir, once=False):
-    bindings = json.loads(path.read_text())
-    sources = [Source(binding['provider'], binding['source'], binding['session']) for binding in bindings]
+    manifest_watch = watch(path.parent) if not once else None
+    bound = merge_bindings({}, json.loads(path.read_text()))
+    sources = list(bound.values())
     watches = {watch(parent): parent for parent in {source.path.parent for source in sources}} if not once else {}
+    if manifest_watch is not None:
+        watches[manifest_watch] = None
     pending = sources
     retained = {}
     last_errors = {}
@@ -272,7 +299,21 @@ def run_manifest(path, ingest_dir, once=False):
             parents = {watches[fd] for fd in ready}
             for fd in ready:
                 os.read(fd, 1024 * 1024)
-            pending = [source for source in sources if source.path.parent in parents or source in retained]
+            added = []
+            if manifest_watch in ready:
+                try:
+                    updated = merge_bindings(bound, json.loads(path.read_text()))
+                    added = [source for key, source in updated.items() if key not in bound]
+                    for source in added:
+                        if source.path.parent not in watches.values():
+                            watches[watch(source.path.parent)] = source.path.parent
+                    bound = updated
+                    sources = list(bound.values())
+                    if added:
+                        print(canonical({'native_sources_added': len(added), 'active_sources': len(sources)}), flush=True)
+                except (RuntimeError, OSError, ValueError, UnicodeError) as error:
+                    print(canonical({'manifest_update_refused': str(error), 'active_sources': len(sources)}), flush=True)
+            pending = [source for source in sources if source in added or source.path.parent in parents or source in retained]
     finally:
         for fd in watches:
             os.close(fd)

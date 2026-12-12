@@ -4,6 +4,8 @@ agent/live-bus
 cosign.key
 *.pem
 .DS_Store
+__pycache__/
+*.pyc
 
 # Lean build artifacts
 lean/.lake/

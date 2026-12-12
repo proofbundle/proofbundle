@@ -1,0 +1,24 @@
+== command: lake -f 2026-09-15_LAKEFILE.lean env lean -o 2026-09-18_REPORT_TO_FACT.olean -i 2026-09-18_REPORT_TO_FACT.ilean 2026-09-18_REPORT_TO_FACT.lean
+== working directory: /home/claude/2026-09-18_NEXT/lean
+== started: 2026-09-19T00:31:15Z
+== output (stdout and stderr, unedited):
+'SISecond.ReportToFact.listed_iff_effects' does not depend on any axioms
+'SISecond.ReportToFact.addressed_congr' does not depend on any axioms
+'SISecond.ReportToFact.form_congr' does not depend on any axioms
+'SISecond.ReportToFact.verdict_depends_only_on_checked' does not depend on any axioms
+'SISecond.ReportToFact.verdict_blind_to_reported_values' does not depend on any axioms
+'SISecond.ReportToFact.impossible_budget_accepted' does not depend on any axioms
+'SISecond.ReportToFact.impossible_and_zero_budgets_agree' does not depend on any axioms
+'SISecond.ReportToFact.absence_underdetermines_world' does not depend on any axioms
+'SISecond.ReportToFact.absence_with_coverage' does not depend on any axioms
+'SISecond.ReportToFact.report_underdetermines_outcome' does not depend on any axioms
+'SISecond.ReportToFact.order_determined' does not depend on any axioms
+'SISecond.ReportToFact.order_not_determined' does not depend on any axioms
+'SISecond.ReportToFact.separated_example' does not depend on any axioms
+'SISecond.ReportToFact.unseparated_example' does not depend on any axioms
+'SISecond.ReportToFact.counter_monotone' does not depend on any axioms
+'SISecond.ReportToFact.before_same_process' does not depend on any axioms
+'SISecond.ReportToFact.concurrent_events' does not depend on any axioms
+'SISecond.ReportToFact.counter_order_is_not_causal_order' does not depend on any axioms
+== exit status: 0
+== wall seconds: .811914493

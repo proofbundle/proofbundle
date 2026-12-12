@@ -1,0 +1,6 @@
+== command: env LEAN_PATH=/home/claude/2026-09-15_HANDOVER/lean:/home/claude/2026-09-15_HANDOVER/lean/.lake/build/lib/lean:/root/.elan/toolchains/leanprover--lean4---v4.34.0/lib/lean leanchecker «2026-09-15_SI_SECOND_WITNESS»
+== working directory: /home/claude/2026-09-15_HANDOVER/lean
+== started: 2026-09-16T10:28:54Z
+== output (stdout and stderr, unedited):
+== exit status: 0
+== wall seconds: .403964206

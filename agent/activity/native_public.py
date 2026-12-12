@@ -1,0 +1,389 @@
+#!/usr/bin/python3
+"""Project public native CLI events for the terminal and existing memory store.
+
+Input files are read only. A source must be bound to an explicit provider and
+session; no newest-session guessing is performed. Website receipts remain the
+responsibility of the verifier transport, never inferred from a local append.
+"""
+import argparse
+import ctypes
+import hashlib
+import json
+import os
+from pathlib import Path
+import select
+import sqlite3
+import sys
+from datetime import datetime, timezone
+
+PRIVATE = {'analysis', 'summary', 'reasoning', 'thinking', 'redacted_thinking'}
+INTERNAL = ('# AGENTS.md', '<environment_context>', '<codex_internal_context',
+            '<codex_delegation>')
+CALLS = {'function_call', 'custom_tool_call'}
+RESULTS = {'function_call_output', 'custom_tool_call_output'}
+
+
+def canonical(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+
+
+def utc(value=None):
+    if isinstance(value, (int, float)):
+        return datetime.fromtimestamp(value / 1000, timezone.utc).isoformat()
+    return value if isinstance(value, str) else datetime.now(timezone.utc).isoformat()
+
+
+def texts(content):
+    if isinstance(content, str):
+        return content
+    if not isinstance(content, list):
+        return ''
+    return '\n'.join(block.get('text', '') for block in content
+                     if isinstance(block, dict)
+                     and block.get('type') in {'text', 'input_text', 'output_text'}
+                     and isinstance(block.get('text'), str))
+
+
+def project(provider, record, locator):
+    """Yield only selected public fields; source hashes do not expose source text."""
+    if not isinstance(record, dict):
+        raise RuntimeError('Native source record must be a JSON object')
+    if record.get('channel') in PRIVATE or record.get('isMeta'):
+        return
+    stamp = utc(record.get('timestamp', record.get('ts')))
+    if provider == 'codex':
+        if record.get('type') != 'response_item':
+            return
+        message = record.get('payload') or {}
+        if not isinstance(message, dict):
+            raise RuntimeError('Native Codex payload must be a JSON object')
+        if message.get('channel') in PRIVATE:
+            return
+        kind = message.get('type')
+        if kind in CALLS:
+            keys = ('type', 'call_id', 'id', 'name', 'arguments', 'input')
+            yield str(locator), stamp, {k: message[k] for k in keys if k in message}
+        elif kind in RESULTS:
+            keys = ('type', 'call_id', 'output')
+            yield str(locator), stamp, {k: message[k] for k in keys if k in message}
+        elif kind == 'message':
+            role = message.get('role')
+            if role not in {'user', 'assistant'}:
+                return
+            if role == 'assistant' and not (
+                    message.get('channel') in {'commentary', 'final'}
+                    or message.get('phase') in {'commentary', 'final', 'final_answer'}):
+                return
+            body = texts(message.get('content'))
+            if body.strip() and not (role == 'user' and body.lstrip().startswith(INTERNAL)):
+                yield str(locator), stamp, {'type': 'message', 'role': role,
+                    'channel': 'commentary', 'content': [{'type': 'text', 'text': body}]}
+        return
+    message = record.get('message', {}) if provider == 'claude' else record
+    if not isinstance(message, dict):
+        raise RuntimeError('Native message must be a JSON object')
+    role = message.get('role', record.get('type'))
+    if role not in {'user', 'assistant'} or message.get('channel') in PRIVATE:
+        return
+    content = message.get('content', [])
+    if isinstance(content, str):
+        content = [{'type': 'text', 'text': content}]
+    if not isinstance(content, list):
+        return
+    record_id = record.get('uuid') or record.get('id') or str(locator)
+    for index, block in enumerate(content):
+        if not isinstance(block, dict):
+            continue
+        kind = block.get('type')
+        event_id = f'{record_id}:{index}'
+        if kind == 'text' and isinstance(block.get('text'), str):
+            body = block['text']
+            if body.strip() and not (role == 'user' and body.lstrip().startswith(INTERNAL)):
+                yield event_id, stamp, {'type': 'message', 'role': role,
+                    'channel': 'commentary', 'content': [{'type': 'text', 'text': body}]}
+        elif kind == 'tool_use' and role == 'assistant':
+            yield event_id, stamp, {'type': 'function_call', 'call_id': block.get('id'),
+                'name': block.get('name', 'tool'), 'arguments': canonical(block.get('input', {}))}
+        elif kind == 'tool_result':
+            # Native result content is already public tool output. Preserve its
+            # structure, including errors, instead of flattening it into prose.
+            yield event_id, stamp, {'type': 'function_call_output',
+                'call_id': block.get('tool_use_id'), 'output': {
+                    'content': block.get('content', ''), 'isError': bool(block.get('is_error', False))}}
+
+
+class Source:
+    def __init__(self, provider, path, session):
+        if provider not in {'codex', 'claude', 'cline'} or not isinstance(session, str) or not session:
+            raise ValueError('A supported provider and explicit native session are required')
+        self.provider, self.path, self.session = provider, Path(path), session
+        self.offset = 0
+        self.seen = set()
+        self.inode = None
+        self.bound = False
+
+    def read(self):
+        stat = self.path.stat()
+        identity = (stat.st_dev, stat.st_ino)
+        if self.provider != 'cline' and self.inode is not None:
+            if identity != self.inode or stat.st_size < self.offset:
+                raise RuntimeError('Bound source was replaced or truncated; original offset preserved')
+        rows = []
+        new_offset = self.offset
+        bound = self.bound
+        new_seen = set()
+        if self.provider == 'cline':
+            raw = self.path.read_bytes()
+            try:
+                document = json.loads(raw)
+            except ValueError:
+                return []  # A rewrite can be incomplete; the next close retries it.
+            if document.get('sessionId') != self.session:
+                raise RuntimeError('Cline source session does not match explicit binding')
+            records = [(i, canonical(r).encode(), r) for i, r in enumerate(document.get('messages', []))]
+        else:
+            records = []
+            with self.path.open('rb') as stream:
+                stream.seek(self.offset)
+                while True:
+                    start = stream.tell()
+                    raw = stream.readline()
+                    if not raw.endswith(b'\n'):
+                        break
+                    try:
+                        record = json.loads(raw)
+                    except ValueError:
+                        raise RuntimeError(f'Malformed source record at byte {start}') from None
+                    new_offset = stream.tell()
+                    records.append((start, raw, record))
+        for locator, raw, record in records:
+            if not isinstance(record, dict):
+                raise RuntimeError('Native source record must be a JSON object')
+            if self.provider == 'codex' and record.get('type') == 'session_meta':
+                metadata = record.get('payload')
+                if not isinstance(metadata, dict) or metadata.get('id') != self.session:
+                    raise RuntimeError('Codex source session does not match explicit binding')
+                bound = True
+            projected = list(project(self.provider, record, locator))
+            if projected and self.provider == 'codex' and not bound:
+                raise RuntimeError('Codex session metadata must precede public events')
+            if projected and self.provider == 'claude' and record.get('sessionId') != self.session:
+                raise RuntimeError('Claude source session does not match explicit binding')
+            for key, stamp, payload in projected:
+                body = canonical(payload)
+                fingerprint = (key, hashlib.sha256(body.encode()).hexdigest())
+                if fingerprint in self.seen or fingerprint in new_seen:
+                    continue
+                new_seen.add(fingerprint)
+                rows.append({'type': 'response_item', 'timestamp': stamp, 'payload': payload,
+                    'provenance': {'provider': self.provider, 'session_id': self.session,
+                        'path': str(self.path), 'locator': locator, 'event_id': key,
+                        'source_record_sha256': hashlib.sha256(raw).hexdigest()}})
+        self.offset, self.bound, self.inode = new_offset, bound, identity
+        self.seen.update(new_seen)
+        return rows
+
+
+def append_memory(rows, ingest_dir, reserve_bytes=4 * 1024**3):
+    if not rows:
+        return {'inserted': 0}
+    sys.path.insert(0, str(ingest_dir))
+    import ingest
+    estimate = sum(len(canonical(r).encode()) for r in rows) * 4
+    space = os.statvfs(Path(ingest.DB).resolve().parent)
+    if space.f_bavail * space.f_frsize < reserve_bytes + estimate:
+        raise RuntimeError('Memory append paused at capacity reserve; source records retained')
+    connection = ingest.connect(write=True)
+    connection.execute('PRAGMA synchronous=FULL')
+    inserted = []
+    try:
+        with connection:
+            for row in rows:
+                meta = row['provenance']
+                source = f"{meta['provider']}:{meta['session_id']}:public:{meta['event_id']}"
+                body = canonical(row['payload'])
+                digest, body = ingest.row_hash('public-activity', source, body)
+                cursor = connection.execute('INSERT OR IGNORE INTO events'
+                    '(ts,kind,source,body,body_sha256,meta) VALUES(?,?,?,?,?,?)',
+                    (row['timestamp'], 'public-activity', source, body, digest, canonical(meta)))
+                if cursor.rowcount:
+                    inserted.append((cursor.lastrowid, digest))
+        # Read persisted rows through a separate connection before reporting.
+        check = ingest.connect(write=False)
+        try:
+            for row_id, digest in inserted:
+                found = check.execute('SELECT kind,source,body,body_sha256 FROM events WHERE id=?', (row_id,)).fetchone()
+                if not found or found[3] != digest or ingest.row_hash(*found[:3])[0] != digest:
+                    raise RuntimeError('Memory readback digest mismatch')
+        finally:
+            check.close()
+    finally:
+        connection.close()
+    return {'inserted': len(inserted), 'first_row': inserted[0][0] if inserted else None,
+            'last_row': inserted[-1][0] if inserted else None,
+            'rows_sha256': hashlib.sha256(canonical(inserted).encode()).hexdigest()}
+
+
+def watch(parent):
+    libc = ctypes.CDLL(None, use_errno=True)
+    fd = libc.inotify_init1(os.O_CLOEXEC | os.O_NONBLOCK)
+    if fd < 0 or libc.inotify_add_watch(fd, os.fsencode(parent), 0x2 | 0x8 | 0x80 | 0x100) < 0:
+        raise OSError(ctypes.get_errno(), 'Cannot watch bound source directory')
+    return fd
+
+
+def append_pending(source, retained, ingest_dir, return_rows=False):
+    """Keep an already-read batch until its SQLite transaction and readback pass."""
+    if source not in retained:
+        retained[source] = source.read()
+    rows = retained[source]
+    receipt = append_memory(rows, ingest_dir) if rows else None
+    retained.pop(source)
+    return (receipt, rows) if return_rows else receipt
+
+
+def merge_bindings(existing, bindings):
+    """Admit additional explicit sources without resetting existing read state."""
+    if not isinstance(bindings, list):
+        raise RuntimeError('Native source manifest must be an array')
+    staged = {}
+    for binding in bindings:
+        if not isinstance(binding, dict) or not all(isinstance(binding.get(k), str) and binding[k]
+                for k in ('provider', 'source', 'session')) or not Path(binding['source']).is_absolute():
+            raise RuntimeError('Native source binding requires provider, absolute source and session')
+        key = (binding['provider'], binding['session'])
+        if key in staged:
+            raise RuntimeError('Duplicate native source binding')
+        if key in existing:
+            source = existing[key]
+            if source.path.resolve() != Path(binding['source']).resolve():
+                raise RuntimeError('Existing native session source cannot be replaced by a manifest update')
+        else:
+            source = Source(binding['provider'], binding['source'], binding['session'])
+        staged[key] = source
+    if not set(existing).issubset(staged):
+        raise RuntimeError('Manifest update cannot remove an active source')
+    return staged
+
+
+def run_manifest(path, ingest_dir, once=False):
+    manifest_watch = watch(path.parent) if not once else None
+    bound = merge_bindings({}, json.loads(path.read_text()))
+    sources = list(bound.values())
+    watches = {watch(parent): parent for parent in {source.path.parent for source in sources}} if not once else {}
+    if manifest_watch is not None:
+        watches[manifest_watch] = None
+    pending = sources
+    retained = {}
+    last_errors = {}
+    try:
+        while True:
+            for source in pending:
+                try:
+                    receipt = append_pending(source, retained, ingest_dir)
+                    if receipt is not None:
+                        print(canonical({'provider': source.provider, 'session': source.session,
+                            'source': str(source.path), 'memory_append': receipt}), flush=True)
+                    last_errors.pop(source, None)
+                except (RuntimeError, OSError, sqlite3.Error, UnicodeError) as error:
+                    if once:
+                        raise
+                    if last_errors.get(source) != str(error):
+                        print(canonical({'provider': source.provider, 'session': source.session,
+                            'source': str(source.path), 'append_paused': str(error),
+                            'retained_events': len(retained.get(source, []))}), flush=True)
+                        last_errors[source] = str(error)
+            if once:
+                return
+            ready, _, _ = select.select(list(watches), [], [])
+            parents = {watches[fd] for fd in ready}
+            for fd in ready:
+                os.read(fd, 1024 * 1024)
+            added = []
+            if manifest_watch in ready:
+                try:
+                    updated = merge_bindings(bound, json.loads(path.read_text()))
+                    added = [source for key, source in updated.items() if key not in bound]
+                    for source in added:
+                        if source.path.parent not in watches.values():
+                            watches[watch(source.path.parent)] = source.path.parent
+                    bound = updated
+                    sources = list(bound.values())
+                    if added:
+                        print(canonical({'native_sources_added': len(added), 'active_sources': len(sources)}), flush=True)
+                except (RuntimeError, OSError, ValueError, UnicodeError) as error:
+                    print(canonical({'manifest_update_refused': str(error), 'active_sources': len(sources)}), flush=True)
+            pending = [source for source in sources if source in added or source.path.parent in parents or source in retained]
+    finally:
+        for fd in watches:
+            os.close(fd)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--provider', choices=['codex', 'cline', 'claude'])
+    parser.add_argument('--source', type=Path)
+    parser.add_argument('--session')
+    parser.add_argument('--manifest', type=Path, help='Explicit source bindings for memory appends')
+    parser.add_argument('--renderer-dir', type=Path)
+    parser.add_argument('--ingest-dir', type=Path)
+    parser.add_argument('--once', action='store_true')
+    args = parser.parse_args()
+    if args.manifest:
+        if not args.ingest_dir or args.renderer_dir or args.source:
+            parser.error('--manifest requires --ingest-dir and excludes a renderer or single source')
+        return run_manifest(args.manifest, args.ingest_dir, args.once)
+    if not args.provider or not args.source or not args.session:
+        parser.error('--provider, --source, and --session are required together')
+    source = Source(args.provider, args.source, args.session)
+    fd = watch(args.source.parent) if not args.once else None
+    renderer = None
+    if args.renderer_dir:
+        sys.path.insert(0, str(args.renderer_dir))
+        import activity_view as renderer
+        renderer.console.print(f'[bold cyan]{args.provider.upper()} · TOOL CALLS & TERMINAL OUTPUT[/bold cyan]')
+        renderer.console.print(str(args.source), style='dim')
+    first = True
+    retained = {}
+    last_error = None
+    try:
+        while True:
+            if args.ingest_dir:
+                try:
+                    receipt, rows = append_pending(source, retained, args.ingest_dir, return_rows=True)
+                    if receipt is not None:
+                        print('Memory append: ' + canonical(receipt), flush=True)
+                    last_error = None
+                except (RuntimeError, OSError, sqlite3.Error, UnicodeError) as error:
+                    if args.once:
+                        raise
+                    if last_error != str(error):
+                        print(canonical({'append_paused': str(error),
+                            'retained_events': len(retained.get(source, []))}), flush=True)
+                        last_error = str(error)
+                    select.select([fd], [], [])
+                    os.read(fd, 1024 * 1024)
+                    continue
+            else:
+                rows = source.read()
+            if renderer:
+                calls = [i for i, r in enumerate(rows) if r['payload']['type'] in CALLS]
+                history = max(1, int(renderer.settings().get('initial_calls', 3)))
+                start = calls[max(0, len(calls) - history)] if first and calls else 0
+                for i, row in enumerate(rows):
+                    renderer.event(row, not first or i >= start)
+            elif not args.ingest_dir:
+                for row in rows:
+                    print(canonical(row), flush=True)
+            first = False
+            if args.once:
+                break
+            select.select([fd], [], [])
+            os.read(fd, 1024 * 1024)
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,7 @@
+== command: python3 -c import json; c=json.load(open("witness.pb.json")); r=c["payload"]["artifacts"][0]["merkle_root_b64u"]; c["payload"]["artifacts"][0]["merkle_root_b64u"]=("A" if r[0]!="A" else "B")+r[1:]; open("witness_tampered_root.pb.json","w").write(json.dumps(c,indent=2)); print("merkle_root_b64u first character", r[0], "->", c["payload"]["artifacts"][0]["merkle_root_b64u"][0])
+== working directory: /home/claude/2026-09-15_HANDOVER/data
+== started: 2026-09-16T10:29:31Z
+== output (stdout and stderr, unedited):
+merkle_root_b64u first character D -> A
+== exit status: 0
+== wall seconds: .030250386

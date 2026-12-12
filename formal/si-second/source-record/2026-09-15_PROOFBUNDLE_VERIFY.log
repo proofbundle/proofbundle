@@ -1,0 +1,29 @@
+== command: node /tmp/pb/cli/proofbundle-cli.mjs verify witness.pb.json
+== working directory: /home/claude/2026-09-15_HANDOVER/data
+== started: 2026-09-16T10:29:30Z
+== output (stdout and stderr, unedited):
+{
+  "outcome": "VERIFIED",
+  "trace": [
+    {
+      "title": "Signature verified",
+      "body": "Ed25519 over SHA-256 digest ✓",
+      "outcome": null,
+      "ms": "12ms"
+    },
+    {
+      "title": "Merkle root verified",
+      "body": "leaf hashes (SHA-256) match committed root ✓",
+      "outcome": null,
+      "ms": "50ms"
+    },
+    {
+      "title": "Boundary evaluation",
+      "body": "no predicates",
+      "outcome": null,
+      "ms": "50ms"
+    }
+  ]
+}
+== exit status: 0
+== wall seconds: 1.707919793

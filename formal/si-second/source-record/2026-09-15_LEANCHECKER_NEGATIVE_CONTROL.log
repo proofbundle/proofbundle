@@ -1,0 +1,7 @@
+== command: lake -f 2026-09-15_LAKEFILE.lean env leanchecker «2026-09-15_NO_SUCH_MODULE»
+== working directory: /home/claude/2026-09-15_HANDOVER/lean
+== started: 2026-09-16T10:28:54Z
+== output (stdout and stderr, unedited):
+uncaught exception: Could not find any oleans for: «2026-09-15_NO_SUCH_MODULE»
+== exit status: 1
+== wall seconds: .509517701

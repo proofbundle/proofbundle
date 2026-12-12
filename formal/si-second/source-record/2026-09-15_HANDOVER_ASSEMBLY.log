@@ -1,0 +1,14 @@
+2026-09-15_HANDOVER_ASSEMBLY.log
+flat files before manifest: 111
+skip duplicate copy coq/2026-09-15_GEN_COQ_RUN_FILES.sh (byte-identical to 2026-09-15_GEN_COQ_RUN_FILES.sh)
+output copies checked against manifest: 111; mismatches: 0
+manifest in outputs sha256 bb85b1dbb7247dacc7c5658ae13a05218c70e09f21dfb96d258e78b9731cb099 equals verification file: True
+files that already existed in outputs:
+2026-09-15_LAKEFILE.lean: existed in outputs, identical
+2026-09-15_SI_SECOND_AUDIT.lean: existed in outputs, identical
+2026-09-15_SI_SECOND_KERNEL.lean: existed in outputs, identical
+2026-09-15_SI_SECOND_LEDGER.lean: existed in outputs, identical
+2026-09-15_SI_SECOND_WITNESS.lean: existed in outputs, identical
+SI_SECOND_CHECKER_2026_09_15.v: existed in outputs, identical
+witness.json: existed in outputs, identical
+witness.pb.json: existed in outputs, identical

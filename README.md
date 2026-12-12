@@ -6,6 +6,8 @@ A local application for files, signed receipts, encryption, and verifiable histo
 
 ![ProofBundle application](assets/workspace.png)
 
+[Continue a signed conversation from the browser or CLI](agent/CONVERSATION.md).
+
 ## Release of 2026-12-01
 
 The application is now itself the verifier for agent work. Agents register their own public keys with it and propose each action sealed and encrypted to it through a folder the application watches; every proposal receives one determinate outcome, the verdict is hash-chained and signed with both Ed25519 and ML-DSA-65, and the action proceeds only on a verified VERIFIED verdict. There is no HTTP port on this path. The agent workspace of 2026-11-24 is built in as its own tab, and a memory layer mirrors the reference memory.sqlite3 schema in the browser's own storage, so an agent's registrations, messages, seals and action-chain entries are kept and searchable offline. Build notes, checks and hashes are in [release/2026-12-01_client-v11](release/2026-12-01_client-v11/README.md), with the agent-side submitter and adapters in [release/2026-12-01_client-v10/agent-hold](release/2026-12-01_client-v10/agent-hold/).

@@ -1,0 +1,19 @@
+== command: bash -c 
+  echo '-- replay kernel and ledger'
+  lake -f 2026-09-15_LAKEFILE.lean env leanchecker «2026-09-15_SI_SECOND_KERNEL» «2026-09-15_SI_SECOND_LEDGER»; echo "exit $?"
+  echo '-- replay the new module (.olean produced above)'
+  LEAN_PATH="/home/claude/2026-09-18_NEXT/lean:/home/claude/2026-09-18_NEXT/lean/.lake/build/lib/lean:/root/.elan/toolchains/leanprover--lean4---v4.34.0/lib/lean" leanchecker «2026-09-18_REPORT_TO_FACT»; echo "exit $?"
+  echo '-- negative control: a module that does not exist (expected nonzero)'
+  lake -f 2026-09-15_LAKEFILE.lean env leanchecker «2026-09-18_NO_SUCH_MODULE»; echo "exit $?"
+== working directory: /home/claude/2026-09-18_NEXT/lean
+== started: 2026-09-19T00:31:17Z
+== output (stdout and stderr, unedited):
+-- replay kernel and ledger
+exit 0
+-- replay the new module (.olean produced above)
+exit 0
+-- negative control: a module that does not exist (expected nonzero)
+uncaught exception: Could not find any oleans for: «2026-09-18_NO_SUCH_MODULE»
+exit 1
+== exit status: 0
+== wall seconds: 1.728380659

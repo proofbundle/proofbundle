@@ -7,7 +7,7 @@ export function createConversationRailAdapter({receiverLane,readAuthenticatedDel
  const scopes=new Map();
  for(const [lane,scope] of scopeByLane){
   if(typeof lane!=='string'||!Array.isArray(scope?.actors)||scope.actors.some(a=>typeof a!=='string'))throw Error('Invalid sender scope');
-  scopes.set(lane,Object.freeze({actors:Object.freeze([...scope.actors]),verifier:scope.verifier===true,write_outbox:scope.write_outbox===true}));
+  scopes.set(lane,Object.freeze({actors:Object.freeze([...scope.actors]),verifier:scope.verifier===true,write_outbox:scope.write_outbox===true,anchor_read:scope.anchor_read===true,anchor_write:scope.anchor_write===true}));
  }
  return Object.freeze({async accept(sequence){
   if(!Number.isSafeInteger(sequence)||sequence<1)throw Error('Invalid rail sequence');

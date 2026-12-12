@@ -51489,6 +51489,11 @@ window.pb_bridge_workspace=(()=>{
    try{
     const candidate=await pb_verifier.open_conversation_endpoint();
     if(by('bw-transport').value!==next)return;
+    // The same endpoint event that carries verdicts/outbox changes also carries
+    // anchor proof arrivals: reuse it, coalesced, no new poller.
+    if(window.pb_anchor&&typeof pb_anchor.attach==='function'){
+     void pb_anchor.attach(candidate.dir).catch(e=>console.warn('pb_anchor endpoint attach',e));
+    }
     unsubscribe();if(previous==='local')pb_serverless_ledger.disconnect();
     conversation_endpoint=candidate;transport=next;reset_view();update_active_controls();
    }catch(error){
@@ -55353,6 +55358,10 @@ window.pb_verifier=(()=>{
     if(name===pq_file)return {kind:'capability'};
    }
    if(collection==='outbox'&&outbox_name.test(name))return {kind:'outbox',name};
+   if(path.length===2&&path[0]==='anchors'&&path[1]==='requests'){
+    if(!/^[a-f0-9]{64}\.json$/.test(name))throw new DOMException('Unsupported local verifier record','NotSupportedError');
+    return {kind:'anchor_request',digest_hex:name.slice(0,-5)};
+   }
    const agent_id=name.slice(0,-5);
    if(name.endsWith('.json')&&SAFE_ID.test(agent_id)){
     if(collection==='registry')return {kind:'binding',agent_id};
@@ -55390,12 +55399,60 @@ window.pb_verifier=(()=>{
    return {kind:'directory',conversation_endpoint:true,name:path.at(-1)||'Local verifier',async getDirectoryHandle(name){
     if((!path.length&&directories.has(name))||(path.length===1&&path[0]==='inbox'&&SAFE_ID.test(name)))
      return directory([...path,name]);
+    if(!path.length&&name==='anchors')return directory(['anchors']);
+    if(path.length===1&&path[0]==='anchors'&&['requests','proofs'].includes(name))
+     return directory(['anchors',name]);
     throw new DOMException('Unsupported local verifier directory','NotSupportedError');
    },async getFileHandle(name,{create=false}={}){
+    if(!/^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(name)||name.includes('/'))
+     throw new DOMException('Unsupported local verifier record name','NotSupportedError');
+    if(path.length===2&&path[0]==='anchors'&&path[1]==='proofs'){
+     const m=/^([a-f0-9]{64})(\.[A-Za-z0-9_-][A-Za-z0-9._-]{0,80})?\.ots$/.exec(name);
+     if(!m)throw new DOMException('Unsupported local verifier record','NotSupportedError');
+     const key={kind:'anchor_proof',digest_hex:m[1],suffix:name.slice(64)};
+     return handle(name,key,await read(key));
+    }
     const key=record(path,name);
     return handle(name,key,create?undefined:await read(key));
    },async *entries(){
     const [parent,recipient]=path,collection=parent==='inbox'&&recipient?'deliveries':parent;
+    if(collection==='anchors'){
+     const list=async coll=>{
+      let cursor;
+      const visited=new Set(),names=new Set(),out=[];
+      do{
+       const result=await request({op:'list',collection:coll,cursor,limit:128});
+       if(!Array.isArray(result?.entries)||result.entries.length>128
+         ||!(result.next_cursor===null||typeof result.next_cursor==='string'&&result.next_cursor.length>0&&result.next_cursor.length<=256))
+        throw Error('Invalid local verifier record listing.');
+       for(const key of result.entries){
+        const requestKey=coll==='anchor-requests'&&key?.kind==='anchor_request'&&Object.keys(key).sort().join(',')==='digest_hex,kind';
+        const proofKey=coll==='anchor-proofs'&&key?.kind==='anchor_proof'&&Object.keys(key).sort().join(',')==='digest_hex,kind,suffix'
+          &&typeof key.suffix==='string'&&/^(?:\.[A-Za-z0-9_-][A-Za-z0-9._-]{0,80})?\.ots$/.test(key.suffix);
+        if((!requestKey&&!proofKey)||typeof key.digest_hex!=='string'||!/^[a-f0-9]{64}$/.test(key.digest_hex))throw Error('Invalid local verifier anchor key.');
+        const name=key.digest_hex+(requestKey?'.json':key.suffix);
+        if(names.has(name))throw Error('Invalid local verifier record listing.');
+        names.add(name);out.push([name,key]);
+       }
+       cursor=result.next_cursor;
+       if(visited.has(cursor))throw Error('Local verifier record listing repeated its cursor.');
+       visited.add(cursor);
+      }while(cursor!==null);
+      return out;
+     };
+     const [parent]=path;
+     if(path[1]==='requests'){
+      for(const [name,key] of await list('anchor-requests'))
+       yield [name,handle(name,key)];
+      return;
+     }
+     if(path[1]==='proofs'){
+      for(const [name,key] of await list('anchor-proofs'))
+       yield [name,handle(name,key)];
+      return;
+     }
+     throw Error('Unsupported local verifier collection.');
+    }
     if(!['outbox','verdicts','deliveries'].includes(collection))throw Error('Unsupported local verifier collection.');
     let cursor;
     const visited=new Set(),names=new Set();
@@ -56517,6 +56574,7 @@ window.pb_folder_conversation=(()=>{
  }
  function network_refresh(){
   const dir=network?.dir;
+  if(window.pb_anchor&&typeof pb_anchor.notify_proofs==='function')void pb_anchor.notify_proofs().catch(e=>console.warn('pb_anchor endpoint scan',e));
   if(!dir||connected!==dir)return;
   if(network_run){network_queued=true;return;}
   network_run=(async()=>{
@@ -56817,7 +56875,7 @@ window.pb_anchor = (() => {
       if (r) { const k = JSON.stringify(covers); if (JSON.stringify(r.covers) !== k && !(r.also_covers || []).some((c) => JSON.stringify(c) === k)) { r.also_covers = (r.also_covers || []).concat([covers]); r.events.push({ at: now(), event: 'also covers ' + covers.kind }); await put(r); } }
       else { r = { schema: RECORD, digest_alg: 'SHA-256', digest_hex, covers, also_covers: [], chain_position, state: 'queued', created_at: now(), request: null, proofs: [], refused_proofs: [], in_page: [], events: [{ at: now(), event: 'created (' + covers.kind + ')' }] }; await put(r); }
       const dir = opts.dir || bus;
-      if (dir && (!r.request || !r.request.file)) { await write_request(r, dir); await put(r); }
+      if (dir && r.state === 'queued' && (!r.request || !r.request.file)) { await write_request(r, dir); await put(r); }
       notify(r); return r;
     });
   }
@@ -56842,6 +56900,9 @@ window.pb_anchor = (() => {
     names.sort((a, b) => (a[0] < b[0] ? -1 : 1));
     for (const [name, h] of names) { try { await ingest(name, new Uint8Array(await (await h.getFile()).arrayBuffer()), 'bus folder'); } catch (e) { console.warn('pb_anchor ingest ' + name, e); } }
   }
+  // The endpoint's own records-available signal already says "something changed";
+  // reusing it here keeps ingestion event-driven with no new poller.
+  async function notify_proofs() { await scan(); }
   function scan() { if (scanning) { rescan = true; return scanning; } scanning = (async () => { do { rescan = false; await scan_once(); } while (rescan); })().finally(() => { scanning = null; }); return scanning; }
   async function attach(dir) {
     if (!dir || dir.kind !== 'directory') return;
@@ -56849,19 +56910,25 @@ window.pb_anchor = (() => {
     if (observer) { try { observer.disconnect(); } catch (e) {} observer = null; }
     bus = dir; dirs = null;
     try { dirs = await anchor_dirs(dir); } catch (e) { mode = 'anchors/ not created in the bus folder: ' + e.message; render(); return; }
-    for (const r of await all()) if (!r.request || !r.request.file) { try { await locked(r.digest_hex, async () => { await write_request(r, dir); await put(r); }); } catch (e) { console.warn('pb_anchor queued request', e); } }
-    if (typeof window.FileSystemObserver === 'function') {
+    // Recover first: materialized proofs are ingested before any new request is written,
+    // so a record the browser already recovered does not get a second request file.
+    await scan();
+    for (const r of await all()) if (r.state === 'queued' && (!r.request || !r.request.file)) { try { await locked(r.digest_hex, async () => { await write_request(r, dir); await put(r); }); } catch (e) { console.warn('pb_anchor queued request', e); } }
+    if (dir.conversation_endpoint) { mode = 'observing anchors/proofs/ through conversation notifications'; }
+    else if (typeof window.FileSystemObserver === 'function') {
       try { const o = new window.FileSystemObserver((recs) => { if (bus !== dir || observer !== o) return; if (recs.some((x) => x.type !== 'disappeared')) void scan(); });
         await o.observe(dirs.proofs); observer = o; mode = 'observing anchors/proofs/ with FileSystemObserver'; }
       catch (e) { mode = 'FileSystemObserver could not observe anchors/proofs/ (' + (e && e.message || e) + '); proofs are read on Rescan'; }
     } else mode = 'FileSystemObserver is absent in this browser; proofs are read on Rescan';
     render(); await scan(); render();
   }
+
   function wait_for(digests, ms) {
     const done = () => digests.every((d) => { const r = mem.get(d); return r && /^anchored-/.test(r.state); });
     if (done()) return Promise.resolve(true);
     return new Promise((res) => { const f = () => { if (done()) { listeners.delete(f); clearTimeout(t); res(true); } }; const t = setTimeout(() => { listeners.delete(f); res(false); }, ms); listeners.add(f); });
   }
+
 
   /* ---- in-page fallback: only without a bus folder, only to the calendars measured to allow it, at most one failing attempt per page */
   function in_page_calendars() { return in_page.failed ? [] : IN_PAGE_CALENDARS.slice(); }
@@ -56938,7 +57005,7 @@ window.pb_anchor = (() => {
     };
   }
   setTimeout(() => { void load().then(() => { render(); try { const h = window.pb_verifier && pb_verifier.bus_handle && pb_verifier.bus_handle(); if (h) void attach(h); } catch (e) {} }); }, 0);
-  return { REQUEST, IN_PAGE_CALENDARS, ots_parse, binding, judge, request, ingest, scan, attach, wait_for, get, all, in_page_calendars, submit_in_page, anchor_act_records, act_report, update_act_witness,
+  return { REQUEST, IN_PAGE_CALENDARS, ots_parse, binding, judge, request, ingest, scan, attach, wait_for, get, all, in_page_calendars, submit_in_page, anchor_act_records, act_report, update_act_witness, notify_proofs,
     on: (f) => { listeners.add(f); return () => listeners.delete(f); }, state: () => ({ mode, bus: bus ? bus.name : null, observing: !!observer, records: mem.size, unrequested: unrequested.slice(), in_page: Object.assign({}, in_page) }) };
 })();
 </script>

@@ -14,6 +14,11 @@ function keyValid(key){
  if(key.kind==='verdict')return exact(key,['kind','seq'])&&seq(key.seq);
  if(['binding','registration'].includes(key.kind))return exact(key,['kind','agent_id'])&&id(key.agent_id);
  if(['verifier','capability'].includes(key.kind))return exact(key,['kind']);
+ // Anchors: signed requests and the proofs that answer them. No authority beyond
+ // the exact digest in the key; the transport enforces who may write which kind.
+ const isHash=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
+ if(key.kind==='anchor_request')return exact(key,['kind','digest_hex'])&&isHash(key.digest_hex);
+ if(key.kind==='anchor_proof')return false; // proofs are read-only on this transport; only requests are appended
  // Activity is provider-appended in the existing transport, not an append API.
  return false;
 }

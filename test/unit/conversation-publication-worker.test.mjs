@@ -192,6 +192,31 @@ test('a worker receipt resolves the publication', async () => {
   assert.deepEqual(receipt, { seq: 7, hash: 'a'.repeat(64), operation_id: 'op-ok' });
 });
 
+// MiMo's live review found that caller settlement used to clear the only
+// watchdog, leaving a reporting worker with a referenced handle alive forever.
+for (const mode of ['success', 'error']) {
+  test(`a worker that reports ${mode} and stays alive cannot wedge later jobs`, async () => {
+    const file = join(root, `report-then-stay-${mode}.mjs`);
+    writeFileSync(file, `
+import {parentPort, workerData} from 'node:worker_threads';
+if (workerData.mode === 'error') parentPort.postMessage({ok:false,error:{message:'reported failure'}});
+else parentPort.postMessage({ok:true,receipt:{seq:9,hash:'c'.repeat(64)}});
+if (workerData.stay) setInterval(() => {}, 1000);
+`);
+    const queue = createPublicationQueue({workerFile:file, publication_timeout_ms:500, command_timeout_ms:300});
+    const first = queue.enqueue({mode,stay:true});
+    if (mode === 'error') await assert.rejects(first, /reported failure/);
+    else assert.equal((await first).seq, 9);
+    assert.equal(queue.stats().active, 1, 'the reporting worker still owns the slot');
+    const second = await withDeadline(queue.enqueue({mode:'success',stay:false}), 2500, 'job after a reporting worker');
+    assert.equal(second.seq, 9);
+    await until(() => queue.stats().completed === 2);
+    assert.equal(queue.stats().active, 0);
+    assert.equal(queue.stats().pending, 0);
+    assert.equal(queue.stats().peak, 1);
+  });
+}
+
 test('a worker error propagates its message and diagnostic unchanged', async () => {
   const queue = createPublicationQueue({ workerFile: blocking, ...short });
   await assert.rejects(queue.enqueue({ mode: 'error', operation_id: 'op-err' }), error => {

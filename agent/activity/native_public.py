@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import select
 import sqlite3
 import sys
@@ -21,6 +22,50 @@ INTERNAL = ('# AGENTS.md', '<environment_context>', '<codex_internal_context',
             '<codex_delegation>')
 CALLS = {'function_call', 'custom_tool_call'}
 RESULTS = {'function_call_output', 'custom_tool_call_output'}
+PUBLIC_BINDING_FIELDS = ('canonical_identity_id', 'canonical_session_id',
+    'state_packet_path', 'state_packet_sha256', 'public_binding_path',
+    'public_binding_sha256', 'signed_binding_receipt_hash')
+
+
+def manifest_binding(binding):
+    """Retain declared public identity provenance; verification is a separate step."""
+    selected = {k: binding[k] for k in PUBLIC_BINDING_FIELDS if k in binding}
+    evidence = binding.get('identity_binding_evidence')
+    if evidence is not None:
+        if not isinstance(evidence, dict):
+            raise RuntimeError('Identity binding evidence must be an object')
+        selected['identity_binding_evidence'] = {k: evidence[k] for k in
+            ('kind', 'seq', 'hash', 'recorded_at', 'claim_scope') if k in evidence}
+    if not selected:
+        return {}
+    for key in ('canonical_identity_id', 'canonical_session_id',
+                'state_packet_path', 'state_packet_sha256'):
+        if not isinstance(selected.get(key), str) or not selected[key]:
+            raise RuntimeError('Canonical source declaration is incomplete')
+    for key in ('canonical_identity_id', 'canonical_session_id'):
+        if not re.fullmatch('[A-Za-z0-9][A-Za-z0-9._:@+-]{0,159}', selected[key]):
+            raise RuntimeError('Canonical source identifier is malformed')
+    if ('public_binding_path' in selected) != ('public_binding_sha256' in selected):
+        raise RuntimeError('Public binding path and digest must be declared together')
+    for key, value in selected.items():
+        if key == 'identity_binding_evidence':
+            if (not isinstance(value.get('seq'), int) or isinstance(value['seq'], bool)
+                    or value['seq'] < 1 or not isinstance(value.get('hash'), str)
+                    or not re.fullmatch('[0-9a-f]{64}', value['hash'])):
+                raise RuntimeError('Signed arrival reference is malformed')
+            for name in ('kind', 'recorded_at', 'claim_scope'):
+                if name in value and (not isinstance(value[name], str) or len(value[name]) > 4096):
+                    raise RuntimeError('Signed arrival description is malformed')
+            continue
+        if not isinstance(value, str) or not value or len(value) > 4096:
+            raise RuntimeError('Public binding field is malformed')
+        if key.endswith(('_sha256', '_hash')) and not re.fullmatch('[0-9a-f]{64}', value):
+            raise RuntimeError('Public binding digest is malformed')
+        if key.endswith('_path') and not Path(value).is_absolute():
+            raise RuntimeError('Public binding path must be absolute')
+    if not selected.get('signed_binding_receipt_hash') and not selected.get('identity_binding_evidence'):
+        raise RuntimeError('Canonical declaration requires its signed receipt reference')
+    return json.loads(canonical(selected))
 
 
 def canonical(value):
@@ -147,6 +192,7 @@ class Source:
         self.seen = set()
         self.inode = None
         self.bound = False
+        self.binding_metadata = {}
 
     def read(self):
         stat = self.path.stat()
@@ -204,7 +250,11 @@ class Source:
                 rows.append({'type': 'response_item', 'timestamp': stamp, 'payload': payload,
                     'provenance': {'provider': self.provider, 'session_id': self.session,
                         'path': str(self.path), 'locator': locator, 'event_id': key,
-                        'source_record_sha256': hashlib.sha256(raw).hexdigest()}})
+                        'source_record_sha256': hashlib.sha256(raw).hexdigest(),
+                        **({'manifest_binding': json.loads(canonical(self.binding_metadata)),
+                            'manifest_binding_sha256': hashlib.sha256(
+                                canonical(self.binding_metadata).encode()).hexdigest()}
+                           if self.binding_metadata else {})}})
         self.offset, self.bound, self.inode = new_offset, bound, identity
         self.seen.update(new_seen)
         return rows
@@ -273,6 +323,7 @@ def merge_bindings(existing, bindings):
     if not isinstance(bindings, list):
         raise RuntimeError('Native source manifest must be an array')
     staged = {}
+    metadata = {}
     for binding in bindings:
         if not isinstance(binding, dict) or not all(isinstance(binding.get(k), str) and binding[k]
                 for k in ('provider', 'source', 'session')) or not Path(binding['source']).is_absolute():
@@ -286,9 +337,19 @@ def merge_bindings(existing, bindings):
                 raise RuntimeError('Existing native session source cannot be replaced by a manifest update')
         else:
             source = Source(binding['provider'], binding['source'], binding['session'])
+        declared = manifest_binding(binding)
+        if source.binding_metadata:
+            for field in ('canonical_identity_id', 'canonical_session_id'):
+                if declared.get(field) != source.binding_metadata.get(field):
+                    raise RuntimeError('Existing canonical session declaration cannot be removed or replaced')
+        metadata[key] = declared
         staged[key] = source
     if not set(existing).issubset(staged):
         raise RuntimeError('Manifest update cannot remove an active source')
+    # Commit metadata only after the entire manifest is valid. Existing offsets,
+    # retained batches and previously stored rows keep their original provenance.
+    for key, source in staged.items():
+        source.binding_metadata = metadata[key]
     return staged
 
 

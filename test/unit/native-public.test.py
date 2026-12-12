@@ -164,6 +164,62 @@ class PublicProjection(unittest.TestCase):
                 public.merge_bindings(bound, invalid)
         self.assertEqual(source.offset, 913)
 
+    def declaration(self):
+        return {'provider': 'claude', 'source': '/source/first.jsonl', 'session': 'A',
+            'canonical_identity_id': 'claude--A', 'canonical_session_id': 'enrollment-A',
+            'state_packet_path': '/public/packet.json', 'state_packet_sha256': 'a' * 64,
+            'identity_binding_evidence': {'kind': 'signed-native-session-arrival',
+                'seq': 17, 'hash': 'b' * 64, 'claim_scope': 'arrival mapping',
+                'unselected': 'PRIVATE_SENTINEL'}, 'private_key': 'PRIVATE_SENTINEL'}
+
+    def test_identity_provenance_is_selected_and_existing_read_state_survives(self):
+        base = {'provider': 'claude', 'source': '/source/first.jsonl', 'session': 'A'}
+        bound = public.merge_bindings({}, [base])
+        source = bound[('claude', 'A')]
+        source.offset = 913
+        public.merge_bindings(bound, [self.declaration()])
+        self.assertEqual(source.offset, 913)
+        self.assertEqual(source.binding_metadata['canonical_identity_id'], 'claude--A')
+        self.assertNotIn('PRIVATE_SENTINEL', json.dumps(source.binding_metadata))
+        before = copy.deepcopy(source.binding_metadata)
+        for changed in (base, dict(self.declaration(), canonical_identity_id='different'),
+                        dict(self.declaration(), canonical_session_id='different')):
+            with self.assertRaises(RuntimeError):
+                public.merge_bindings(bound, [changed])
+            self.assertEqual(source.binding_metadata, before)
+
+    def test_failed_manifest_update_does_not_partially_enrich_source(self):
+        base = {'provider': 'claude', 'source': '/source/first.jsonl', 'session': 'A'}
+        bound = public.merge_bindings({}, [base])
+        with self.assertRaises(RuntimeError):
+            public.merge_bindings(bound, [self.declaration(), {'provider': 'claude'}])
+        self.assertEqual(bound[('claude', 'A')].binding_metadata, {})
+        for changed in ({'state_packet_sha256': 'bad'},
+                {'identity_binding_evidence': {'seq': 17, 'hash': 'bad'}},
+                {'public_binding_path': '/public/binding.json'},
+                {'identity_binding_evidence': {'seq': 17, 'hash': 'b' * 64,
+                                               'claim_scope': {'private': 'PRIVATE_SENTINEL'}}}):
+            with self.assertRaises(RuntimeError):
+                public.manifest_binding(dict(self.declaration(), **changed))
+
+    def test_new_events_retain_a_snapshot_of_identity_provenance(self):
+        source = public.merge_bindings({}, [self.declaration()])[('claude', 'A')]
+        record = {'type': 'user', 'sessionId': 'A', 'uuid': 'public-row',
+                  'message': {'role': 'user', 'content': 'Public input'}}
+        class NativeFile:
+            data = (json.dumps(record) + '\n').encode()
+            def stat(self):
+                return SimpleNamespace(st_dev=1, st_ino=2, st_size=len(self.data))
+            def open(self, mode):
+                return io.BytesIO(self.data)
+        source.path = NativeFile()
+        row = source.read()[0]
+        metadata = row['provenance']['manifest_binding']
+        self.assertEqual(metadata['identity_binding_evidence']['seq'], 17)
+        self.assertEqual(len(row['provenance']['manifest_binding_sha256']), 64)
+        source.binding_metadata['identity_binding_evidence']['seq'] = 18
+        self.assertEqual(metadata['identity_binding_evidence']['seq'], 17)
+
 
 if __name__ == '__main__':
     unittest.main()

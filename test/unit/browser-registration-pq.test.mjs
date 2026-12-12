@@ -1,5 +1,7 @@
 // Exercise the shipped page's crypto and registration function. Storage is a
 // simulated atomic add; browser IndexedDB acceptance is checked separately.
+// This fixture supplies no action chain, so storing valid pins must leave the
+// ledger receipt pending instead of claiming a completed registration.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -52,14 +54,17 @@ test('declared PQ proof is verified before storage',async()=>{
  }
 });
 test('PQ-pinned identity rejects a classic-only retry',async()=>{
- const q=request();assert.equal((await register(q)).state,'registered');
+ const q=request(),first=await register(q);assert.equal(first.state,'stored; ledger receipt pending');
+ assert.equal(first.stored,'new');assert.equal(first.ledger.state,'unavailable');
  await assert.rejects(register(request({id:q.identity.id,pq:false})),/carries no post-quantum proof/);
- assert.equal((await register(q)).state,'already registered with this key');
+ const retry=await register(q);assert.equal(retry.state,'stored; ledger receipt pending');
+ assert.equal(retry.stored,'existing');assert.equal(retry.key,first.key);
 });
 test('existing ML-KEM policy validation survives PQ signing integration',async()=>{
  await assert.rejects(register(request({dialogue:{transport:'PB-DIALOGUE-MLKEM-2',receive_public_hex:'00'}})),/invalid ML-KEM dialogue policy/);
  const q=request({dialogue:{transport:'PB-DIALOGUE-MLKEM-2',receive_public_hex:hex(kem.encaps_key)}});
- assert.equal((await register(q)).state,'registered');
+ const result=await register(q);assert.equal(result.state,'stored; ledger receipt pending');
+ assert.equal(result.stored,'new');assert.equal(result.ledger.state,'unavailable');
  await assert.rejects(register(request({id:q.identity.id})),/different dialogue policy/);
 });
 test('concurrent different signing policy cannot replace first stored pins',async()=>{

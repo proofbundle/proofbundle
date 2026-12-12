@@ -79,6 +79,32 @@ def project(provider, record, locator):
                 yield str(locator), stamp, {'type': 'message', 'role': role,
                     'channel': 'commentary', 'content': [{'type': 'text', 'text': body}]}
         return
+    if provider == 'claude' and record.get('type') == 'attachment':
+        queued = record.get('attachment')
+        # Claude wraps mid-turn user input in a system-rendered attachment.
+        # Select only the original public prompt and its delivery identifiers;
+        # never project the rendered wrapper or arbitrary attachment contents.
+        if not isinstance(queued, dict) or queued.get('type') != 'queued_command':
+            return
+        if (queued.get('origin') != {'kind': 'human'}
+                or queued.get('humanTurn') is not True
+                or queued.get('commandMode') != 'prompt'
+                or queued.get('channel') in PRIVATE):
+            return
+        body = queued.get('prompt')
+        if (not isinstance(body, str) or not body.strip()
+                or body.lstrip().startswith(INTERNAL)):
+            return
+        identifiers = {key: queued[key] for key in ('source_uuid', 'delivery_id')
+                       if isinstance(queued.get(key), str) and 0 < len(queued[key]) <= 200}
+        event_id = identifiers.get('delivery_id') or identifiers.get('source_uuid')
+        if not event_id:
+            return
+        yield 'queued:' + event_id, stamp, {'type': 'message', 'role': 'user',
+            'channel': 'commentary', 'content': [{'type': 'text', 'text': body}],
+            'native_delivery': {'type': 'queued_command', **identifiers,
+                                'origin_kind': 'human'}}
+        return
     message = record.get('message', {}) if provider == 'claude' else record
     if not isinstance(message, dict):
         raise RuntimeError('Native message must be a JSON object')

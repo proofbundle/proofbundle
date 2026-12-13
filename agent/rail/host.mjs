@@ -44,6 +44,7 @@ const activity=config.activity?createActivityIndex(config.activity,policy.regist
 const fileActivity=config.fileActivity?createFileActivityIndex(config.fileActivity):null;
 activity?.events.on('source-error',error=>console.error(JSON.stringify({event:'activity-source-error',message:error.message})));
 const pages=new Map(['/','/index.html','/proofbundle.html'].map(p=>[p,fs.readFileSync(path.join(config.pages,p==='/'?'index.html':p.slice(1)))]));
+const registryBrowser=fs.readFileSync(new URL('../../registry/browser.mjs',import.meta.url));
 const server=http.createServer(async(req,res)=>{
  const send=(code,data,type='application/json')=>{res.writeHead(code,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(type==='application/json'?JSON.stringify(data):data);};
  try{
@@ -56,6 +57,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(!['GET','HEAD'].includes(req.method))return send(405,{error:'Method not available'});
   if(pages.has(url.pathname))return send(200,req.method==='HEAD'?Buffer.alloc(0):pages.get(url.pathname),'text/html; charset=utf-8');
+  if(url.pathname==='/registry/browser.mjs')return send(200,req.method==='HEAD'?Buffer.alloc(0):registryBrowser,'text/javascript; charset=utf-8');
   if(url.pathname==='/api/rail/registry')return send(200,{registry:policy.registry,first_sequence:config.firstSequence,previous_hash:config.previousHash,conformance_passed:gate.passed});
   if(url.pathname==='/api/rail/messages')return send(200,index.list({after:url.searchParams.has('after')?Number(url.searchParams.get('after')):-1,before:url.searchParams.has('before')?Number(url.searchParams.get('before')):null,limit:url.searchParams.has('limit')?Number(url.searchParams.get('limit')):100}));
   if(url.pathname==='/api/rail/readable'){

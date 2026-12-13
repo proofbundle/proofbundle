@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {makeRegistryCatalogQuery} from './registry-catalog.mjs';
 
 const base = '/api/conformance/';
 const runPath = /^\/api\/conformance\/runs\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(\/cancel)?$/;
@@ -37,7 +38,7 @@ function counts(value) {
   return Object.fromEntries(['cases','pass','fail','error'].map(key=>[key,value[key]]));
 }
 
-export function makeConformanceHost({authenticate, operatorLane, originAllowed, runArchive, runRoundtrip, listAlgorithms, readProof, ensureCapacity=()=>{}}) {
+export function makeConformanceHost({authenticate, operatorLane, originAllowed, runArchive, runRoundtrip, listAlgorithms, readProof, ensureCapacity=()=>{}, registryQuery=makeRegistryCatalogQuery()}) {
   if (typeof operatorLane!=='string' || !operatorLane || ![authenticate,originAllowed,runArchive,runRoundtrip,listAlgorithms].every(fn=>typeof fn==='function'))
     throw Error('Existing browser-carrier scope and fixed conformance runners required');
   const runs=new Map(), proofs=new Map();
@@ -102,8 +103,13 @@ export function makeConformanceHost({authenticate, operatorLane, originAllowed, 
       const lane=await authenticate(req);
       if (!lane) throw fault(401,'Existing application authentication required');
       if (lane!==operatorLane) throw fault(403,'Conformance requires the configured browser carrier');
-      if (url.search) throw fault(400,'Query parameters are not supported');
       if (closed) throw fault(503,'Conformance service is stopping');
+      if (url.pathname===base+'registry') {
+        if (req.method!=='GET') throw fault(405,'Registry browsing requires GET');
+        json(res,200,await registryQuery(url.searchParams));
+        return true;
+      }
+      if (url.search) throw fault(400,'Query parameters are not supported');
       const match=url.pathname.match(runPath), proof=url.pathname.match(proofPath);
       if (url.pathname===base+'runs') {
         if (req.method!=='POST') throw fault(405,'Archive runs require POST');

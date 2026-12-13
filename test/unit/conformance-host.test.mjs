@@ -3,12 +3,13 @@ import http from 'node:http';
 import {once} from 'node:events';
 import test from 'node:test';
 import {makeConformanceHost} from '../../agent/rail/conformance-host.mjs';
+import {makeRegistryCatalogQuery} from '../../agent/rail/registry-catalog.mjs';
 
-async function fixture(t,runArchive,readProof,ensureCapacity) {
+async function fixture(t,runArchive,readProof,ensureCapacity,registryQuery) {
   const handler=makeConformanceHost({
     authenticate:req=>req.headers['x-fixture-identity'], operatorLane:'browser',
     originAllowed:req=>req.headers.origin===undefined,
-    runArchive, readProof, ensureCapacity, listAlgorithms:()=>['SHA-256'],
+    runArchive, readProof, ensureCapacity, registryQuery, listAlgorithms:()=>['SHA-256'],
     runRoundtrip:async()=>({status:'PASS',elapsedMs:1,checks:[{operation:'Digest',passed:true}],privatePath:'excluded'}),
   });
   const server=http.createServer((req,res)=>handler.handle(req,res,new URL(req.url,'http://localhost')));
@@ -36,6 +37,29 @@ test('browser carrier only, exact methods and fixed request schema',async t=>{
   assert.equal((await call('roundtrips',{method:'POST',body:{algorithm:'unlisted'}})).status,400);
   assert.deepEqual((await call('roundtrips',{method:'POST',body:{algorithm:'SHA-256'}})).body,
     {result:{algorithm:'SHA-256',status:'PASS',checks:[{check:'Digest',passed:true}],elapsed_ms:1}});
+});
+
+test('registry browse requires the browser carrier and validates queries before loading data',async t=>{
+  let reads=0;
+  const registryQuery=makeRegistryCatalogQuery({load:()=>{
+    reads++;
+    return {source:{id:'archive'},entries:[{id:'test-sha256',name:'SHA-256',kind:'hash'}],
+      namespaceBindings:[],relationships:[],references:[]};
+  }});
+  const call=await fixture(t,()=>{throw Error('unexpected execution');},undefined,undefined,registryQuery);
+  assert.equal((await call('registry',{identity:null})).status,401);
+  assert.equal((await call('registry',{identity:'provider'})).status,403);
+  assert.equal((await call('registry',{origin:'https://elsewhere.example'})).status,403);
+  assert.equal((await call('registry',{method:'POST'})).status,405);
+  assert.equal((await call('registry?mode=search&limit=101')).status,400);
+  assert.equal((await call('registry?mode=search&limit=1&limit=2')).status,400);
+  assert.equal((await call('registry?mode=summary&archive=arbitrary')).status,400);
+  assert.equal(reads,0);
+  const page=await call('registry?mode=search&q=SHA-256&kind=hash');
+  assert.equal(page.body.records[0].id,'test-sha256');
+  assert.equal((await call('registry?mode=record&id=missing')).status,404);
+  assert.equal((await call('algorithms?q=SHA-256')).status,400);
+  assert.equal(reads,1);
 });
 test('one archive run survives its start request and accepts scoped cancellation',async t=>{
   const call=await fixture(t,({signal,onProgress})=>new Promise((resolve,reject)=>{

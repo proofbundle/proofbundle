@@ -186,6 +186,11 @@ async function main() {
       process.exitCode = await buildItinerary(args);
       return;
     }
+    case 'registry': {
+      const { main: registryMain } = await import('./registry.mjs');
+      process.exitCode = await registryMain(rest);
+      return;
+    }
     case 'conformance':
     case 'roundtrip': {
       const { main: conformanceMain } = await import('./conformance.mjs');
@@ -215,6 +220,7 @@ Usage:
   proofbundle selftest
   proofbundle console [--no-tty]
   proofbundle itinerary --actions FILE [--out FILE]
+  proofbundle registry summary|search|show|bindings
   proofbundle conformance list|run [--output DIRECTORY] [--workers N]
   proofbundle roundtrip ALGORITHM [--output DIRECTORY] [--offline]
   proofbundle keygen --sig Ed25519 [--out keyfile.json]

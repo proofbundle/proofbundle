@@ -7,7 +7,9 @@ export function installLocalRelay({env = globalThis, parentOrigin, localOrigin, 
       const routes={
         '/api/conversations/transport':[], '/api/conversations/events':[],
         '/api/rail/registry':[], '/api/rail/messages':['after','before','limit'], '/api/rail/events':[], '/api/rail/readable':['seq'],
-        '/api/conformance/algorithms':[], '/api/conformance/roundtrips':[], '/api/activity/agents':[], '/api/activity':['agent','after','before','limit'],
+        '/api/conformance/algorithms':[], '/api/conformance/roundtrips':[],
+        '/api/conformance/registry':['mode','source','q','kind','family','status','offset','limit','id'],
+        '/api/activity/agents':[], '/api/activity':['agent','after','before','limit'],
         '/api/file-activity/sessions':[], '/api/file-activity':['session','after','before','limit'], '/api/file-activity/event':['id']
       };
       const execution=/^\/api\/conformance\/runs(?:\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/cancel)?)$/.test(u.pathname)||u.pathname==='/api/conformance/runs';
@@ -90,7 +92,9 @@ export function installParentRelay({env = globalThis, frame, localOrigin, parent
       const routes={
         '/api/conversations/transport':[], '/api/conversations/events':[],
         '/api/rail/registry':[], '/api/rail/messages':['after','before','limit'], '/api/rail/events':[], '/api/rail/readable':['seq'],
-        '/api/conformance/algorithms':[], '/api/conformance/roundtrips':[], '/api/activity/agents':[], '/api/activity':['agent','after','before','limit'],
+        '/api/conformance/algorithms':[], '/api/conformance/roundtrips':[],
+        '/api/conformance/registry':['mode','source','q','kind','family','status','offset','limit','id'],
+        '/api/activity/agents':[], '/api/activity':['agent','after','before','limit'],
         '/api/file-activity/sessions':[], '/api/file-activity':['session','after','before','limit'], '/api/file-activity/event':['id']
       };
       const execution=/^\/api\/conformance\/runs(?:\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/cancel)?)$/.test(u.pathname)||u.pathname==='/api/conformance/runs';

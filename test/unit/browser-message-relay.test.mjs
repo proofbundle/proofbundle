@@ -30,3 +30,17 @@ test('archive execution permits only fixed requests and exact run routes',async(
  assert.equal(f.calls.length,n);
  }finally{f.close();}
 });
+
+test('registry reads use the exact scoped relay route',async()=>{
+ const f=fixture();
+ const path='/api/conformance/registry?mode=search&source=archive&q=SHA-256&kind=hash&offset=0&limit=25';
+ try{
+  await f.p.ready;
+  await f.parent.fetch(path);
+  assert.equal(f.calls.at(-1).u,localOrigin+path);
+  await assert.rejects(f.parent.fetch(path,{method:'POST',body:'{}'}),/method rejected/);
+  await assert.rejects(f.parent.fetch(path+'&limit=2'),/Route query rejected/);
+  await assert.rejects(f.parent.fetch(path+'&archive=other'),/Route query rejected/);
+  assert.equal(f.calls.length,1);
+ }finally{f.close();}
+});

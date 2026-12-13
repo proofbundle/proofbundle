@@ -61655,5 +61655,6 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  async function run(){if(busy)return;const algorithm=by('pb-native-algorithm').value;if(!algorithm)return;busy=true;by('pb-native-run').disabled=true;by('pb-native-status').textContent='Running '+algorithm+' on this machine…';try{const {result}=await json('/api/conformance/roundtrips',{algorithm});by('pb-native-result').textContent=JSON.stringify(result,null,2);by('pb-native-status').textContent=algorithm+' · '+result.status+' · '+(result.elapsed_ms??result.elapsedMs??'?')+' ms · local ProofBundle CLI';}catch(error){by('pb-native-status').textContent=error.message}finally{busy=false;by('pb-native-run').disabled=false}}
  return {load,run};
 })();</script>
+<script type="module" src="/registry/browser.mjs"></script>
 </body>
 </html>

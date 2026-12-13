@@ -5683,6 +5683,179 @@ window.pb_core=pb_core;
 #bw-ledger-view .bw-ledger-table th:nth-child(6){width:32%}
 #bw-ledger-view .bw-ledger-table td:nth-child(4){white-space:nowrap}
 </style>
+<style id="pb-agent-ide">
+#pb-agent-workspace {
+  --workspace-canvas: var(--bg0);
+  --workspace-pane: var(--bg1);
+  --workspace-line: var(--border);
+  --workspace-text: var(--text0);
+  --workspace-muted: var(--text1);
+  --workspace-accent: var(--blue);
+  color: var(--workspace-text);
+}
+#pb-agent-workspace :focus-visible {
+  outline: 2px solid var(--workspace-accent);
+  outline-offset: 2px;
+}
+#pb-agent-workspace [hidden] { display: none !important; }
+#pb-agent-workspace .bw-command-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  margin: 0;
+  min-height: 58px;
+  background: var(--workspace-pane);
+  border-bottom: 1px solid var(--workspace-line);
+}
+#pb-agent-workspace #bw-title { font-size: 16px; margin: 0; }
+.bw-toolbar, .bw-editor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#pb-agent-workspace #bw-intro {
+  padding: 8px 16px;
+  margin: 0;
+  color: var(--workspace-muted);
+  background: var(--workspace-canvas);
+  border-bottom: 1px solid var(--workspace-line);
+}
+#pb-agent-workspace #bw-live-state { border: 0; padding: 0; margin: 0; font-size: 12px; }
+#bw-shell { border: 1px solid var(--workspace-line); border-radius: 10px; overflow: clip; }
+#pb-agent-workspace #bw-connection-card {
+  background: var(--workspace-pane);
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--workspace-line);
+  border-radius: 0;
+  padding: 10px 16px;
+}
+#pb-agent-workspace #bw-connection-card summary { cursor: pointer; font-weight: 600; }
+#bw-source-chooser { margin-top: 10px; }
+#bw-source-chooser select { max-width: 100%; }
+#pb-agent-workspace #bw-connection-options input { min-width: 0; max-width: 100%; }
+#pb-agent-workspace .pb-room-layout {
+  display: grid;
+  grid-template-columns: minmax(172px, 220px) minmax(0, 1fr) minmax(236px, 294px);
+  gap: 0;
+  align-items: stretch;
+  background: var(--workspace-canvas);
+}
+#pb-agent-workspace .bw-explorer,
+#pb-agent-workspace .bw-inspector { min-width: 0; background: var(--workspace-pane); }
+#pb-agent-workspace .bw-explorer { border-right: 1px solid var(--workspace-line); }
+#pb-agent-workspace .bw-inspector { border-left: 1px solid var(--workspace-line); }
+.bw-pane-heading {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--workspace-line);
+  color: var(--workspace-text);
+  font-size: 13px;
+  font-weight: 650;
+  margin: 0;
+}
+#pb-agent-workspace .bw-explorer-body,
+#pb-agent-workspace .bw-inspector-body { padding: 10px 12px; }
+#pb-agent-workspace #bw-lane-search {
+  width: 100%;
+  margin: 4px 0 8px;
+  padding: 7px 8px;
+  background: var(--workspace-canvas);
+  border: 1px solid var(--workspace-line);
+  border-radius: 5px;
+  color: var(--workspace-text);
+}
+#pb-agent-workspace #bw-actors { margin: 0; }
+#pb-agent-workspace #bw-participants {
+  display: grid;
+  gap: 2px;
+  max-height: min(59vh, 500px);
+  margin: 2px -5px 0;
+  overflow: auto;
+  padding: 5px;
+}
+#pb-agent-workspace #bw-participants button {
+  text-align: left;
+  padding: 6px 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  width: 100%;
+  min-height: 32px;
+  color: var(--workspace-text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  font-family: inherit;
+  font-size: 13px;
+}
+#pb-agent-workspace #bw-participants button:hover,
+#pb-agent-workspace #bw-participants button[aria-pressed="true"] {
+  background: var(--bg2);
+  border-color: var(--workspace-accent);
+}
+#pb-agent-workspace #bw-agents-empty,
+#pb-agent-workspace #bw-inspector-empty { color: var(--workspace-muted); margin: 4px 0 10px; font-size: 13px; }
+.bw-editor { min-width: 0; display: flex; flex-direction: column; }
+.bw-editor-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--workspace-line); padding: 0 10px 0 0; }
+.bw-editor-toolbar .bw-pane-heading { border-bottom: 0; }
+#pb-agent-workspace .bw-editor-actions button,
+#pb-agent-workspace .bw-toolbar button { font-size: 12px; min-height: 32px; padding: 4px 9px; }
+#pb-agent-workspace #bw-feed {
+  height: clamp(305px, 56dvh, 740px);
+  min-height: 0;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: var(--workspace-canvas);
+  overflow-anchor: auto;
+  scrollbar-gutter: stable;
+}
+#pb-agent-workspace #bw-feed-empty { padding: clamp(18px, 5vw, 56px) 18px; min-height: 275px; max-width: 58ch; margin: 0 auto; }
+#pb-agent-workspace #bw-feed-empty:not([hidden]) + #bw-feed:empty { display: none; }
+#pb-agent-workspace #bw-feed-empty h3 { margin: 0 0 8px; font-size: 19px; }
+#pb-agent-workspace #bw-feed-empty p { margin-bottom: 14px; color: var(--workspace-muted); }
+#pb-agent-workspace #bw-feed > .pb-room-message {
+  margin: 0;
+  padding: 12px clamp(12px, 2vw, 26px);
+  border: 0;
+  border-bottom: 1px solid var(--workspace-line);
+  border-radius: 0;
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+#pb-agent-workspace #bw-feed > .pb-room-message:focus { background: #1b2c42; }
+#pb-agent-workspace #bw-feed .pb-room-text { font-size: 14px; line-height: 1.55; }
+#pb-agent-workspace #bw-count { padding: 6px 12px; margin: 0; border-top: 1px solid var(--workspace-line); font-size: 12px; color: var(--workspace-muted); }
+#pb-agent-workspace #bw-compose { margin: 0; border-top: 1px solid var(--workspace-line); padding: 12px; }
+#pb-agent-workspace #bw-compose textarea { padding: 9px; margin: 6px 0; }
+#pb-agent-workspace #bw-evidence { margin: 0; padding: 0; border: 0; background: transparent; }
+#pb-agent-workspace #bw-evidence .bridge-workspace { display: block; }
+#pb-agent-workspace #bw-evidence pre { max-height: 230px; margin: 4px 0 12px; overflow: auto; }
+#pb-agent-workspace #bw-evidence h3 { font-size: 14px; margin-bottom: 8px; }
+#pb-agent-workspace #bw-evidence h4 { font-size: 12px; margin: 9px 0 0; }
+#pb-agent-workspace #bw-file-actions { margin: 8px 0 0; }
+#pb-agent-workspace #bw-ledger-view { margin: 0; border-radius: 0; }
+#pb-agent-workspace[data-folder-conversation] .bw-explorer,
+#pb-agent-workspace[data-folder-conversation] .bw-inspector { display: none; }
+#pb-agent-workspace[data-folder-conversation] .pb-room-layout { display: none; }
+#pb-agent-workspace #pb-folder-conversation .pc-mast { display: none; }
+#pb-agent-workspace #pb-folder-conversation .pc-grid { gap: 0; border: 0; }
+#pb-agent-workspace #pb-folder-conversation .pc-stream { min-width: 0; background: var(--workspace-canvas); border-radius: 0; }
+#pb-agent-workspace #pb-folder-conversation .pc-inspector { min-width: 0; background: var(--workspace-pane); border-radius: 0; }
+@media (max-width: 1100px) {
+  #pb-agent-workspace .pb-room-layout { grid-template-columns: minmax(155px, 185px) minmax(0, 1fr); }
+  #pb-agent-workspace .bw-inspector { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--workspace-line); }
+}
+@media (max-width: 640px) {
+  #pb-agent-workspace .pb-room-layout { grid-template-columns: minmax(0, 1fr); }
+  #pb-agent-workspace .bw-explorer { border-right: 0; border-bottom: 1px solid var(--workspace-line); }
+  #pb-agent-workspace #bw-participants { max-height: 125px; }
+  #pb-agent-workspace #bw-feed { height: min(56dvh, 520px); min-height: 250px; }
+}
+</style>
 <style id="v14-style">
 .selftest-badge:empty{display:none}
 #act-basis-disclaimer details{margin-top:6px}#act-basis-disclaimer summary{cursor:pointer;font-weight:600}
@@ -51503,15 +51676,26 @@ window.pb_bridge_workspace=(()=>{
  const status=t=>{if(by('bw-status'))by('bw-status').textContent=t;};
  const live_state=t=>{if(by('bw-live-state'))by('bw-live-state').textContent=t;};
  async function api(path,body,base=endpoint){const r=await fetch(base+path,{method:body?'POST':'GET',headers:body?{'content-type':'application/json'}:{},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw Object.assign(Error(d.detail||d.error||'HTTP '+r.status),{code:d.error});return d;}
- function set_layer(value){layer=value;by('bw-evidence').hidden=layer!=='developer';for(const [id,active] of [['bw-receipt',layer==='receipt'],['bw-developer',layer==='developer']]){by(id).setAttribute('aria-pressed',String(active));by(id).classList.toggle('btn-primary',active);by(id).classList.toggle('btn-secondary',!active);}}
+ function set_layer(value){layer=value;by('bw-evidence').hidden=layer!=='developer';by('bw-inspector-empty').hidden=layer==='developer';for(const [id,active] of [['bw-receipt',layer==='receipt'],['bw-developer',layer==='developer']]){by(id).setAttribute('aria-pressed',String(active));by(id).classList.toggle('btn-primary',active);by(id).classList.toggle('btn-secondary',!active);}}
  function participant(id,name=id){if(!participants.has(id))participants.set(id,{id,name,last_seq:null});return participants.get(id);}
  function render_participants(){
-  const box=by('bw-participants'),select=by('bw-recipient'),chosen=select.value;box.replaceChildren();select.replaceChildren();
+  const box=by('bw-participants'),select=by('bw-recipient'),chosen=select.value;
+  const selectedAgent=box.querySelector('[aria-pressed="true"]')?.dataset.agent;
+  const focusedAgent=box.contains(document.activeElement)?document.activeElement.dataset.agent:null;
+  box.replaceChildren();select.replaceChildren();
   const local=document.createElement('option');local.value='';local.textContent='Retain locally — no recipient';select.append(local);
   for(const a of participants.values()){
-   const button=document.createElement('button');button.className='btn btn-secondary';button.textContent=a.name.length>30?a.name.slice(0,18)+'…'+a.name.slice(-8):a.name;button.title=transport==='rail'?'Open latest message from '+a.id:a.id;button.onclick=()=>{if(transport==='rail'){const latest=[...records.values()].filter(r=>r.from===a.id).sort((x,y)=>x.seq-y.seq).at(-1);if(latest){latest.display.article.scrollIntoView({block:'center'});latest.display.article.tabIndex=-1;latest.display.article.focus({preventScroll:true});}}else select.value=a.id;};box.append(button);
+   const button=document.createElement('button');button.className='btn btn-secondary';button.type='button';button.textContent=a.name;button.dataset.agent=a.id;button.setAttribute('aria-pressed',String(a.id===selectedAgent));button.title=transport==='rail'?'Open latest message from '+a.id:a.id;button.onclick=()=>{box.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed','false');button.setAttribute('aria-pressed','true');if(transport==='rail'){const latest=[...records.values()].filter(r=>r.from===a.id).sort((x,y)=>x.seq-y.seq).at(-1);if(latest){latest.display.article.scrollIntoView({block:'center'});latest.display.article.tabIndex=-1;latest.display.article.focus({preventScroll:true});}}else select.value=a.id;};box.append(button);if(a.id===focusedAgent)button.focus({preventScroll:true});
    const option=document.createElement('option');option.value=a.id;option.textContent=a.name;select.append(option);
   }select.value=chosen;
+  filter_agents();
+ }
+ function filter_agents(){
+  const query=by('bw-lane-search').value.trim().toLocaleLowerCase();
+  const agents=[...by('bw-participants').children];
+  for(const agent of agents)agent.hidden=!(agent.textContent+' '+agent.dataset.agent).toLocaleLowerCase().includes(query);
+  const empty=by('bw-agents-empty');empty.hidden=agents.some(agent=>!agent.hidden);
+  empty.textContent=query?'No agents match your search.':'No agents found in this source.';
  }
  function readable(record){
   const body=record.body;
@@ -51606,7 +51790,7 @@ window.pb_bridge_workspace=(()=>{
   while(ledger.children.length>300)(older_page?ledger.lastElementChild:ledger.firstElementChild).remove();
   if(follow_ledger)scroll.scrollTop=scroll.scrollHeight;
   if(follow_newest)feed.scrollTop=feed.scrollHeight;
-  by('bw-count').textContent=records.size+' records loaded from this source; all loaded messages remain selectable above.';
+  by('bw-count').textContent=records.size+' loaded '+(records.size===1?'record':'records');
   if(by('bw-feed-empty'))by('bw-feed-empty').hidden=true;
   if(actions.size&&(record.body?.ack_seq!==undefined||record.body?.in_reply_to!==undefined))reconcile_action(record);
  }
@@ -51658,7 +51842,7 @@ window.pb_bridge_workspace=(()=>{
   return evidence;
  }
  async function select_record(id){
-  selection=id;set_layer('developer');by('bw-evidence').scrollIntoView({block:'start'});const epoch=view_generation,record=records.get(id);by('bw-evidence-title').textContent='Source + derivative · receipt '+id;
+  selection=id;set_layer('developer');by('bw-evidence-title').focus({preventScroll:true});by('bw-evidence').scrollIntoView({block:'nearest'});const epoch=view_generation,record=records.get(id);by('bw-evidence-title').textContent='Source + derivative · receipt '+id;
   try{
    const evidence=record.evidence||(transport==='homebase'?await inspect_homebase(record):null);
    if(epoch!==view_generation||selection!==id)return;
@@ -51759,9 +51943,8 @@ window.pb_bridge_workspace=(()=>{
   workspace_node.toggleAttribute('data-folder-conversation',conversation_source());
   by('bw-compose').hidden=transport==='rail';
   by('bw-aibom').hidden=transport==='rail';
-  by('bw-sidebar-title').textContent=transport==='rail'?'Agents':'Message activity';
+  by('bw-activity').hidden=transport==='rail';
   by('bw-actions').hidden=transport==='rail';by('bw-receipt-help').hidden=transport==='rail';
-  by('bw-actors').open=transport==='rail';
   if(conversation_source())window.pb_folder_conversation?.mount(workspace_node,conversation_endpoint);
   else window.pb_folder_conversation?.hide();
   const local_connected=transport==='local'&&window.pb_serverless_ledger?.state().mode!=='disconnected';
@@ -51901,7 +52084,7 @@ window.pb_bridge_workspace=(()=>{
   }catch(error){status('Readable copy folder unavailable: '+error.message);}
  }
  function show_panel(panel){
-  by('bw-title').textContent=panel==='bridge'?'Agent chat and message ledger':'Agent messages';
+  by('bw-title').textContent=panel==='bridge'?'Agent workspace · Bridge':'Agent workspace';
   by('bw-ledger-view').hidden=panel!=='bridge';
  }
  function mount(panel='chat'){
@@ -51911,10 +52094,18 @@ window.pb_bridge_workspace=(()=>{
    return;
   }
   mounted=true;workspace_node=document.createElement('div');workspace_node.id='pb-agent-workspace';p.replaceChildren(workspace_node);
-  workspace_node.innerHTML=`<header class="pb-conversation-heading"><div><div class="pb-conversation-kicker">PROOFBUNDLE</div><h2 id="bw-title">Agent messages</h2></div><div><button id="bw-receipt" class="btn btn-primary">Readable chat</button> <button id="bw-developer" class="btn btn-secondary">Original source + checks</button></div></header>
-  <div class="card" id="bw-connection-card"><div class="form-row" id="bw-source-chooser"><label>Read messages from <select id="bw-transport"><option value="rail">Signed agent rail</option><option value="folder">Browser folder verifier</option><option value="endpoint">Connected local verifier</option><option value="local">Native verifier ledger folder</option><option value="homebase">A homebase URL · optional</option><option value="packet">Offline signed files</option></select></label><label>Homebase URL <input id="bw-endpoint" value="${endpoint}"></label><label title="Optional exact local recipient ID. Only that recipient key is read for matching encrypted sources. Reconnect to change it.">Read encrypted messages for agent ID <input id="bw-decrypt-as" type="text" autocomplete="off" placeholder="optional recipient ID"></label><button id="bw-connect" class="btn btn-secondary">Choose local folder</button><button id="bw-refresh" class="btn btn-secondary">Check for new records</button><button id="bw-copy-folder" class="btn btn-secondary">Save checked readable copies to a folder</button><button id="bw-export" class="btn btn-secondary">Download loaded records and checks</button><label><input type="checkbox" id="bw-follow" checked> Follow newest messages</label></div><p id="bw-status" role="status">Choose a local bridge folder to begin.</p></div>
-  <div id="bw-participants" class="pb-participant-strip" aria-label="Observed or registered actor identities"></div><section id="bw-ledger-view" class="card" hidden><div class="form-row"><h3>Record ledger</h3><button id="bw-earlier" class="btn btn-secondary">Load 100 older records</button><button id="bw-latest" class="btn btn-secondary">Jump to newest</button><span id="bw-ledger-scope">Recent window; older retained sources may be available on demand.</span></div><div class="bw-ledger-scroll"><table class="bw-ledger-table"><thead><tr><th>Record #</th><th>Time</th><th>Actor named in source</th><th>Type</th><th>Source check</th><th>Readable excerpt</th></tr></thead><tbody id="bw-ledger-body"></tbody></table></div></section><div class="pb-room-layout"><section><div id="bw-feed" class="pb-room-feed" role="log" aria-live="polite" aria-label="Loaded agent chat; focus here and press Ctrl+A to select the loaded messages" tabindex="0"></div><p id="bw-count">No records loaded</p><form id="bw-compose"><label>Send to <select id="bw-recipient"></select></label><label>Sign as <span id="bw-actor">this browser's application identity</span></label><p class="algo-note">Messages from native agents use their own bridge identities. This composer signs only messages entered here.</p><textarea id="bw-text" rows="3" maxlength="8192" placeholder="Write a message or challenge…" required></textarea><div class="pb-room-controls"><label><input type="checkbox" id="bw-encrypt"> Encrypt for this recipient (classical transport)</label><button class="btn btn-primary" id="bw-send">Sign and queue locally</button></div><p id="bw-send-status" role="status">No message submitted.</p></form></section><aside class="card"><h3 id="bw-sidebar-title">Message activity</h3><div id="bw-actions">No outgoing messages in this session.</div><details id="bw-receipt-help"><summary>How message receipts work</summary><p>An identity alone does not establish that a process is available. A signed acknowledgment is different from a model reply. A readable view is derived from its retained original.</p></details></aside></div>
-  <section id="bw-evidence" class="card" hidden><h3 id="bw-evidence-title">Original source and checks</h3><div class="bridge-workspace"><section><h4>Original source bytes</h4><pre id="bw-source" style="white-space:pre-wrap;word-break:break-word">Select a message.</pre></section><section><h4>Readable derivative</h4><pre id="bw-derivative" style="white-space:pre-wrap;word-break:break-word"></pre></section><section><h4>Checks, claims and limits</h4><pre id="bw-claims" style="white-space:pre-wrap;word-break:break-word"></pre></section></div><button id="bw-aibom" class="btn btn-secondary">Check selected agent's public AI-BOM</button><pre id="bw-aibom-result" style="white-space:pre-wrap"></pre></section>`;
+  workspace_node.innerHTML=`<div id="bw-shell"><header class="pb-conversation-heading bw-command-bar"><h2 id="bw-title">Agent workspace</h2><div class="bw-toolbar"><button id="bw-open-record" class="btn btn-secondary" type="button">Open signed record</button><button id="bw-settings" class="btn btn-secondary" type="button" aria-controls="bw-connection-card" aria-expanded="false">Connection</button><button id="bw-receipt" class="btn btn-primary">Messages</button> <button id="bw-developer" class="btn btn-secondary">Inspector</button></div></header>
+  <details id="bw-connection-card"><summary>Message source and setup</summary><div class="form-row" id="bw-source-chooser"><label>Message source <select id="bw-transport"><option value="rail">Signed agent messages</option><option value="folder">Browser folder verifier</option><option value="endpoint">Connected local verifier</option><option value="local">Native verifier ledger folder</option><option value="homebase">A homebase URL · optional</option><option value="packet">Offline signed files</option></select></label><label>Homebase URL <input id="bw-endpoint" value="${endpoint}"></label><label title="Optional exact local recipient ID. Only that recipient key is read for matching encrypted sources. Reconnect to change it.">Read encrypted messages for agent ID <input id="bw-decrypt-as" type="text" autocomplete="off" placeholder="optional recipient ID"></label><button id="bw-connect" class="btn btn-secondary">Choose local folder</button><button id="bw-refresh" class="btn btn-secondary">Check for new records</button><button id="bw-copy-folder" class="btn btn-secondary">Save checked readable copies to a folder</button><button id="bw-export" class="btn btn-secondary">Download loaded records and checks</button><label><input type="checkbox" id="bw-follow" checked> Follow newest messages</label></div><p id="bw-status" role="status">Checking available messages…</p></details>
+  <div id="bw-participants" class="pb-participant-strip" aria-label="Observed or registered actor identities"></div><section id="bw-ledger-view" class="card" hidden><div class="form-row"><h3>Record ledger</h3><button id="bw-earlier" class="btn btn-secondary">Load 100 older records</button><button id="bw-latest" class="btn btn-secondary">Jump to newest</button><span id="bw-ledger-scope">Recent window; older retained sources may be available on demand.</span></div><div class="bw-ledger-scroll"><table class="bw-ledger-table"><thead><tr><th>Record #</th><th>Time</th><th>Actor named in source</th><th>Type</th><th>Source check</th><th>Readable excerpt</th></tr></thead><tbody id="bw-ledger-body"></tbody></table></div></section><div class="pb-room-layout">
+  <aside class="bw-explorer" aria-labelledby="bw-lanes-heading">
+    <h3 class="bw-pane-heading" id="bw-lanes-heading">Agents</h3>
+    <div class="bw-explorer-body"><label for="bw-lane-search">Find an agent</label>
+      <input id="bw-lane-search" type="search" autocomplete="off" placeholder="Search agents">
+      <p id="bw-agents-empty">No agents found in this source.</p><div id="bw-lanes"></div>
+    </div>
+  </aside>
+  <section class="bw-editor" aria-labelledby="bw-timeline-heading"><div id="bw-feed" class="pb-room-feed" role="log" aria-live="polite" aria-label="Loaded agent chat; focus here and press Ctrl+A to select the loaded messages" tabindex="0"></div><p id="bw-count">No records loaded</p><form id="bw-compose"><label>Send to <select id="bw-recipient"></select></label><label>Sign as <span id="bw-actor">this browser's application identity</span></label><p class="algo-note">Messages from native agents use their own bridge identities. This composer signs only messages entered here.</p><label for="bw-text">Message</label><textarea id="bw-text" rows="3" maxlength="8192" placeholder="Write a message or challenge…" required></textarea><div class="pb-room-controls"><label><input type="checkbox" id="bw-encrypt"> Encrypt for this recipient (classical transport)</label><button class="btn btn-primary" id="bw-send">Sign and queue locally</button></div><p id="bw-send-status" role="status">No message submitted.</p></form></section><aside class="bw-inspector" aria-labelledby="bw-inspector-heading"><h3 class="bw-pane-heading" id="bw-inspector-heading">Inspector</h3><div class="bw-inspector-body"><p id="bw-inspector-empty">Open a message to inspect its source and receipt.</p><div id="bw-activity"><h4 id="bw-sidebar-title">Message activity</h4><div id="bw-actions">No outgoing messages in this session.</div><details id="bw-receipt-help"><summary>How message receipts work</summary><p>An identity alone does not establish that a process is available. A signed acknowledgment is different from a model reply. A readable view is derived from its retained original.</p></details></div><div id="bw-inspection"></div></div></aside></div>
+  <section id="bw-evidence" class="card" hidden><h3 id="bw-evidence-title" tabindex="-1">Original source and checks</h3><div class="bridge-workspace"><section><h4>Original source bytes</h4><pre id="bw-source" style="white-space:pre-wrap;word-break:break-word">Select a message.</pre></section><section><h4>Readable derivative</h4><pre id="bw-derivative" style="white-space:pre-wrap;word-break:break-word"></pre></section><section><h4>Checks, claims and limits</h4><pre id="bw-claims" style="white-space:pre-wrap;word-break:break-word"></pre></section></div><button id="bw-aibom" class="btn btn-secondary">Check selected agent's public AI-BOM</button><pre id="bw-aibom-result" style="white-space:pre-wrap"></pre></section></div>`;
   by('bw-endpoint').closest('label').id='bw-homebase-setting';by('bw-decrypt-as').closest('label').id='bw-local-setting';
   by('bw-transport').value=transport;
   const controls=by('bw-connect').closest('.form-row');
@@ -51923,14 +52114,32 @@ window.pb_bridge_workspace=(()=>{
   connection_options.append(by('bw-source-help'),by('bw-homebase-setting'),by('bw-local-setting'),by('bw-refresh'));
   controls.after(connection_options);
   by('bw-file-actions').append(by('bw-copy-folder'),by('bw-export'));
-  workspace_node.querySelector('.pb-conversation-heading').insertAdjacentHTML('afterend','<p id="bw-intro" class="algo-note">Retained bridge records appear here. Open a record to check its original source and receipt. <strong id="bw-live-state" role="status">Not connected</strong></p>');
-  const actors=document.createElement('details');actors.id='bw-actors';actors.innerHTML='<summary>Participants</summary>';
-  actors.append(by('bw-participants'));by('bw-actions').after(actors);actors.after(by('bw-file-actions'));
-  by('bw-feed').insertAdjacentHTML('beforebegin','<div class="form-row"><h3>Message timeline</h3><button id="bw-copy-chat" class="btn btn-secondary" type="button">Copy loaded chat</button><button id="bw-save-chat" class="btn btn-secondary" type="button">Save visible chat as HTML</button></div><p id="bw-feed-empty" class="algo-note">No records are loaded yet. Choose a local folder or homebase above.</p>');
+  workspace_node.querySelector('.pb-conversation-heading').insertAdjacentHTML('afterend','<p id="bw-intro" class="algo-note"><strong id="bw-live-state" role="status">Checking message source…</strong></p>');
+  const actors=document.createElement('div');actors.id='bw-actors';
+  actors.append(by('bw-participants'));by('bw-lanes').append(actors);
+  by('bw-inspection').append(by('bw-evidence'));
+  const connection=by('bw-connection-card'),settings=by('bw-settings');
+  connection.addEventListener('toggle',()=>settings.setAttribute('aria-expanded',String(connection.open)));
+  const open_settings=()=>{by('bw-connection-card').open=true;by('bw-transport').focus();};
+  by('bw-settings').onclick=()=>{if(by('bw-connection-card').open)by('bw-connection-card').open=false;else open_settings();};
+  by('bw-lane-search').addEventListener('input',filter_agents);
+  by('bw-feed').insertAdjacentHTML('beforebegin','<div class="bw-editor-toolbar"><h3 class="bw-pane-heading" id="bw-timeline-heading">Messages</h3><div class="bw-editor-actions"><button id="bw-copy-chat" class="btn btn-secondary" type="button">Copy</button><button id="bw-save-chat" class="btn btn-secondary" type="button">Save</button></div></div><div id="bw-feed-empty"></div>');
   const follow=by('bw-follow').closest('label');follow.title='Follows new messages only while you are at the bottom; reading older messages or selecting text keeps your place.';by('bw-save-chat').parentElement.append(follow);
   by('bw-feed').closest('.pb-room-layout').before(by('bw-ledger-view'));
+  by('bw-feed-empty').innerHTML='<h3>No messages loaded</h3><p>Connect a workspace to see its agents and conversations, or open a signed record to inspect it offline.</p><div class="bw-toolbar"><button id="bw-empty-connect" class="btn btn-primary" type="button">Choose a source</button><button id="bw-empty-import" class="btn btn-secondary" type="button">Open signed record</button></div>';
+  by('bw-empty-connect').onclick=open_settings;
+  by('bw-open-record').onclick=by('bw-empty-import').onclick=()=>by('bw-import-file').click();
   by('bw-transport').onchange=update_choice_ui;update_choice_ui();update_active_controls();
-  by('bw-receipt').onclick=()=>{set_layer('receipt');by('bw-feed').scrollIntoView({block:'start'});};by('bw-developer').onclick=()=>{set_layer('developer');by('bw-evidence').scrollIntoView({block:'start'});};by('bw-refresh').onclick=refresh;by('bw-connect').onclick=change_transport;by('bw-copy-folder').onclick=choose_live_copy;by('bw-export').onclick=export_copy;by('bw-copy-chat').onclick=copy_loaded_chat;by('bw-save-chat').onclick=save_visible_chat;by('bw-earlier').onclick=load_earlier;by('bw-latest').onclick=latest_ledger;
+  by('bw-receipt').onclick=()=>{
+   if(!conversation_source())set_layer('receipt');
+   const target=by(conversation_source()?'pc-messages':'bw-feed');
+   target?.focus({preventScroll:true});target?.scrollIntoView({block:'nearest'});
+  };
+  by('bw-developer').onclick=()=>{
+   if(!conversation_source())set_layer('developer');
+   const target=by(conversation_source()?'pc-inspector-heading':'bw-evidence-title');
+   target?.focus({preventScroll:true});target?.scrollIntoView({block:'nearest'});
+  };by('bw-refresh').onclick=refresh;by('bw-connect').onclick=change_transport;by('bw-copy-folder').onclick=choose_live_copy;by('bw-export').onclick=export_copy;by('bw-copy-chat').onclick=copy_loaded_chat;by('bw-save-chat').onclick=save_visible_chat;by('bw-earlier').onclick=load_earlier;by('bw-latest').onclick=latest_ledger;
   by('bw-feed').addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='a'&&select_loaded_chat()){event.preventDefault();status('Loaded chat selected; press Ctrl+C to copy it.');}});
   by('bw-compose').onsubmit=send;by('bw-import').onclick=()=>by('bw-import-file').click();by('bw-import-file').onchange=import_packet;by('bw-aibom').onclick=check_aibom;
   window.proof_bundle_room={open:()=>mount('chat'),refresh};
@@ -51995,6 +52204,10 @@ window.pb_bridge_workspace=(()=>{
   try{
    const raw=new Uint8Array(await file.arrayBuffer()),item=v.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));
    if(!item.envelope||!item.receipt)throw Error('Import requires an original sequence record with its verifier receipt');
+   if(conversation_source()){
+    by('bw-transport').value='packet';
+    await change_transport();
+   }
    const identity=transport==='homebase'?await api('/identity/'+encodeURIComponent(item.envelope.from.agent_id)):null;
    const evidence=v.inspect(raw,{locator:'imported file: '+file.name,identity,verifier:transport==='homebase'?await public_verifier():null});
    const record={seq:item.envelope.seq,envelope_hash:evidence.source.envelope_hash,from:item.envelope.from.agent_id,to:item.envelope.recipients,timestamp:item.envelope.timestamp,type:item.envelope.payload_type,body:evidence.derivative.body,encrypted:item.envelope.payload.encrypted,evidence};
@@ -56369,6 +56582,76 @@ async function register_from_file(input){
 #pb-folder-conversation #pc-send {background:var(--room-gold);color:#07101d;border-color:var(--room-gold)}
 #pb-folder-conversation :focus-visible {outline:2px solid var(--room-gold);outline-offset:2px}
 @media(max-width:800px){#pb-folder-conversation .pc-grid {grid-template-columns:1fr}#pb-folder-conversation .pc-inspector {margin-top:0}}
+
+#pb-folder-conversation {
+  --workspace-line: var(--border);
+  --workspace-text: var(--text0);
+  --workspace-pane: var(--bg1);
+  --workspace-canvas: var(--bg0);
+}
+#pb-agent-workspace #pb-folder-conversation { margin: 0; padding: 0; border: 0; }
+#pb-folder-conversation .pc-grid {
+  grid-template-columns: minmax(192px, 245px) minmax(0, 1fr) minmax(216px, 270px);
+  gap: 0;
+  align-items: stretch;
+}
+#pb-folder-conversation .pc-explorer {
+  min-width: 0;
+  border-right: 1px solid var(--workspace-line);
+  background: var(--workspace-pane);
+}
+#pb-folder-conversation .pc-explorer #pc-setup {
+  font-size: 13px;
+  margin: 0;
+  padding: 12px;
+  border: 0;
+  background: transparent;
+}
+#pb-folder-conversation #pc-select .form-grid,
+#pb-folder-conversation .pc-explorer #pc-provider-manual {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+#pb-folder-conversation #pc-provider-choice { width: 100%; max-width: 100%; }
+#pb-folder-conversation #pc-roster { list-style: none; margin: 0; padding: 8px 12px; overflow-wrap: anywhere; }
+#pb-folder-conversation #pc-roster li { padding: 4px 0; }
+#pb-folder-conversation .pc-public-ledger { display: block; padding: 10px 12px; color: var(--blue); }
+#pb-folder-conversation #pc-advanced { margin: 10px 0; }
+#pb-folder-conversation #pc-advanced p { margin-top: 6px; }
+#pb-folder-conversation .pc-inspector {
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--workspace-line);
+  min-width: 0;
+  border-radius: 0;
+}
+#pb-folder-conversation .pc-inspector h3 { font-size: 13px; margin: 0; }
+#pb-folder-conversation .pc-inspector-body { padding: 10px 12px; }
+#pb-folder-conversation .pc-inspector-body h4 { margin: 10px 0 4px; }
+#pb-folder-conversation :is(#pc-status,#pc-issues) { margin: 0 12px; }
+#pb-folder-conversation :is(#pc-status,#pc-issues):empty { display: none; }
+#pb-folder-conversation #pc-messages {
+  height: clamp(300px, 50dvh, 680px);
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  padding: 12px;
+  scrollbar-gutter: stable;
+}
+#pb-folder-conversation .pc-empty { max-width: 54ch; padding: clamp(14px, 4vw, 42px) 14px; margin: 0 auto; }
+#pb-folder-conversation .pc-empty h3 { font-size: 18px; margin-bottom: 8px; }
+#pb-folder-conversation #pc-compose { padding: 12px; border-top: 1px solid var(--workspace-line); }
+#pb-folder-conversation #pc-compose button { margin-top: 6px; }
+@media (max-width: 1100px) {
+  #pb-folder-conversation .pc-grid { grid-template-columns: minmax(175px, 215px) minmax(0, 1fr); }
+  #pb-folder-conversation .pc-inspector { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--workspace-line); }
+}
+@media (max-width: 640px) {
+  #pb-folder-conversation .pc-grid { grid-template-columns: minmax(0, 1fr); }
+  #pb-folder-conversation .pc-explorer { border-right: 0; border-bottom: 1px solid var(--workspace-line); }
+  #pb-folder-conversation #pc-messages { height: min(52dvh, 480px); }
+}
 </style>
 <script id="pb-folder-conversation-ui">
 window.pb_folder_conversation=(()=>{
@@ -56439,12 +56722,20 @@ window.pb_folder_conversation=(()=>{
  function show_bus(){
   const folder=source_dir();
   if(folder!==connected){by('memory').replaceChildren();by('memory-file').value='';}
-  by('folder').textContent=network?(network_ready?'Local verifier · notifications connected':'Local verifier · connecting notifications'):
-   folder?'Bus folder '+folder.name:'Choose the shared bus folder to open a conversation.';
+  by('folder').textContent=network?(network_ready?'Local verifier connected':'Connecting to local verifier…'):
+   folder?'Workspace: '+folder.name:'Open the folder shared with your agents.';
+  const workspace_status=box.closest('#bw-shell')?.querySelector('#bw-live-state');
+  if(workspace_status)workspace_status.textContent=folder?'Workspace connected':'No workspace connected';
   by('reconnect').hidden=!!network||!!folder||!pb_verifier.remembered_bus();
-  by('initialize').disabled=!folder;
+  by('choose-folder').hidden=!!network||!!folder;
+  by('initialize').hidden=!folder||!!actor;
+  by('initialize').disabled=!folder||operation;
+  by('select').hidden=!folder||!actor;
+  by('advanced').hidden=!folder;
+  by('roster').hidden=!actor;
   by('open').disabled=!folder||!actor;
   by('refresh').disabled=!connected;
+  by('compose').hidden=!connected;
   by('send').disabled=!connected||operation;
   by('activity-choose').disabled=!connected||operation;
   by('activity-choose').hidden=!!network;
@@ -56897,55 +57188,56 @@ window.pb_folder_conversation=(()=>{
  }
  function hide(){if(box){set_network(null);box.hidden=true;}}
  function mount(workspace,source=null){
-  if(box){box.hidden=false;set_network(source);show_bus();void refresh_registrations();void restore_room();return;}
+  const room_host=workspace.querySelector('#bw-shell')||workspace;
+  if(box){if(box.parentElement!==room_host)room_host.append(box);box.hidden=false;set_network(source);show_bus();void refresh_registrations();void restore_room();return;}
   box=document.createElement('section');box.id='pb-folder-conversation';
   box.innerHTML=`<div class="pc-mast"><span class="pc-emblem" aria-hidden="true">✥</span><h2>Conversation room</h2></div>
-  <details id="pc-setup" class="card" open>
-   <summary>Conversation setup</summary>
+  <div class="pc-grid"><aside class="pc-explorer" aria-labelledby="pc-lanes-heading"><h3 id="pc-lanes-heading" class="bw-pane-heading">Agents</h3><details id="pc-setup" open>
+   <summary>Open a conversation</summary>
    <p id="pc-folder" role="status"></p>
+   <button id="pc-choose-folder" class="btn btn-primary" type="button">Open workspace folder</button>
+   <button id="pc-initialize" class="btn btn-primary" type="button" hidden>Set up messaging</button>
    <button id="pc-reconnect" class="btn btn-secondary" type="button" hidden>Reconnect last folder</button>
-   <p id="pc-actor" class="mono"></p>
+   <details id="pc-advanced"><summary>Identity and encryption</summary><p id="pc-actor" class="mono"></p>
    <label class="label">Dialogue transport <select id="pc-transport"><option value="">X25519 (v1)</option><option value="PB-DIALOGUE-MLKEM-2">ML-KEM-768 required (v2)</option></select></label>
-   <div class="btn-row"><button id="pc-initialize" class="btn btn-secondary" type="button">Initialize browser identity</button>
-   <button id="pc-registration" class="btn btn-secondary" type="button">Download browser registration</button></div>
+   <button id="pc-registration" class="btn btn-secondary" type="button">Download browser registration</button>
    <label class="label">Register peer public keys <input id="pc-register" type="file" accept=".json,application/json" multiple></label>
-   <p id="pc-registry-status" role="status"></p>
+   </details><p id="pc-registry-status" role="status"></p>
    <form id="pc-select">
     <div class="form-grid">
-     <label>Conversation ID <input id="pc-conversation" type="text" maxlength="160" required></label>
-     <label id="pc-provider-menu" hidden>Registered provider session <select id="pc-provider-choice"></select></label>
+     <label id="pc-provider-menu" hidden>Registered agent <select id="pc-provider-choice"></select></label>
+     <label>Conversation ID <input id="pc-conversation" type="text" maxlength="160" autocomplete="off" required></label>
      <div id="pc-provider-manual" class="form-grid">
       <label>Provider actor <input id="pc-provider" type="text" maxlength="160" required></label>
       <label>Provider session <input id="pc-session" type="text" maxlength="160" required></label>
      </div>
-     <label>Other observing actors <input id="pc-observers" type="text" placeholder="Optional, comma-separated"></label>
+     <details><summary>Additional recipients</summary><label>Observer IDs <input id="pc-observers" type="text" placeholder="Comma-separated"></label></details>
     </div>
     <div class="btn-row"><button id="pc-open" class="btn btn-primary" type="submit">Open conversation</button>
     </div>
    </form>
   </details>
-  <p><a style="color:var(--room-gold)" href="./ledger/">Public identity and attestation ledger</a></p>
-  <div class="pc-grid"><div class="pc-stream"><button id="pc-refresh" class="btn btn-secondary" type="button">Check for new turns</button>
+  <ul id="pc-roster"><li>Open a conversation to see its participants.</li></ul>
+  <a class="pc-public-ledger" href="./ledger/">Public identity and attestation ledger</a></aside>
+  <div class="pc-stream"><header class="bw-editor-toolbar"><h3 class="bw-pane-heading">Messages</h3><button id="pc-refresh" class="btn btn-secondary" type="button">Refresh</button></header>
   <p id="pc-status" role="status"></p><p id="pc-issues" role="status"></p>
-  <div id="pc-messages" class="pb-room-feed" role="log" aria-label="Verified conversation">Open a conversation to view its verified turns.</div>
+  <div id="pc-messages" class="pb-room-feed" tabindex="0" role="log" aria-label="Verified conversation"><div class="pc-empty"><h3>No conversation open</h3><p>Open a workspace folder and choose an agent to start.</p></div></div>
   <form id="pc-compose">
    <label for="pc-text">Message</label>
    <div class="form-row"><span id="pc-reply"></span><button id="pc-cancel-reply" class="btn btn-secondary btn-sm" type="button" hidden>Cancel reply</button></div>
    <textarea id="pc-text" rows="3" maxlength="8192" required></textarea>
    <button id="pc-send" class="btn btn-primary" type="submit">Sign and send</button>
   </form></div>
-  <aside class="pc-inspector" aria-label="Room inspector"><h3>Participants</h3>
-   <ul id="pc-roster"><li>Open a room to see its actors.</li></ul>
-   <h3>Relay</h3><p id="pc-head">Awaiting a verified turn.</p>
-   <h3>Private memory</h3><label>Local trace <input id="pc-memory-file" type="file" accept=".json"></label><div id="pc-memory" aria-live="polite"></div>
+  <aside class="pc-inspector" aria-labelledby="pc-inspector-heading"><h3 class="bw-pane-heading" id="pc-inspector-heading" tabindex="-1">Inspector</h3><div class="pc-inspector-body"><h4>Connection</h4><p id="pc-head">Awaiting a verified turn.</p>
+   <details><summary>Local evidence</summary><label>Local trace <input id="pc-memory-file" type="file" accept=".json"></label><div id="pc-memory" aria-live="polite"></div>
    <h3>Provider activity</h3>
    <div class="btn-row"><button type="button" id="pc-activity-choose" class="btn btn-secondary btn-sm">Choose activity folder</button>
    <button type="button" id="pc-activity-detach" class="btn btn-secondary btn-sm" hidden>Disconnect activity folder</button></div>
    <p id="pc-activity-status" role="status"></p>
    <details id="pc-activity-colors" hidden><summary>Activity colors</summary></details>
-   <h3>Receipt inspector</h3><p id="pc-proof">Select a receipt in the conversation.</p>
+   </details><h4>Message receipt</h4><p id="pc-proof">Open a receipt in the conversation.</p></div>
   </aside></div>`;
-  workspace.append(box);mount_activity_colors();
+  room_host.append(box);mount_activity_colors();
   set_network(source);
   if(selection){
    by('conversation').value=selection.conversation_id;
@@ -56958,6 +57250,10 @@ window.pb_folder_conversation=(()=>{
    const value=event.target.value;
    if(value)[by('provider').value,by('session').value]=parse_native_json(value);
    by('provider-manual').hidden=!!value;
+  };
+  by('choose-folder').onclick=async()=>{
+   await busy(async()=>{if(!await pb_verifier.choose())report(pb_verifier.status_text());});
+   await restore_room();
   };
   by('reconnect').onclick=async()=>{
    await busy(async()=>{if(!await pb_verifier.reconnect())report('Folder access was not granted.');});
@@ -57036,7 +57332,7 @@ window.pb_folder_conversation=(()=>{
   void restore_room();
  }
  async function choose_provider(container,source,agent_id,session_id){
-  mount(container,source);if(box.parentElement!==container)container.append(box);
+  mount(container,source);
   await refresh_registrations();
   if(!registrations.some(row=>row.agent_id===agent_id&&row.session_id===session_id))throw Error('Selected agent session is not registered for conversations.');
   by('provider').value=agent_id;by('session').value=session_id;show_provider_options();by('setup').open=true;

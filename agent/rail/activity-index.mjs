@@ -52,8 +52,13 @@ export function createActivityIndex({database,manifest},registry,{watch = true} 
         typeof id !== 'string' || !identifier.test(id) || !Object.hasOwn(registry,id) ||
         typeof entry.canonical_session_id !== 'string' || !identifier.test(entry.canonical_session_id) ||
         typeof source !== 'string' || !path.isAbsolute(source) ||
-        directory && (provider !== 'mimo' || entry.source !== undefined || source !== path.normalize(source)))
+        directory && (provider !== 'mimo' || entry.source !== undefined))
       throw Error('Activity source requires a registered identity and explicit native session');
+    // Python's Path removes redundant separators and trailing slashes. Reject
+    // ambiguous spellings before they can become keys that no collected row matches.
+    // This is lexical validation; existing symlink paths and pinned bytes stay intact.
+    if (source !== path.resolve(source))
+      throw Error('Activity source must use a canonical absolute path');
     // MiMo keeps one source per request. Other providers retain a single source
     // per session. The agent list remains one entry for each canonical session.
     const key = provider === 'mimo' ? `${provider}:${session}:${directory ? 'directory:' : ''}${source}` : `${provider}:${session}`;

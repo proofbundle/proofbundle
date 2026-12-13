@@ -203,7 +203,9 @@ async function process_requests() {
 function kick() { if (busy) { again = true; return busy; } busy = (async () => { do { again = false; await new Promise((r) => setTimeout(r, BATCH_MS)); try { await process_requests(); } catch (e) { log({ event: 'error', error: String(e.stack || e) }); } } while (again); })().finally(() => { busy = null; }); return busy; }
 
 async function upgrade() {
-  const UPW = childDir(HLP, 'upgrade'); const ts = stamp().replace(/[^0-9]/g, '').slice(0, 14); const results = [];
+  const UPW = childDir(HLP, 'upgrade');
+  const ts = stamp().replace(/[^0-9]/g, '').slice(0, 14) + '-' + crypto.randomUUID();
+  const results = [];
   for (const n of fs.readdirSync(PRF).filter((x) => /^[0-9a-f]{64}\.ots$/.test(x)).sort()) {
     const d = n.slice(0, 64), src = readRegular(path.join(PRF, n)), copy = path.join(UPW, d + '.' + ts + '.ots'); write_new(copy, src);
     const r = await run_ots(['--no-cache', '-v', 'upgrade', copy]); const now = readRegular(copy), changed = !now.equals(src), pp = ots_parse(now);

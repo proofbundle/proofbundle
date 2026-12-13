@@ -46,6 +46,29 @@ function fixture() {
   return {dir,db,config,add,open:(options={watch:false})=>createActivityIndex(config,{'agent-1':{}},options)};
 }
 
+test('ambiguous manifest paths are rejected before collected activity can disappear',()=>{
+  for (const provider of ['codex','claude','cline','mimo']) {
+    for (const variant of ['trailing-slash','double-separator','dot-segment']) {
+      const f=fixture();
+      const [binding]=JSON.parse(fs.readFileSync(f.config.manifest.path,'utf8'));
+      binding.provider=provider;
+      binding.source=variant==='trailing-slash' ? binding.source+'/' :
+        variant==='double-separator' ? binding.source.replace('/transcript','//transcript') :
+        binding.source.replace('/transcript','/./transcript');
+      fs.writeFileSync(f.config.manifest.path,JSON.stringify([binding]));
+      f.config.manifest.sha256=sha(fs.readFileSync(f.config.manifest.path));
+      try {assert.throws(()=>f.open(),/canonical absolute path/);}
+      finally {f.db.close();}
+    }
+  }
+  const f=fixture(),[binding]=JSON.parse(fs.readFileSync(f.config.manifest.path,'utf8'));
+  binding.provider='mimo';delete binding.source;binding.source_directory=f.dir+'/';
+  fs.writeFileSync(f.config.manifest.path,JSON.stringify([binding]));
+  f.config.manifest.sha256=sha(fs.readFileSync(f.config.manifest.path));
+  try {assert.throws(()=>f.open(),/canonical absolute path/);}
+  finally {f.db.close();}
+});
+
 test('public calls and results keep identity, call pairing and source locations; private kinds never load',()=>{
   const f=fixture();
   f.add(1,{type:'function_call',call_id:'call-1',name:'terminal',arguments:'{}',thinking:'private field'});

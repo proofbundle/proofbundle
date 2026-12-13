@@ -18,7 +18,7 @@ const seqName = /^(0|[1-9][0-9]*)\.json$/;
 const advanced = new Set(['VERIFIED', 'RECIPIENT_UNREGISTERED', 'DECRYPT_FAILED']);
 const modes = new Set(['provider-native', 'verifier-restored']);
 
-function loadConfig(path) {
+export function loadConfig(path) {
   const c = readRecord(path).value;
   requireWire(isId(c?.conversation_id) && isId(c.actor_id) && isLabel(c.actor_session_id) &&
     isId(c.agent_id) && isLabel(c.agent_session_id) && isHash(c.verifier_pin) &&

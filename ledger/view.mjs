@@ -39,7 +39,12 @@ function render(snapshot, trust, previous) {
   for (const entry of snapshot.entries) {
     const body = entry.record.body;
     const row = document.createElement('li');
-    row.textContent = [body.kind,body.issuer,body.subject,body.predicate,body.artifact_sha256].filter(Boolean).join(' · ')+' ';
+    const title=document.createElement('div'); title.className='record-title';
+    const seq=document.createElement('span');seq.className='record-seq';seq.textContent='#'+entry.seq;
+    const kind=document.createElement('span');kind.textContent=body.kind||'Attestation';title.append(seq,kind);row.append(title);
+    const fields=document.createElement('dl');fields.className='record-fields';
+    for(const [name,value] of [['Issuer',body.issuer],['Subject',body.subject],['Predicate',body.predicate],['Artifact SHA-256',body.artifact_sha256]]){if(value==null)continue;const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=name;dd.textContent=typeof value==='string'?value:JSON.stringify(value);fields.append(dt,dd);}row.append(fields);
+    const details=document.createElement('details'),summary=document.createElement('summary'),source=document.createElement('pre');summary.textContent='Inspect signed record';source.textContent=JSON.stringify(entry,null,2);details.append(summary,source);row.append(details);
     const button = document.createElement('button');
     button.textContent = 'Save inclusion proof';
     button.onclick = () => {

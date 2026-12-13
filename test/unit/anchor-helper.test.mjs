@@ -7,6 +7,7 @@ import {createHash,generateKeyPairSync,sign} from 'node:crypto';
 import {canonicalizeObject} from '../../src/canonical/canonical-json.mjs';
 import {EventEmitter} from 'node:events';
 import {fileURLToPath} from 'node:url';
+import {spawnSync} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
 import {attachAnchorHelper} from '../../agent/rail/anchor-helper.mjs';
 
@@ -14,6 +15,28 @@ const until=async check=>{const start=Date.now();while(!check()){
  if(Date.now()-start>5000)throw Error('Helper test deadline');await delay(10);
 }};
 const nativePQ=Number(process.versions.node.split('.')[0])>=24;
+
+test('two upgrades in the same second preserve separate working copies',()=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'pb-anchor-upgrade-'));
+ const helper=fileURLToPath(new URL('../../agent/rail/anchor-command.mjs',import.meta.url));
+ const freeze=path.join(root,'fixed-clock.mjs'),ots=path.join(root,'fixture-ots');
+ fs.writeFileSync(freeze,"const OriginalDate=Date;globalThis.Date=class extends OriginalDate{constructor(...args){super(...(args.length?args:['2026-12-12T09:28:00.000Z']));}};");
+ fs.writeFileSync(ots,'#!'+process.execPath+'\nprocess.exit(0);\n',{mode:0o700});
+ const digest='a'.repeat(64),uri=Buffer.from('https://fixture.invalid');
+ const proof=Buffer.concat([Buffer.from('004f70656e54696d657374616d7073000050726f6f6600bf89e2e884e892940108','hex'),
+  Buffer.from(digest,'hex'),Buffer.from('0083dfe30d2ef90c8e','hex'),Buffer.from([uri.length+1,uri.length]),uri]);
+ const proofs=path.join(root,'anchors/proofs');fs.mkdirSync(proofs,{recursive:true});
+ const original=path.join(proofs,digest+'.ots');fs.writeFileSync(original,proof);
+ for(let i=0;i<2;i++) {
+  const run=spawnSync(process.execPath,['--import',freeze,helper,'upgrade',root],{
+   env:{...process.env,PB_OTS:ots,TMPDIR:root,PB_VERIFIER_SHA256:'b'.repeat(64)},encoding:'utf8',timeout:15000});
+  assert.equal(run.status,0,run.stderr);
+ }
+ const copies=fs.readdirSync(path.join(root,'anchors/helper/upgrade'));
+ assert.equal(copies.length,2);assert.notEqual(copies[0],copies[1]);
+ for(const copy of copies)assert.deepEqual(fs.readFileSync(path.join(root,'anchors/helper/upgrade',copy)),proof);
+ assert.deepEqual(fs.readFileSync(original),proof);
+});
 function fixture(source) {
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'pb-anchor-events-'));
  const helper=path.join(root,'helper.mjs');fs.writeFileSync(helper,source);
@@ -122,14 +145,14 @@ test('the retained helper protocol runs once and refuses a symlinked anchor dire
  const helper=fileURLToPath(new URL('../../agent/rail/anchor-command.mjs',import.meta.url));
  const source=fs.readFileSync(helper),sha256=createHash('sha256').update(source).digest('hex');
  const f=fixture('unused');
- const runner=attachAnchorHelper(f.transport,{...f.config,helper,sha256},f.options);
+ const runner=attachAnchorHelper(f.transport,{...f.config,helper,sha256,timeout_ms:15000},f.options);
  runner.request();await runner.idle();runner.close();
  assert.equal(f.observed.find(r=>r.state==='exited').code,0);
  const log=fs.readFileSync(path.join(f.root,'anchors/helper/helper-log.jsonl'),'utf8');
  assert.ok(log.includes('once done'));assert.ok(log.includes('"handled":0'));
  const bad=fixture('unused'),outside=fs.mkdtempSync(path.join(os.tmpdir(),'pb-anchor-outside-'));
  fs.symlinkSync(outside,path.join(bad.root,'anchors'));
- const refused=attachAnchorHelper(bad.transport,{...bad.config,helper,sha256},bad.options);
+ const refused=attachAnchorHelper(bad.transport,{...bad.config,helper,sha256,timeout_ms:15000},bad.options);
  refused.request();await refused.idle();refused.close();
  assert.notEqual(bad.observed.find(r=>r.state==='exited').code,0);
  assert.deepEqual(fs.readdirSync(outside),[]);
@@ -168,7 +191,9 @@ function signedRequestsFixture({otsExitCode=0}={}){
  process.stdout.write(Buffer.concat([Buffer.from('004f70656e54696d657374616d7073000050726f6f6600bf89e2e884e892940108','hex'),crypto.createHash('sha256').update(b).digest(),Buffer.from('0083dfe30d2ef90c8e','hex'),Buffer.from([uri.length+1,uri.length]),uri]));
  process.exitCode=${otsExitCode};
  `,{mode:0o700});
- f.config={...f.config,helper,sha256:sha(fs.readFileSync(helper)),ots_command:ots};
+ // These exercise real dual signatures, disk receipts, and a child process.
+ // Keep their budget separate from the explicit short-deadline tests above.
+ f.config={...f.config,helper,sha256:sha(fs.readFileSync(helper)),ots_command:ots,timeout_ms:120000};
  return {...f,request};
 }
 

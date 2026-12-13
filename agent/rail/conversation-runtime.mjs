@@ -147,5 +147,6 @@ export function makeConversationHandler({config,readAdmittedRecord}){
  const caps=makeHostCapabilities({...config,readAdmittedRecord});
  const verifierDocument=JSON.parse(fs.readFileSync(config.verifierDocumentFile));
  const transport=createRecordTransport({root:config.deliveryRoot,activityRoot:config.activityRoot,verifierSha256:config.verifierPin});
- return {handler:createConversationHostIntegration({...caps,transport,verifierDocument,verifierPin:config.verifierPin,origin:config.origin}),description:caps.description,transport};
+ return {handler:createConversationHostIntegration({...caps,transport,verifierDocument,verifierPin:config.verifierPin,origin:config.origin}),description:caps.description,transport,
+   authenticate:caps.authenticate,scopeByLane:caps.scopeByLane};
 }

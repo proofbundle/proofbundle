@@ -6,18 +6,20 @@ export function installLocalRelay({env = globalThis, parentOrigin, localOrigin, 
       if(u.origin!==origin||u.hash||u.username||u.password)return null;
       const routes={
         '/api/conversations/transport':[], '/api/conversations/events':[],
-        '/api/rail/registry':[], '/api/rail/messages':['after','before','limit'], '/api/rail/events':[],
-        '/api/activity/agents':[], '/api/activity':['agent','after','before','limit'],
+        '/api/rail/registry':[], '/api/rail/messages':['after','before','limit'], '/api/rail/events':[], '/api/rail/readable':['seq'],
+        '/api/conformance/algorithms':[], '/api/conformance/roundtrips':[], '/api/activity/agents':[], '/api/activity':['agent','after','before','limit'],
         '/api/file-activity/sessions':[], '/api/file-activity':['session','after','before','limit'], '/api/file-activity/event':['id']
       };
-      const keys=routes[u.pathname];if(!keys)return null;
+      const execution=/^\/api\/conformance\/runs(?:\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/cancel)?)$/.test(u.pathname)||u.pathname==='/api/conformance/runs';
+      const keys=execution?[]:routes[u.pathname];if(!keys)return null;
       if(streaming!==['/api/conversations/events','/api/rail/events'].includes(u.pathname))throw Error('Route operation rejected');
       const seen=new Set();for(const [k,v] of u.searchParams){
         if(!keys.includes(k)||seen.has(k))throw Error('Route query rejected');seen.add(k);
-        if(['after','before','limit'].includes(k)){
-          if(!/^-?\d+$/.test(v)||!Number.isSafeInteger(Number(v))||Number(v)<(k==='after'?-1:k==='limit'?1:0)||k==='limit'&&Number(v)>1000)throw Error('Route range rejected');
+        if(['after','before','limit','seq'].includes(k)){
+          if(!/^-?\d+$/.test(v)||!Number.isSafeInteger(Number(v))||Number(v)<(k==='after'?-1:(k==='limit'||k==='seq')?1:0)||k==='limit'&&Number(v)>1000)throw Error('Route range rejected');
         }else if(!v||v.length>512||/[\x00-\x1f\x7f]/.test(v))throw Error('Route identifier rejected');
       }
+      if(u.pathname==='/api/rail/readable'&&!seen.has('seq'))throw Error('Route sequence required');
       if(u.pathname==='/api/file-activity/event'&&!seen.has('id'))throw Error('Event id required');
       return u.pathname+u.search;
     }catch(e){if(e.message?.startsWith('Route')||e.message==='Event id required')throw e;return null;}
@@ -49,7 +51,8 @@ export function installLocalRelay({env = globalThis, parentOrigin, localOrigin, 
           m.method==='POST'&&(typeof m.body!=='string'||new TextEncoder().encode(m.body).length>6*1024*1024)))throw Error('Request rejected');
       const streaming=m.op==='subscribe';
       const path=route(m.path|| (streaming?'/api/conversations/events':'/api/conversations/transport'),localOrigin,streaming);
-      if(!path||!streaming&&m.method!=='GET'&&path!=='/api/conversations/transport')throw Error('Route method rejected');state.requests++;
+      if(!path||!streaming&&m.method!=='GET'&&path!=='/api/conversations/transport'&&path!=='/api/conformance/runs'&&path!=='/api/conformance/roundtrips'&&!path.endsWith('/cancel'))throw Error('Route method rejected');
+      if(path.startsWith('/api/conformance/runs')){const write=path==='/api/conformance/runs'||path.endsWith('/cancel');if(m.method!==(write?'POST':'GET'))throw Error('Route method rejected');if(write){const body=JSON.parse(m.body);if(!body||Array.isArray(body)||Object.keys(body).length!==(path.endsWith('/cancel')?0:1)||!path.endsWith('/cancel')&&body.suite!=='archive')throw Error('Route body rejected');}}if(path==='/api/conformance/algorithms'&&m.method!=='GET'||path==='/api/conformance/roundtrips'&&m.method!=='POST')throw Error('Route method rejected');if(path==='/api/conformance/roundtrips'){const body=JSON.parse(m.body);if(!body||Array.isArray(body)||Object.keys(body).length!==1||typeof body.algorithm!=='string'||body.algorithm.length>128)throw Error('Route body rejected');}state.requests++;
       const response=await env.fetch(localOrigin+path,{
         method:streaming?'GET':m.method, headers:{Authorization:'Bearer '+token,...(!streaming&&m.method==='POST'?{'Content-Type':'application/json'}:{})},
         body:!streaming&&m.method==='POST'?m.body:undefined,redirect:'error',cache:'no-store',credentials:'omit',signal:controller.signal});
@@ -86,18 +89,20 @@ export function installParentRelay({env = globalThis, frame, localOrigin, parent
       if(u.origin!==origin||u.hash||u.username||u.password)return null;
       const routes={
         '/api/conversations/transport':[], '/api/conversations/events':[],
-        '/api/rail/registry':[], '/api/rail/messages':['after','before','limit'], '/api/rail/events':[],
-        '/api/activity/agents':[], '/api/activity':['agent','after','before','limit'],
+        '/api/rail/registry':[], '/api/rail/messages':['after','before','limit'], '/api/rail/events':[], '/api/rail/readable':['seq'],
+        '/api/conformance/algorithms':[], '/api/conformance/roundtrips':[], '/api/activity/agents':[], '/api/activity':['agent','after','before','limit'],
         '/api/file-activity/sessions':[], '/api/file-activity':['session','after','before','limit'], '/api/file-activity/event':['id']
       };
-      const keys=routes[u.pathname];if(!keys)return null;
+      const execution=/^\/api\/conformance\/runs(?:\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/cancel)?)$/.test(u.pathname)||u.pathname==='/api/conformance/runs';
+      const keys=execution?[]:routes[u.pathname];if(!keys)return null;
       if(streaming!==['/api/conversations/events','/api/rail/events'].includes(u.pathname))throw Error('Route operation rejected');
       const seen=new Set();for(const [k,v] of u.searchParams){
         if(!keys.includes(k)||seen.has(k))throw Error('Route query rejected');seen.add(k);
-        if(['after','before','limit'].includes(k)){
-          if(!/^-?\d+$/.test(v)||!Number.isSafeInteger(Number(v))||Number(v)<(k==='after'?-1:k==='limit'?1:0)||k==='limit'&&Number(v)>1000)throw Error('Route range rejected');
+        if(['after','before','limit','seq'].includes(k)){
+          if(!/^-?\d+$/.test(v)||!Number.isSafeInteger(Number(v))||Number(v)<(k==='after'?-1:(k==='limit'||k==='seq')?1:0)||k==='limit'&&Number(v)>1000)throw Error('Route range rejected');
         }else if(!v||v.length>512||/[\x00-\x1f\x7f]/.test(v))throw Error('Route identifier rejected');
       }
+      if(u.pathname==='/api/rail/readable'&&!seen.has('seq'))throw Error('Route sequence required');
       if(u.pathname==='/api/file-activity/event'&&!seen.has('id'))throw Error('Event id required');
       return u.pathname+u.search;
     }catch(e){if(e.message?.startsWith('Route')||e.message==='Event id required')throw e;return null;}
@@ -116,10 +121,11 @@ export function installParentRelay({env = globalThis, frame, localOrigin, parent
     const path=route(typeof input==='string'||input instanceof URL?input:input.url,parentOrigin,false);
     if(!path)return originalFetch.call(env,input,options);
     active();await readyPromise;active();const method=(options.method||input?.method||'GET').toUpperCase();
-    if(!['GET','POST'].includes(method)||method!=='GET'&&path!=='/api/conversations/transport')throw Error('Relay method rejected');
+    if(!['GET','POST'].includes(method)||method!=='GET'&&path!=='/api/conversations/transport'&&path!=='/api/conformance/runs'&&path!=='/api/conformance/roundtrips'&&!path.endsWith('/cancel'))throw Error('Relay method rejected');
+    if(path.startsWith('/api/conformance/runs')&&method!==((path==='/api/conformance/runs'||path.endsWith('/cancel'))?'POST':'GET'))throw Error('Relay method rejected');
     const body=method==='POST'?(options.body!==undefined?options.body:await input.clone().text()):undefined;
     if(method==='POST'&&(typeof body!=='string'||new TextEncoder().encode(body).length>6*1024*1024))throw Error('Relay body rejected');
-    const id=++next,signal=options.signal||input?.signal;if(signal?.aborted)throw signal.reason||Error('Aborted');state.requests++;
+    const id=++next,signal=options.signal||input?.signal;if(signal?.aborted)throw signal.reason||Error('Aborted');if(path==='/api/conformance/algorithms'&&method!=='GET'||path==='/api/conformance/roundtrips'&&method!=='POST')throw Error('Route method rejected');if(path==='/api/conformance/roundtrips'){const value=JSON.parse(body);if(!value||Array.isArray(value)||Object.keys(value).length!==1||typeof value.algorithm!=='string'||value.algorithm.length>128)throw Error('Route body rejected');}state.requests++;
     return new Promise((resolve,reject)=>{const abort=()=>{pending.delete(id);channel.port1.postMessage({id,op:'close'});reject(signal.reason||Error('Aborted'));};
       pending.set(id,{resolve,reject,cleanup:()=>signal?.removeEventListener('abort',abort)});signal?.addEventListener('abort',abort,{once:true});channel.port1.postMessage({id,op:'request',path,method,body});});
   }

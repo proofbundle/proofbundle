@@ -27,7 +27,11 @@ function parseArgs(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a.startsWith('--')) { args[a.slice(2)] = argv[i + 1]; i++; }
+    if (a.startsWith('--')) {
+      const next = argv[i + 1];
+      if (next === undefined || next.startsWith('--')) args[a.slice(2)] = true;
+      else { args[a.slice(2)] = next; i++; }
+    }
     else args._.push(a);
   }
   return args;
@@ -172,6 +176,22 @@ async function main() {
     case 'verify': return cmdVerify(args);
     case 'keygen': return cmdKeygen(args);
     case 'bridge-watch': return cmdBridgeWatch(rest);
+    case 'console': {
+      const { cmdConsole } = await import('./proofbundle-unified.mjs');
+      process.exitCode = await cmdConsole(args);
+      return;
+    }
+    case 'itinerary': {
+      const { buildItinerary } = await import('./proofbundle-unified.mjs');
+      process.exitCode = await buildItinerary(args);
+      return;
+    }
+    case 'conformance':
+    case 'roundtrip': {
+      const { main: conformanceMain } = await import('./conformance.mjs');
+      process.exitCode = await conformanceMain(cmd === 'roundtrip' ? ['roundtrip', ...rest] : rest);
+      return;
+    }
     case 'conversation': {
       const { main: conversationMain } = await import('../agent/conversation.mjs');
       process.exitCode = await conversationMain(rest);
@@ -193,6 +213,10 @@ async function main() {
 
 Usage:
   proofbundle selftest
+  proofbundle console [--no-tty]
+  proofbundle itinerary --actions FILE [--out FILE]
+  proofbundle conformance list|run [--output DIRECTORY] [--workers N]
+  proofbundle roundtrip ALGORITHM [--output DIRECTORY] [--offline]
   proofbundle keygen --sig Ed25519 [--out keyfile.json]
   proofbundle seal <input.json> --digest SHA-256 --sig Ed25519 [--key keyfile.json] [--out sealed.json]
   proofbundle verify <bundle.json> [--context ctx.json]

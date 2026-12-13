@@ -6,18 +6,18 @@ import {parseJSON} from '../src/canonical/canonical-json.mjs';
      console   — interactive REPL that drops into the engine (its own console)
      itinerary — emit HTML derived from a signed action-set envelope
 
-   It RE-USES the engine path resolution, JSDOM bootstrap, and sealCore /
-   verifyCore / digestBytes / sigKeygen calls that the existing
+   It RE-USES the engine path resolution, JSDOM bootstrap, and seal_core /
+   verify_bundle / digest_bytes / sig_keygen calls that the existing
    cli/proofbundle-cli.mjs already wires. There is no engine reimplementation
    here — anything that runs in the browser runs here, byte-for-byte.
 
    The other commands (selftest, seal, verify, keygen, bridge-watch) are
    delegated to the existing CLI by re-invoking it as a child process.
 */
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, realpathSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as readline from 'node:readline';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -73,7 +73,7 @@ async function bootEngineForConsole() {
   });
   await new Promise((r) => dom.window.addEventListener('load', r));
   let st = null;
-  for (let i = 0; i < 120 && !(st = dom.window.PB_SELFTEST); i++) await new Promise((r) => setTimeout(r, 250));
+  for (let i = 0; dom.window.pb_selftest_at_load !== false && i < 120 && !(st = (dom.window.pb_selftest || dom.window.PB_SELFTEST)); i++) await new Promise((r) => setTimeout(r, 250));
   return { win: dom.window, selfTests: st };
 }
 
@@ -94,7 +94,7 @@ Available commands (case-insensitive):
   quit | exit                          leave the console
 `;
 
-async function cmdConsole(args) {
+export async function cmdConsole(args) {
   const noTty = !!args['no-tty'];
   if (!process.stdin.isTTY && !noTty) {
     console.error('[console] stdin is not a TTY — running once with piped input instead.');
@@ -104,8 +104,6 @@ async function cmdConsole(args) {
   if (selfTests) {
     const pass = selfTests.filter((r) => r.ok).length;
     console.log(`[console] engine self-tests: ${pass}/${selfTests.length} pass`);
-  } else {
-    console.log('[console] engine self-tests not yet ready (continuing anyway)');
   }
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: !noTty });
   const prompt = 'proofbundle> ';
@@ -142,17 +140,18 @@ async function evalConsoleLine(line, win) {
       case 'help': return CONSOLE_HELP;
       case 'echo': return rest.join(' ');
       case 'selftest': {
-        const r = await win.PB_SELFTEST || [];
+        await win.run_self_tests();
+        const r = win.pb_selftest || win.PB_SELFTEST || [];
         const pass = r.filter((x) => x.ok).length;
         return `self-tests: ${pass}/${r.length} pass` + (pass === r.length ? '' : '\n' + r.filter((x) => !x.ok).map((x) => `  FAIL: ${x.name}`).join('\n'));
       }
       case 'algs': {
-        const out = await win.eval('JSON.stringify({ digests: PB_DIGESTS.map(d => d.id), sigs: PB_SIGS.map(s => s.id) })');
+        const out = await win.eval('JSON.stringify({ digests: pb_digests.map(d => d.id), sigs: pb_sigs.map(s => s.id) })');
         return JSON.stringify(parseJSON(out), null, 2);
       }
       case 'keygen': {
         const alg = rest[0] || 'Ed25519';
-        const key = await win.eval(`sigKeygen(${JSON.stringify(alg)})`);
+        const key = await win.eval(`sig_keygen(${JSON.stringify(alg)})`);
         return JSON.stringify(key, null, 2);
       }
       case 'digest': {
@@ -160,7 +159,7 @@ async function evalConsoleLine(line, win) {
         let target = rest.slice(1).join(' ');
         if (!alg) return 'usage: digest <alg> <text-or-file>';
         if (target && existsSync(target)) target = readFileSync(target, 'utf-8');
-        const out = await win.eval(`digestBytes(${JSON.stringify(alg)}, new TextEncoder().encode(${JSON.stringify(target || '')})).then(b => Array.from(b).map(x => x.toString(16).padStart(2,'0')).join(''))`);
+        const out = await win.eval(`digest_bytes(${JSON.stringify(alg)}, new TextEncoder().encode(${JSON.stringify(target || '')})).then(b => Array.from(b).map(x => x.toString(16).padStart(2,'0')).join(''))`);
         return `${alg}(${target.length} bytes) = ${out}`;
       }
       case 'seal': {
@@ -176,11 +175,11 @@ async function evalConsoleLine(line, win) {
         let key;
         if (parsed.key && existsSync(parsed.key)) key = parseJSON(readFileSync(parsed.key, 'utf-8'));
         else {
-          key = await win.eval(`sigKeygen(${JSON.stringify(sigAlg)})`);
+          key = await win.eval(`sig_keygen(${JSON.stringify(sigAlg)})`);
           writeFileSync('proofbundle-key.json', JSON.stringify(key, null, 2));
         }
-        win.__PB_BUNDLE__ = win.eval(`parseNativeJSON(${JSON.stringify(JSON.stringify(bundle))})`); win.__PB_KEY__ = win.eval(`parseNativeJSON(${JSON.stringify(JSON.stringify(key))})`);
-        const sealed = await win.eval(`sealCore(window.__PB_BUNDLE__, ${JSON.stringify(digestAlg)}, ${JSON.stringify(sigAlg)}, window.__PB_KEY__)`);
+        win.__PB_BUNDLE__ = win.eval(`parse_native_json(${JSON.stringify(JSON.stringify(bundle))})`); win.__PB_KEY__ = win.eval(`parse_native_json(${JSON.stringify(JSON.stringify(key))})`);
+        const sealed = await win.eval(`seal_core(window.__PB_BUNDLE__, ${JSON.stringify(digestAlg)}, ${JSON.stringify(sigAlg)}, window.__PB_KEY__)`);
         const outJson = JSON.stringify(sealed, null, 2);
         if (parsed.out) { writeFileSync(parsed.out, outJson); return `sealed → ${parsed.out}`; }
         return outJson;
@@ -192,8 +191,8 @@ async function evalConsoleLine(line, win) {
         if (!existsSync(bundlePath)) return `error: ${bundlePath} not found`;
         const bundle = parseJSON(readFileSync(bundlePath, 'utf-8'));
         const ctx = parsed.context && existsSync(parsed.context) ? parseJSON(readFileSync(parsed.context, 'utf-8')) : {};
-        win.__PB_BUNDLE__ = win.eval(`parseNativeJSON(${JSON.stringify(JSON.stringify(bundle))})`); win.__PB_CTX__ = win.eval(`parseNativeJSON(${JSON.stringify(JSON.stringify(ctx))})`);
-        const out = await win.eval(`verifyCore(window.__PB_BUNDLE__, { context: window.__PB_CTX__ })`);
+        win.__PB_BUNDLE__ = win.eval(`parse_native_json(${JSON.stringify(JSON.stringify(bundle))})`); win.__PB_CTX__ = win.eval(`parse_native_json(${JSON.stringify(JSON.stringify(ctx))})`);
+        const out = await win.eval(`verify_bundle(window.__PB_BUNDLE__, { context: window.__PB_CTX__ })`);
         return JSON.stringify(out, null, 2);
       }
       case 'load': {
@@ -217,7 +216,7 @@ function escapeHtml(s) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-async function buildItinerary(args) {
+export async function buildItinerary(args) {
   const actionsPath = args.actions || args.input;
   if (!actionsPath) {
     console.error('usage: proofbundle itinerary --actions actions.jsonl [--out itinerary.html] [--title "..."]');
@@ -241,20 +240,20 @@ async function buildItinerary(args) {
   if (!Array.isArray(actions)) throw new Error('actions input must be an array or JSONL');
 
   const { win } = await bootEngineForConsole();
-  const key = await win.eval('sigKeygen("Ed25519")');
+  const key = await win.eval('sig_keygen("Ed25519")');
   const builtAt = new Date().toISOString();
   const enriched = [];
   for (const a of actions) {
     const ts = a.ts || builtAt;
     const summary = a.summary || a.command || a.kind || 'action';
     const record = { ...a, ts, summary };
-    win.__PB_ACTION__ = win.eval(`parseNativeJSON(${JSON.stringify(JSON.stringify(record))})`);
-    const fp = await win.eval('digestBytes("SHA3-384", utf8(canonicalJSON(window.__PB_ACTION__))).then(hexOf)');
+    win.__PB_ACTION__ = win.eval(`parse_native_json(${JSON.stringify(JSON.stringify(record))})`);
+    const fp = await win.eval('digest_bytes("SHA3-384", utf8(canonical_json(window.__PB_ACTION__))).then(hex_of)');
     enriched.push({ ...record, sha3_384: fp });
   }
   const env = {
     schema: 'PB-ARTIFACT-1',
-    spec_ver: '2.1.0',
+    spec_ver: '1.0.0',
     hdr: { profile: 'PB-INTEGRITY-1', bundle_id: `itinerary-${builtAt.replace(/[^0-9]/g, '')}` },
     meta: {
       subject: title,
@@ -267,12 +266,12 @@ async function buildItinerary(args) {
     payload: { kind: 'itinerary', title, actions: enriched },
   };
   env.hdr.profile = 'PB-INTEGRITY-1';
-  win.__PB_ENV__ = win.eval(`parseNativeJSON(${JSON.stringify(JSON.stringify(env))})`); win.__PB_KEY__ = win.eval(`parseNativeJSON(${JSON.stringify(JSON.stringify(key))})`);
-  const sealed = await win.eval('sealCore(window.__PB_ENV__, "SHA3-384", "Ed25519", window.__PB_KEY__)');
-  win.__PB_SEALED__ = win.eval(`parseNativeJSON(${JSON.stringify(JSON.stringify(sealed))})`);
-  const verification = await win.eval('verifyCore(window.__PB_SEALED__, {})');
-  if (verification.outcome !== 'VERIFIED') {
-    throw new Error(`generated itinerary envelope did not verify: ${verification.outcome}`);
+  win.__PB_ENV__ = win.eval(`parse_native_json(${JSON.stringify(JSON.stringify(env))})`); win.__PB_KEY__ = win.eval(`parse_native_json(${JSON.stringify(JSON.stringify(key))})`);
+  const sealed = await win.eval('seal_core(window.__PB_ENV__, "SHA3-384", "Ed25519", window.__PB_KEY__)');
+  win.__PB_SEALED__ = win.eval(`parse_native_json(${JSON.stringify(JSON.stringify(sealed))})`);
+  const verification = await win.eval('verify_bundle(window.__PB_SEALED__, {})');
+  if (!['VERIFIED', 'VERIFIED_WITH_WARNINGS'].includes(verification.code || verification.outcome)) {
+    throw new Error(`generated itinerary envelope did not verify: ${verification.code || verification.outcome}`);
   }
 
   const envJson = JSON.stringify(sealed, null, 2);
@@ -374,7 +373,7 @@ status.style.color = mismatches ? 'var(--red)' : 'var(--green)';
   console.log(`[itinerary] wrote ${envelopeOut}`);
   console.log(`[itinerary] actions: ${enriched.length}`);
   console.log(`[itinerary] bundle_id: ${sealed.hdr.bundle_id}`);
-  console.log(`[itinerary] verification: ${verification.outcome}`);
+  console.log(`[itinerary] verification: ${verification.code || verification.outcome}`);
   console.log(`[itinerary] sealed envelope signature_b64u: ${sealed.seal.signature_b64u}`);
   win.close();
   return 0;
@@ -418,4 +417,6 @@ async function main() {
   }
 }
 
-main().catch((e) => { console.error(e.stack || e); process.exit(1); });
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+  main().catch((e) => { console.error(e.stack || e); process.exitCode = 1; });
+}

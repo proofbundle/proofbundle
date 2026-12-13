@@ -1,7 +1,7 @@
 // Local transport fixtures; these do not validate live model-provider behavior.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import http from 'node:http';
@@ -24,6 +24,21 @@ test('typed records preserve exact bytes and refuse conflicting overwrites',()=>
   assert.deepEqual(transport.read(key,alice),bytes);
   assert.throws(()=>transport.read(key,{actors:['bob']}),e=>e.status===403);
   assert.throws(()=>transport.append({kind:'verdict',seq:2},bytes,alice),e=>e.status===403);
+});
+
+test('repeated conflicting appends leave no staging files or availability events',()=>{
+  const {root,transport,verifier}=setup(),key={kind:'verdict',seq:3};
+  const original=Buffer.from('{"original":true}\n');
+  transport.append(key,original,verifier);
+  let available=0;transport.events.on('available',()=>available++);
+  for(let i=0;i<5;i++) {
+    assert.throws(()=>transport.append(key,Buffer.from('conflict-'+i),verifier),e=>e.status===409);
+    assert.deepEqual(readdirSync(join(root,'verdicts')),['3.json']);
+    assert.deepEqual(transport.read(key,verifier),original);
+  }
+  assert.equal(transport.append(key,original,verifier).status,200);
+  assert.deepEqual(readdirSync(join(root,'verdicts')),['3.json']);
+  assert.equal(available,0);
 });
 
 test('directory traversal and symlink escapes cannot publish outside storage',()=>{

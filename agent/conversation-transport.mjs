@@ -89,14 +89,15 @@ export function createRecordTransport({root, activityRoot, verifierSha256}) {
     const path = keyPath(key, scope, true);
     const staged=join(dirname(path),'.record-'+randomUUID()+'.staged');
     const fd=openSync(staged,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o600);
-    try {writeFileSync(fd,bytes);fsyncSync(fd);} finally {closeSync(fd);}
-    try {linkSync(staged,path);}
-    catch(error){
-      if (error.code !== 'EEXIST') throw error;
-      if (read(key, scope).equals(bytes)) {unlinkSync(staged);return {status:200, existing:true};}
-      fail('Record key already contains different bytes', 409);
-    }
-    unlinkSync(staged);
+    try {
+      try {writeFileSync(fd,bytes);fsyncSync(fd);} finally {closeSync(fd);}
+      try {linkSync(staged,path);}
+      catch(error){
+        if (error.code !== 'EEXIST') throw error;
+        if (read(key, scope).equals(bytes)) return {status:200, existing:true};
+        fail('Record key already contains different bytes', 409);
+      }
+    } finally {unlinkSync(staged);}
     const directory = openSync(dirname(path),constants.O_RDONLY);
     try {fsyncSync(directory);} finally {closeSync(directory);}
     events.emit('available');

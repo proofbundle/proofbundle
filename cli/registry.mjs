@@ -20,12 +20,16 @@ export async function main(args, { log = console.log } = {}) {
     return 0;
   }
   if (!['summary', 'search', 'show', 'bindings'].includes(command)) throw Error(help);
-  const common = { source: { type: 'string' }, archive: { type: 'string' } };
+  const common = { source: { type: 'string' }, archive: { type: 'string' }, help: { type: 'boolean', short: 'h' } };
   const search = { limit: { type: 'string' }, kind: { type: 'string' }, family: { type: 'string' }, status: { type: 'string' } };
   const { positionals, values } = parseArgs({
     args: rest, allowPositionals: true,
     options: command === 'search' ? { ...common, ...search } : common,
   });
+  if (values.help) {
+    log(help);
+    return 0;
+  }
   const [value] = positionals;
   if (positionals.length > (command === 'search' || command === 'show' ? 1 : 0) || (command === 'show' && !value)) {
     throw Error(help);

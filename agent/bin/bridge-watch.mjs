@@ -9,9 +9,10 @@
  *
  *   proofbundle bridge-watch [--from SEQ] [--json] [--agent ID]
  */
-import { readFileSync, existsSync, watch, statSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, openSync, readSync, watch } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
+import { StringDecoder } from 'node:string_decoder';
 
 const BRIDGE_DIR = join(homedir(), '.proofbundle', 'bridge');
 const LOG_FILE = join(BRIDGE_DIR, 'lineage.jsonl');
@@ -60,17 +61,69 @@ function formatLine(env, { json }) {
   return `[${ts}] seq=${String(env.seq).padStart(4)} ${from.padEnd(20)} (${fp}) ${type.padEnd(12)} ${summarizePayload(env)}`;
 }
 
-function readAllEntries() {
-  if (!existsSync(LOG_FILE)) return [];
-  const out = [];
-  for (const line of readFileSync(LOG_FILE, 'utf8').split('\n')) {
-    if (!line.trim()) continue;
-    try { out.push(JSON.parse(line)); } catch { /* torn tail line during concurrent append — skip, next tick picks it up */ }
+export function followLineage(path, onRecord) {
+  let device, inode, offset = 0, pending = '';
+  let decoder = new StringDecoder('utf8');
+  const buffer = Buffer.alloc(64 * 1024);
+  function consume(chunk) {
+    const text = decoder.write(chunk);
+    let start = 0;
+    let end = text.indexOf('\n');
+    while (end !== -1) {
+      const line = pending + text.slice(start, end);
+      pending = '';
+      start = end + 1;
+      end = text.indexOf('\n', start);
+      if (!line.trim()) continue;
+      let record;
+      try { record = JSON.parse(line); }
+      catch { continue; }
+      onRecord(record);
+    }
+    pending += text.slice(start);
   }
-  return out;
+  return () => {
+    let fd;
+    try { fd = openSync(path, 'r'); }
+    catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      inode = undefined;
+      return;
+    }
+    try {
+      const { dev, ino, size } = fstatSync(fd);
+      if (dev !== device || ino !== inode || size < offset) {
+        device = dev;
+        inode = ino;
+        offset = 0;
+        pending = '';
+        decoder = new StringDecoder('utf8');
+      }
+      while (offset < size) {
+        const read = readSync(fd, buffer, 0, Math.min(buffer.length, size - offset), offset);
+        if (!read) break;
+        offset += read;
+        consume(buffer.subarray(0, read));
+      }
+    } finally {
+      closeSync(fd);
+    }
+  };
 }
 
 export function runBridgeWatch(argv = process.argv.slice(3)) {
+  if (argv.includes('--help') || argv.includes('-h')) {
+    console.log(`Usage: proofbundle bridge-watch [--from SEQ] [--agent ID] [--json]
+
+Read the local bridge lineage and follow new entries. Press Ctrl+C to stop.
+
+  --from SEQ   Start at this sequence (inclusive)
+  --agent ID   Show records sent by this agent
+  --json       Print the exact envelope as JSON
+  -h, --help   Show this help
+`);
+    return;
+  }
   const args = parseArgs(argv);
   const fromSeq = args.from !== undefined ? Number(args.from) : 0;
   const agentFilter = args.agent || null;
@@ -85,6 +138,7 @@ export function runBridgeWatch(argv = process.argv.slice(3)) {
 
   let lastSeq = -1;
   const emit = (env) => {
+    if (!Number.isSafeInteger(env?.seq)) return;
     if (env.seq < fromSeq) return;
     if (agentFilter && env.from?.agent_id !== agentFilter) return;
     if (env.seq <= lastSeq) return; // already printed
@@ -92,21 +146,11 @@ export function runBridgeWatch(argv = process.argv.slice(3)) {
     console.log(formatLine(env, { json }));
   };
 
-  for (const env of readAllEntries()) emit(env);
-
-  if (!existsSync(LOG_FILE)) {
-    // Directory exists, file doesn't yet — wait for first seal by polling the dir.
-  }
-
-  let lastSize = existsSync(LOG_FILE) ? statSync(LOG_FILE).size : 0;
+  const readAvailable = followLineage(LOG_FILE, emit);
+  readAvailable();
   const poll = () => {
-    try {
-      if (!existsSync(LOG_FILE)) return;
-      const size = statSync(LOG_FILE).size;
-      if (size === lastSize) return;
-      lastSize = size;
-      for (const env of readAllEntries()) emit(env);
-    } catch { /* file mid-write — next tick reconciles */ }
+    try { readAvailable(); }
+    catch { /* Temporary read failure; the next tick retries. */ }
   };
 
   // fs.watch is unreliable across editors/renames on some filesystems;
@@ -122,5 +166,5 @@ export function runBridgeWatch(argv = process.argv.slice(3)) {
 }
 
 if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
-  runBridgeWatch();
+  runBridgeWatch(process.argv.slice(2));
 }

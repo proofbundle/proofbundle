@@ -123,3 +123,44 @@ test('recipient acknowledgements bind the verified sender, sequence and exact ha
   await new Promise(resolve => setTimeout(resolve, 1));
   page.window.close();
 });
+
+test('a public host without the signed message API shows recovery controls outside connection settings', async () => {
+  const browser = new JSDOM('<nav><button data-title="Conversations">Chat</button></nav><div id="panel-chat"></div>',
+    { url: 'https://proofbundle.org/?tab=chat&source=rail', runScripts: 'outside-only' });
+  const { window } = browser;
+  const node = id => window.document.getElementById(id);
+  let streamAttempts = 0;
+  window.TextEncoder = TextEncoder;
+  window.TextDecoder = TextDecoder;
+  window.Element.prototype.scrollIntoView = () => {};
+  window.switch_tab = () => {};
+  window.refresh_bridge_console = () => {};
+  window.EventSource = class {
+    constructor() { streamAttempts++; }
+    addEventListener() {}
+    close() {}
+  };
+  window.fetch = async path => {
+    assert.equal(path, '/api/rail/registry');
+    return new Response('<!doctype html><title>Not found</title>', {
+      status: 404, headers: { 'Content-Type': 'text/html' },
+    });
+  };
+  window.eval(script('pb-bridge-workspace'));
+  window.pb_bridge_workspace.start_for_page();
+  await window.pb_bridge_workspace.refresh();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(node('bw-live-state').textContent, /^Signed messages are unavailable on this host/);
+  assert.equal(node('bw-connection-card').open, false);
+  assert.equal(node('bw-feed-empty').hidden, false);
+  assert.equal(streamAttempts, 0);
+  let imported = false;
+  node('bw-import-file').click = () => { imported = true; };
+  node('bw-empty-import').click();
+  assert.equal(imported, true);
+  node('bw-empty-connect').click();
+  assert.equal(node('bw-connection-card').open, true);
+  assert.equal(window.document.activeElement.id, 'bw-transport');
+  await new Promise(resolve => setTimeout(resolve, 1));
+  browser.window.close();
+});

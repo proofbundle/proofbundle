@@ -51605,7 +51605,14 @@ window.pb_live_rail=(()=>{
   throw Error('Invalid rail JSON');
  }
  let policy=null;
- async function json(path){const response=await fetch(path,{cache:'no-store'});const value=await response.json();if(!response.ok)throw Error(value.error||'Rail request failed');return value;}
+ async function json(path){
+  const response=await fetch(path,{cache:'no-store'});
+  if(!response.ok){
+   const failure=await response.json().catch(()=>null);
+   throw Object.assign(Error(failure?.error||'HTTP '+response.status),{status:response.status});
+  }
+  return response.json();
+ }
  async function registry(){if(!policy)policy=await json('/api/rail/registry');return policy.registry;}
  function verify(r,registered){
   const entry=Object.hasOwn(registered,r.src)?registered[r.src]:null;
@@ -51675,7 +51682,7 @@ window.pb_bridge_workspace=(()=>{
  const own_homebase_origin=location.origin==='http://127.0.0.1:8790';
  let layer='receipt',transport=new URLSearchParams(location.search).get('source')==='rail'?'rail':own_homebase_origin?'homebase':'folder',cursor=-1,stream=null,inflight=null,refresh_queued_epoch=null,refresh_retry_timer=null,refresh_retry_delay=2000,selection=null,mounted=false,sending=false,ledger_history_boundary=null,view_generation=0;
  let endpoint=own_homebase_origin?location.origin:'',verifier=null,actor=null;
- let conversation_endpoint=null;
+ let conversation_endpoint=null,rail_endpoint_missing=false;
  const conversation_source=()=>transport==='folder'||transport==='endpoint';
  let local_unsubscribe=null,workspace_node=null;
  const status=t=>{if(by('bw-status'))by('bw-status').textContent=t;};
@@ -51905,13 +51912,21 @@ window.pb_bridge_workspace=(()=>{
   inflight=(async()=>{
    try{
     if(conversation_source()){await window.pb_folder_conversation?.refresh();return;}
-    if(transport==='rail'){let more=true;while(more){const data=await pb_live_rail.load(cursor);if(epoch!==view_generation)return;for(const record of data.records)add_card(record);cursor=data.cursor;more=data.has_more&&data.records.length>0;status('Rail #'+data.tip+' · '+records.size+' messages loaded'+(data.issues.length?' · '+data.issues.length+' records held · '+[...new Set(data.issues.map(x=>x.reason))].join('; '):''));}render_participants();live_state('Connected · signed rail');return;}
+    if(transport==='rail'){let more=true;while(more){const data=await pb_live_rail.load(cursor);if(epoch!==view_generation)return;for(const record of data.records)add_card(record);cursor=data.cursor;more=data.has_more&&data.records.length>0;status('Rail #'+data.tip+' · '+records.size+' messages loaded'+(data.issues.length?' · '+data.issues.length+' records held · '+[...new Set(data.issues.map(x=>x.reason))].join('; '):''));}render_participants();rail_endpoint_missing=false;live_state('Connected · signed rail');return;}
     if(transport==='local'){await local_read(epoch);return;}
     if(transport==='packet'){status('Offline packets · no network transport');return;}
     let more=true;
     while(more){const path=cursor<0?'/api/chat/source-room?limit=100':'/api/chat/source-room?after='+cursor+'&limit=100';const data=await api(path,undefined,base);if(epoch!==view_generation)return;for(const a of data.agents||[])participant(a.id,a.name||a.id);for(const m of data.messages||[]){add_card({seq:m.seq,envelope_hash:m.receipts?.[0]?.hash,source_record:m.source_record,from:m.from,to:m.receipts?.[0]?.to?.split(',').filter(Boolean)||[],timestamp:m.created_at,type:m.body?.ack_seq!==undefined?'ack':'message',body:m.body,encrypted:m.decryption!=='plaintext',reported_scope:m.verification_scope});}cursor=data.cursor??cursor;more=!!data.has_more;}
     render_participants();if(refresh_retry_timer){clearTimeout(refresh_retry_timer);refresh_retry_timer=null;}refresh_retry_delay=2000;status('Latest retained source in this window: #'+cursor+'. This source set may have gaps. Open a source to check its signed bytes; recipient availability and answers are separate from registration.');
-   }catch(error){if(epoch===view_generation){status('Reading failed: '+error.message+'. Retrying after the current bridge operation.');if(transport==='homebase'&&!refresh_retry_timer){const delay=refresh_retry_delay;refresh_retry_delay=Math.min(refresh_retry_delay*2,30000);refresh_retry_timer=setTimeout(()=>{refresh_retry_timer=null;if(epoch===view_generation&&transport==='homebase')void refresh();},delay);}}}finally{
+   }catch(error){
+    if(epoch===view_generation&&transport==='rail'){
+     rail_endpoint_missing=error.status===404||error.status===405;
+     const notice=rail_endpoint_missing
+      ?'Signed messages are unavailable on this host. Choose a local source or open a signed record.'
+      :'Could not load signed messages.';
+     live_state(notice);
+     status(rail_endpoint_missing?notice:notice+' '+error.message);
+    }else if(epoch===view_generation){status('Reading failed: '+error.message+'. Retrying after the current bridge operation.');if(transport==='homebase'&&!refresh_retry_timer){const delay=refresh_retry_delay;refresh_retry_delay=Math.min(refresh_retry_delay*2,30000);refresh_retry_timer=setTimeout(()=>{refresh_retry_timer=null;if(epoch===view_generation&&transport==='homebase')void refresh();},delay);}}}finally{
     inflight=null;
     const queued=refresh_queued_epoch;refresh_queued_epoch=null;
     if(queued===view_generation)void refresh();
@@ -51920,7 +51935,7 @@ window.pb_bridge_workspace=(()=>{
  }
  function unsubscribe(){stream?.close();stream=null;local_unsubscribe?.();local_unsubscribe=null;}
  function subscribe(){
-  unsubscribe();const epoch=view_generation;if(transport==='rail'){stream=new EventSource('/api/rail/events');for(const event of ['ready','record-available'])stream.addEventListener(event,()=>{if(epoch===view_generation)void refresh();});stream.onerror=()=>{if(epoch===view_generation)live_state('Reconnecting · rail');};}else if(transport==='homebase'){
+  unsubscribe();const epoch=view_generation;if(transport==='rail'){if(rail_endpoint_missing)return;stream=new EventSource('/api/rail/events');for(const event of ['ready','record-available'])stream.addEventListener(event,()=>{if(epoch===view_generation)void refresh();});stream.onerror=()=>{if(epoch===view_generation&&!rail_endpoint_missing)live_state('Reconnecting · rail');};}else if(transport==='homebase'){
    live_state('Connecting to homebase…');
    stream=new EventSource(endpoint+'/api/events?after='+cursor);
    stream.addEventListener('record-available',()=>{if(epoch===view_generation)void refresh();});
@@ -51970,7 +51985,7 @@ window.pb_bridge_workspace=(()=>{
   if(epoch===view_generation)status('Local ledger · '+report.loaded+' new originals · '+report.retained+' cached · '+report.mode+'. No idle file polling.');
  }
  function reset_view(){
-  view_generation++;records.clear();participants.clear();checks.clear();actions.clear();checking_actions.clear();pending_drafts.clear();recovered_intents.clear();selection=null;cursor=-1;ledger_history_boundary=null;
+  view_generation++;records.clear();participants.clear();checks.clear();actions.clear();checking_actions.clear();pending_drafts.clear();recovered_intents.clear();selection=null;cursor=-1;ledger_history_boundary=null;rail_endpoint_missing=false;
   render_recipient_acknowledgements(null);
   by('bw-feed').replaceChildren();by('bw-ledger-body').replaceChildren();by('bw-actions').textContent='No outgoing messages in this session.';
   by('bw-count').textContent='No records loaded';by('bw-ledger-scope').textContent='Recent window; older retained sources may be available on demand.';

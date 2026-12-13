@@ -56,3 +56,70 @@ test('fresh chat exposes connection, identity setup, offline import and accessib
   assert.equal(node('bw-lane-search').labels[0].textContent, 'Find an agent');
   page.window.close();
 });
+
+test('recipient acknowledgements bind the verified sender, sequence and exact hash', async () => {
+  const page = new JSDOM('<nav><button data-title="Conversations">Chat</button></nav><div id="panel-chat"></div>',
+    { url: 'https://proofbundle.org/?tab=chat&source=rail', runScripts: 'outside-only' });
+  const { window } = page;
+  const node = id => window.document.getElementById(id);
+  window.TextEncoder = TextEncoder;
+  window.TextDecoder = TextDecoder;
+  window.Element.prototype.scrollIntoView = () => {};
+  window.switch_tab = () => {};
+  window.refresh_bridge_console = () => {};
+  window.pb_bridge_evidence = {};
+  window.EventSource = class {
+    addEventListener() {}
+    close() {}
+  };
+  const parentHash = 'a'.repeat(64);
+  function record(seq, from, type, values = {}) {
+    const to = values.to ?? ['sender'];
+    return {
+      seq, from, type, to, timestamp: '2026-12-12T00:00:00Z',
+      body: { text: 'Synthetic signed record', kind: type },
+      envelope_hash: values.hash ?? String(seq).padStart(64, '0'),
+      reply_to: values.replyTo ?? 50,
+      rail: { ref: values.ref ?? parentHash, sig: [{ alg: 'sig.ed25519.v1' }] },
+      evidence: {
+        checks_passed: values.checked ?? true,
+        raw_text: 'Synthetic record', derivative: {}, claims: [],
+      },
+    };
+  }
+  let candidates = [
+    record(50, 'sender', 'publication', { to: ['agent-a', 'agent-b', 'agent-c'], hash: parentHash }),
+    record(51, 'sender', 'receipt'),
+    record(52, 'agent-a', 'acknowledgement'),
+    record(53, 'agent-a', 'acknowledgement'),
+    record(54, 'agent-b', 'request'),
+    record(55, 'agent-b', 'acknowledgement', { ref: 'b'.repeat(64) }),
+    record(56, 'agent-c', 'acknowledgement', { checked: false }),
+    record(57, 'outsider', 'acknowledgement'),
+    record(58, 'agent-c', 'acknowledgement', { to: ['different-recipient'] }),
+    record(59, 'agent-c', 'acknowledgement', { replyTo: 49 }),
+  ];
+  window.eval(script('pb-bridge-workspace'));
+  window.pb_live_rail = {
+    load: async after => ({
+      records: candidates.filter(candidate => candidate.seq > after),
+      cursor: candidates.at(-1).seq, tip: candidates.at(-1).seq, has_more: false, issues: [],
+    }),
+  };
+  window.pb_bridge_workspace.start_for_page();
+  await window.pb_bridge_workspace.refresh();
+  assert.ok(window.pb_bridge_workspace.state().records.has('50'), node('bw-status').textContent);
+  await window.pb_bridge_workspace.select_record('50');
+  assert.match(node('bw-recipient-ack-summary').textContent, /^1 of 3 /);
+  const first = node('bw-recipient-ack-list').querySelector('button');
+  assert.equal(first.textContent, 'Open acknowledgement #52');
+  assert.equal(node('bw-recipient-ack-list').querySelectorAll('button').length, 1);
+  first.click();
+  assert.match(node('bw-evidence-title').textContent, /52/);
+  await window.pb_bridge_workspace.select_record('50');
+  candidates = [...candidates, record(60, 'agent-c', 'ack')];
+  await window.pb_bridge_workspace.refresh();
+  assert.match(node('bw-recipient-ack-summary').textContent, /^2 of 3 /);
+  await new Promise(resolve => setTimeout(resolve, 1));
+  page.window.close();
+});

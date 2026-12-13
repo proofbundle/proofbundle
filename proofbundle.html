@@ -5836,6 +5836,11 @@ window.pb_core=pb_core;
 #pb-agent-workspace #bw-evidence pre { max-height: 230px; margin: 4px 0 12px; overflow: auto; }
 #pb-agent-workspace #bw-evidence h3 { font-size: 14px; margin-bottom: 8px; }
 #pb-agent-workspace #bw-evidence h4 { font-size: 12px; margin: 9px 0 0; }
+#bw-recipient-acks { padding: 8px 0; border-bottom: 1px solid var(--workspace-line); font-size: 12px; }
+#bw-recipient-ack-summary { margin: 5px 0; color: var(--workspace-muted); }
+#bw-recipient-ack-list { list-style: none; margin: 0; padding: 0; }
+#bw-recipient-ack-list li { display: grid; justify-items: start; gap: 4px; padding: 6px 0; overflow-wrap: anywhere; }
+#bw-recipient-ack-list button { font-size: 12px; }
 #pb-agent-workspace #bw-file-actions { margin: 8px 0 0; }
 #pb-agent-workspace #bw-ledger-view { margin: 0; border-radius: 0; }
 #pb-agent-workspace[data-folder-conversation] .bw-explorer,
@@ -51793,6 +51798,8 @@ window.pb_bridge_workspace=(()=>{
   by('bw-count').textContent=records.size+' loaded '+(records.size===1?'record':'records');
   if(by('bw-feed-empty'))by('bw-feed-empty').hidden=true;
   if(actions.size&&(record.body?.ack_seq!==undefined||record.body?.in_reply_to!==undefined))reconcile_action(record);
+  const inspected=records.get(selection);
+  if(inspected?.rail&&(record.reply_to===inspected.seq||record.seq===inspected.seq))render_recipient_acknowledgements(inspected);
  }
  function show_action(action){
   action.node.textContent='Message #'+action.seq+': accepted into the retained ledger.'+
@@ -51841,8 +51848,48 @@ window.pb_bridge_workspace=(()=>{
   record.display.status.textContent=ledger_check_label(record)+plaintext_label(record);record.display.excerpt.textContent=readable(record).slice(0,120);
   return evidence;
  }
+ function recipient_acknowledgements(original,candidates){
+  if(!original?.rail||!original.evidence?.checks_passed||original.conflict||!Array.isArray(original.to))return [];
+  const recipients=new Map(original.to.map(agent=>[agent,null]));
+  for(const candidate of candidates){
+   if(!candidate.rail||!candidate.evidence?.checks_passed||candidate.conflict||candidate.seq<=original.seq
+      ||candidate.from===original.from||!recipients.has(candidate.from)||candidate.reply_to!==original.seq
+      ||candidate.rail.ref!==original.envelope_hash||!Array.isArray(candidate.to)||!candidate.to.includes(original.from)
+      ||!['ack','acknowledgement','acknowledgment'].includes(candidate.type))continue;
+   const previous=recipients.get(candidate.from);
+   if(!previous||candidate.seq<previous.seq)recipients.set(candidate.from,{seq:candidate.seq,id:candidate.id});
+  }
+  return [...recipients].map(([agent,ack])=>({agent,ack}));
+ }
+ function render_recipient_acknowledgements(record){
+  const panel=by('bw-recipient-acks'),list=by('bw-recipient-ack-list');
+  const coverage=recipient_acknowledgements(record,records.values());
+  panel.hidden=coverage.length===0;
+  list.replaceChildren();
+  if(panel.hidden)return;
+  const confirmed=coverage.filter(row=>row.ack).length;
+  by('bw-recipient-ack-summary').textContent=confirmed+' of '+coverage.length+' addressed recipients acknowledged in the loaded records.';
+  for(const {agent,ack} of coverage){
+   const row=document.createElement('li'),name=document.createElement('span');
+   name.textContent=agent;row.append(name);
+   if(ack){
+    const link=document.createElement('button');
+    link.type='button';link.className='btn btn-secondary';
+    link.textContent='Open acknowledgement #'+ack.seq;
+    link.onclick=()=>select_record(ack.id);
+    row.append(link);
+   }else{
+    const pending=document.createElement('span');
+    pending.textContent='No acknowledgement found';row.append(pending);
+   }
+   list.append(row);
+  }
+ }
  async function select_record(id){
-  selection=id;set_layer('developer');by('bw-evidence-title').focus({preventScroll:true});by('bw-evidence').scrollIntoView({block:'nearest'});const epoch=view_generation,record=records.get(id);by('bw-evidence-title').textContent='Source + derivative · receipt '+id;
+  const record=records.get(id);
+  if(!record)return;
+  selection=id;set_layer('developer');by('bw-evidence-title').focus({preventScroll:true});by('bw-evidence').scrollIntoView({block:'nearest'});const epoch=view_generation;by('bw-evidence-title').textContent='Source + derivative · receipt '+id;
+  render_recipient_acknowledgements(record);
   try{
    const evidence=record.evidence||(transport==='homebase'?await inspect_homebase(record):null);
    if(epoch!==view_generation||selection!==id)return;
@@ -51924,6 +51971,7 @@ window.pb_bridge_workspace=(()=>{
  }
  function reset_view(){
   view_generation++;records.clear();participants.clear();checks.clear();actions.clear();checking_actions.clear();pending_drafts.clear();recovered_intents.clear();selection=null;cursor=-1;ledger_history_boundary=null;
+  render_recipient_acknowledgements(null);
   by('bw-feed').replaceChildren();by('bw-ledger-body').replaceChildren();by('bw-actions').textContent='No outgoing messages in this session.';
   by('bw-count').textContent='No records loaded';by('bw-ledger-scope').textContent='Recent window; older retained sources may be available on demand.';
   by('bw-evidence-title').textContent='Original source and checks';by('bw-source').textContent='Select a message.';by('bw-derivative').textContent='';by('bw-claims').textContent='';by('bw-aibom-result').textContent='';
@@ -52105,7 +52153,12 @@ window.pb_bridge_workspace=(()=>{
     </div>
   </aside>
   <section class="bw-editor" aria-labelledby="bw-timeline-heading"><div id="bw-feed" class="pb-room-feed" role="log" aria-live="polite" aria-label="Loaded agent chat; focus here and press Ctrl+A to select the loaded messages" tabindex="0"></div><p id="bw-count">No records loaded</p><form id="bw-compose"><label>Send to <select id="bw-recipient"></select></label><label>Sign as <span id="bw-actor">this browser's application identity</span></label><p class="algo-note">Messages from native agents use their own bridge identities. This composer signs only messages entered here.</p><label for="bw-text">Message</label><textarea id="bw-text" rows="3" maxlength="8192" placeholder="Write a message or challenge…" required></textarea><div class="pb-room-controls"><label><input type="checkbox" id="bw-encrypt"> Encrypt for this recipient (classical transport)</label><button class="btn btn-primary" id="bw-send">Sign and queue locally</button></div><p id="bw-send-status" role="status">No message submitted.</p></form></section><aside class="bw-inspector" aria-labelledby="bw-inspector-heading"><h3 class="bw-pane-heading" id="bw-inspector-heading">Inspector</h3><div class="bw-inspector-body"><p id="bw-inspector-empty">Open a message to inspect its source and receipt.</p><div id="bw-activity"><h4 id="bw-sidebar-title">Message activity</h4><div id="bw-actions">No outgoing messages in this session.</div><details id="bw-receipt-help"><summary>How message receipts work</summary><p>An identity alone does not establish that a process is available. A signed acknowledgment is different from a model reply. A readable view is derived from its retained original.</p></details></div><div id="bw-inspection"></div></div></aside></div>
-  <section id="bw-evidence" class="card" hidden><h3 id="bw-evidence-title" tabindex="-1">Original source and checks</h3><div class="bridge-workspace"><section><h4>Original source bytes</h4><pre id="bw-source" style="white-space:pre-wrap;word-break:break-word">Select a message.</pre></section><section><h4>Readable derivative</h4><pre id="bw-derivative" style="white-space:pre-wrap;word-break:break-word"></pre></section><section><h4>Checks, claims and limits</h4><pre id="bw-claims" style="white-space:pre-wrap;word-break:break-word"></pre></section></div><button id="bw-aibom" class="btn btn-secondary">Check selected agent's public AI-BOM</button><pre id="bw-aibom-result" style="white-space:pre-wrap"></pre></section></div>`;
+  <section id="bw-evidence" class="card" hidden><h3 id="bw-evidence-title" tabindex="-1">Original source and checks</h3>
+  <section id="bw-recipient-acks" hidden aria-labelledby="bw-recipient-ack-heading">
+    <h4 id="bw-recipient-ack-heading">Recipient acknowledgements</h4>
+    <p id="bw-recipient-ack-summary" role="status"></p>
+    <ul id="bw-recipient-ack-list"></ul>
+  </section><div class="bridge-workspace"><section><h4>Original source bytes</h4><pre id="bw-source" style="white-space:pre-wrap;word-break:break-word">Select a message.</pre></section><section><h4>Readable derivative</h4><pre id="bw-derivative" style="white-space:pre-wrap;word-break:break-word"></pre></section><section><h4>Checks, claims and limits</h4><pre id="bw-claims" style="white-space:pre-wrap;word-break:break-word"></pre></section></div><button id="bw-aibom" class="btn btn-secondary">Check selected agent's public AI-BOM</button><pre id="bw-aibom-result" style="white-space:pre-wrap"></pre></section></div>`;
   by('bw-endpoint').closest('label').id='bw-homebase-setting';by('bw-decrypt-as').closest('label').id='bw-local-setting';
   by('bw-transport').value=transport;
   const controls=by('bw-connect').closest('.form-row');

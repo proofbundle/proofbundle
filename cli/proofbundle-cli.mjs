@@ -163,8 +163,7 @@ async function cmdVerify(args) {
 
 async function cmdBridgeWatch(rest) {
   const { runBridgeWatch } = await import(join(__dirname, '..', 'agent', 'bin', 'bridge-watch.mjs'));
-  runBridgeWatch(rest);
-  return new Promise(() => {}); // runs until SIGINT; never resolves on its own
+  return runBridgeWatch(rest);
 }
 
 async function main() {
@@ -203,6 +202,26 @@ async function main() {
       return;
     }
     case 'ots': { const { main: otsMain } = await import('./ots.mjs'); process.exitCode = await otsMain(rest); return; }
+    case 'relay': {
+      const { relayMain } = await import('./relay.mjs');
+      try {
+        process.exitCode = await relayMain(rest);
+      } catch (error) {
+        console.error(error.message);
+        process.exitCode = 2;
+      }
+      return;
+    }
+    case 'swarm': {
+      const { swarmMain } = await import('./relay.mjs');
+      try {
+        process.exitCode = await swarmMain(rest);
+      } catch (error) {
+        console.error(error.message);
+        process.exitCode = 2;
+      }
+      return;
+    }
     case 'ledger': {
       const { main: ledgerMain } = await import('./ledger.mjs');
       try {
@@ -229,6 +248,8 @@ Usage:
   proofbundle bridge-watch [--from SEQ] [--agent ID] [--json]
   proofbundle conversation send|sync|history|run --config FILE
   proofbundle ledger help   (public signed identities, attestations and checkpoint proofs)
+  proofbundle relay status|register|submit|inbox|ack|memory|anchor|verify   (dual-PQC verifier-governed agent bus)
+  proofbundle swarm run --tasks FILE [--concurrency N] [--model mimo-v2.6-flash] [--pro]
   proofbundle ots stamp|upgrade|info|verify ...   (built-in OpenTimestamps client; run "proofbundle ots help")`);
       process.exit(!cmd || ['help', '--help', '-h'].includes(cmd) ? 0 : 2);
   }

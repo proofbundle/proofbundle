@@ -6099,7 +6099,15 @@ Open ProofBundle from a web address in Safari instead.
 <div class="tab-panel" id="panel-local-identity">
  <span class="eyebrow">IDENTITY &amp; CUSTODY</span><h2>Signing identity</h2><p>Your browser keeps a local Ed25519 key and signed identity record. The same identity signs custody events across reloads.</p>
  <div class="card"><h3>Local recorder</h3><p id="native-identity-summary" class="identity-fingerprint">Loading identity…</p><div class="btn-row"><button class="btn btn-primary" onclick="pb_local_identity.export_public()">Export public identity &amp; AI-BOM</button><button class="btn btn-secondary" onclick="pb_local_identity.refresh()">Check identity</button></div><p class="algo-note">The public export contains no private key. A recorder signature attributes this browser’s custody action; source authorship and operator endorsement are separate.</p></div>
- <details class="card"><summary>Advanced: create a browser-held agent key</summary><p>This creates a separate signing key inside this browser under the ID entered below. Native agents receive their own keys through the bridge CLI at spawn.</p><div class="form-row"><label class="label" for="native-agent-id">Agent identifier</label><input id="native-agent-id" type="text" maxlength="160"></div><div class="form-row"><label class="label" for="native-session-id">Session identifier</label><input id="native-session-id" type="text" maxlength="160"></div><div class="form-grid"><div><label class="label" for="native-agent-model">Model, if known</label><input id="native-agent-model" type="text"></div><div><label class="label" for="native-agent-provider">Provider, if known</label><input id="native-agent-provider" type="text"></div></div><button class="btn btn-primary" style="margin-top:20px" onclick="pb_local_identity.register_from_form()">Register &amp; export public record</button><button class="btn btn-secondary" onclick="pb_local_identity.connect_agent(document.getElementById('native-agent-id').value.trim(),document.getElementById('native-session-id').value.trim()).then(r=>document.getElementById('native-agent-status').textContent='Browser key registered at local homebase: '+r.key_fingerprint).catch(e=>document.getElementById('native-agent-status').textContent=e.message)">Register browser key at local homebase</button><p id="native-agent-status" role="status" style="margin-top:16px">The private key stays in this browser. The exported record contains the public identity, AI-BOM, and state packet.</p></details>
+ <details class="card"><summary>Create a browser-held agent key</summary><p>Create a separate Ed25519 key for this agent and session. Only the public record is shared. Use the same two identifiers to return to this key in this browser.</p><div class="form-row"><label class="label" for="native-agent-id">Agent identifier</label><input id="native-agent-id" type="text" maxlength="160"></div><div class="form-row"><label class="label" for="native-session-id">Session identifier</label><input id="native-session-id" type="text" maxlength="160"></div><div class="form-grid"><div><label class="label" for="native-agent-model">Model, if known</label><input id="native-agent-model" type="text"></div><div><label class="label" for="native-agent-provider">Provider, if known</label><input id="native-agent-provider" type="text"></div></div><div class="form-row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px">
+  <button class="btn btn-primary" type="button" id="native-agent-create" onclick="pb_local_identity.register_from_form(false)">Create or open browser key</button>
+  <button class="btn btn-secondary" type="button" id="native-agent-export" onclick="pb_local_identity.register_from_form(true)">Download public record</button>
+  <button class="btn btn-secondary" type="button" id="native-agent-check" onclick="pb_local_identity.check_from_form()">Check with folder verifier</button>
+ </div>
+ <p id="native-agent-status" role="status" aria-live="polite" style="margin-top:16px;overflow-wrap:anywhere">Choose a passphrase for your local signing key when prompted. Only you should enter it. Then you can download the public identity, AI-BOM and signed state packet.</p>
+ <p class="algo-note">Your private key stays in this browser. Checking a key here does not enroll a remote device or send a message. To exchange signed messages, open Conversations and select a shared workspace.</p>
+ <button type="button" class="btn btn-secondary btn-sm" id="native-agent-conversations" onclick="document.querySelector('button[data-title=&quot;Conversations&quot;]').click()">Open Conversations</button>
+ </details>
 </div>
 
 <div class="tab-panel" id="panel-native-encryption">
@@ -44983,7 +44991,7 @@ async function render_ledger_panel() {
             <td id="store-oc-${i}"><button class="btn btn-secondary btn-sm" onclick="store_verify(${i})">verify</button></td>
             <td style="white-space:nowrap">
               <button class="btn btn-secondary btn-sm" onclick="use_as_parent(${i})" title="set as parent for next seal">parent</button>
-              <button class="btn btn-secondary btn-sm" onclick="dl_stored(${i})">↓</button>
+              <button class="btn btn-secondary btn-sm" title="Download receipt" aria-label="Download receipt" onclick="dl_stored(${i})">↓</button>
               <button class="btn btn-secondary btn-sm" onclick="remove_stored(${i})">✕</button></td></tr>`;
         }).join('') + `</tbody></table>`;
   }
@@ -47155,9 +47163,9 @@ async function seal_files_batch() {
     document.getElementById('files-seal-meta').innerHTML =
       `<span class="badge badge-green">SEALED</span> <span class="mono">${esc(bundle.hdr.bundle_id)}</span> — ${ready.length} artifact(s) · ${esc(sig_alg)} · saved to History` +
       (root ? `<div class="hc-hash" style="margin-top:10px"><div class="hc-hash-label">Merkle root</div><code>${esc(root)}</code>
-        <button class="btn btn-secondary btn-sm" type="button" onclick="heroCopyText(${JSON.stringify(root)},'Merkle root')">Copy root</button></div>` : '') +
+        <button class="btn btn-secondary btn-sm" type="button" onclick="hero_copy_text(this.previousElementSibling.textContent,'Merkle root')">Copy root</button></div>` : '') +
       (pub ? `<div class="hc-hash"><div class="hc-hash-label">Public key · ${esc(sig_alg)}${fp ? ' · fp ' + esc(fp) : ''}</div><code>${esc(pub)}</code>
-        <button class="btn btn-secondary btn-sm" type="button" onclick="heroCopyText(${JSON.stringify(pub)},'Public key')">Copy public key</button></div>` : '');
+        <button class="btn btn-secondary btn-sm" type="button" onclick="hero_copy_text(this.previousElementSibling.textContent,'Public key')">Copy public key</button></div>` : '');
     flash_toast('Batch sealed · ' + ready.length + ' file(s) · in History');
   } catch (e) { notify_error('Batch seal failed: ' + e.message); }
   finally {
@@ -47804,21 +47812,21 @@ async function hero_seal(list) {
           <div class="hc-hash">
             <div class="hc-hash-label">File Merkle root (SHA-256)</div>
             <code id="hero-root-${idx}">${esc(root)}</code>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="heroCopyText(${JSON.stringify(root)},'Merkle root')">Copy root</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="hero_copy_text(this.previousElementSibling.textContent,'Merkle root')">Copy root</button>
           </div>
           <div class="hc-hash">
             <div class="hc-hash-label">Bundle root</div>
             <code>${esc(bundle_root)}</code>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="heroCopyText(${JSON.stringify(bundle_root)},'Bundle root')">Copy</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="hero_copy_text(this.previousElementSibling.textContent,'Bundle root')">Copy</button>
           </div>
           <div class="hc-hash">
             <div class="hc-hash-label">Public key · Ed25519 · fingerprint ${esc(pub_fp)}</div>
             <code>${esc(seal_pub)}</code>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="heroCopyText(${JSON.stringify(seal_pub)},'Public key')">Copy public key</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="hero_copy_text(this.previousElementSibling.textContent,'Public key')">Copy public key</button>
           </div>
           <div class="hc-actions">
-            <button class="btn btn-primary btn-sm" type="button" onclick="heroVerifyNow(${idx})">Verify now</button>
-            <button class="btn btn-secondary btn-sm" type="button" onclick="heroDownload(${idx})">Download receipt</button>
+            <button class="btn btn-primary btn-sm" type="button" onclick="hero_verify_now(${idx})">Verify now</button>
+            <button class="btn btn-secondary btn-sm" type="button" onclick="hero_download(${idx})">Download receipt</button>
             <button class="btn btn-secondary btn-sm" type="button" onclick="hero_open_history()">Open History</button>
           </div>
           <div class="hc-hint">Keep the receipt with the file. Anyone can verify offline using the public key above.</div>
@@ -48751,7 +48759,7 @@ window.pb_local_identity=(()=>{
  }
  async function agent_record(agent_id,session_id){
   const id='agent:'+bytes_hex(pb_core['crypto/sha256.mjs'].sha256(utf8(canonical_json({agent_id,session_id})))),db=await database;
-  const record=await request(db.transaction('identities').objectStore('identities').get(id));if(!record)throw new Error('Register this agent session in the ProofBundle app first');return _unwrap_agent_seed(record);
+  const record=await request(db.transaction('identities').objectStore('identities').get(id));if(!record)throw new Error('Create or open this browser key first. Check both identifiers.');return _unwrap_agent_seed(record);
  }
  async function connect_agent(agent_id,session_id,endpoint=null){
   if(!endpoint)return window.pb_verifier.connect_agent(agent_id,session_id);
@@ -48821,9 +48829,45 @@ window.pb_local_identity=(()=>{
     message = UTF-8(domain || 0x00 || text). The labels below are not prefixes of the sign_event label or of each other. */
  const signing_domains=new Set(['PB-VERDICT-1','PB-VERIFIER-1','PB-ANCHOR-REQUEST-1','PB-VERIFIER-TRANSPORT-2']);
  async function sign_domain(domain,text){if(!signing_domains.has(domain))throw new Error('Unknown signing domain');if(typeof text!=='string')throw new TypeError('sign_domain text must be a string');const record=await get();return {algorithm:'Ed25519',domain,signer_id:record.identity.id,public_key_raw_b64u:record.identity.public_key_raw_b64u,signature_b64u:b64u_encode(pb_core['crypto/ed25519.mjs'].sign(utf8(domain+'\0'+text),b64u_decode(record.seed_b64u)))};}
- async function register_from_form(){const el=document.getElementById('native-agent-status');try{const record=await register_agent({agent_id:document.getElementById('native-agent-id').value.trim(),session_id:document.getElementById('native-session-id').value.trim(),model:document.getElementById('native-agent-model').value.trim()||null,provider:document.getElementById('native-agent-provider').value.trim()||null});el.textContent=record.identity.id+' · '+record.identity.fingerprint_sha256;dl_text('proofbundle-agent-'+record.identity.fingerprint_sha256.slice(0,16)+'.json',JSON.stringify(record,null,2));}catch(e){el.textContent=e.message;}}
+ function agent_form(){
+  const value=id=>document.getElementById('native-'+id).value.trim();
+  const agent_id=value('agent-id'),session_id=value('session-id');
+  if(!agent_id||!session_id)throw Error('Enter both an agent identifier and a session identifier.');
+  return {agent_id,session_id,model:value('agent-model')||null,provider:value('agent-provider')||null};
+ }
+ async function run_agent_action(action){
+  const output=document.getElementById('native-agent-status');
+  const buttons=['create','export','check'].map(id=>document.getElementById('native-agent-'+id));
+  if(buttons.some(button=>button.disabled))return;
+  buttons.forEach(button=>button.disabled=true);
+  output.textContent='Checking browser identity…';
+  try{
+   const fields=agent_form();
+   output.textContent=await action(fields);
+  }catch(e){output.textContent=e.message;}
+  finally{buttons.forEach(button=>button.disabled=false);}
+ }
+ async function register_from_form(download=true){
+  return run_agent_action(async fields=>{
+   if(!download&&!await custody_persistent()){
+    if(!await keep())throw Error('Key creation canceled. Keep your local signing key to create a browser agent.');
+   }
+   // Construct an explicit public projection. Download never creates a key.
+   const record=download?await agent_registration(fields.agent_id,fields.session_id):await register_agent(fields);
+   const {identity,aibom,state_packet}=record;
+   if(download)dl_text('proofbundle-agent-'+identity.fingerprint_sha256.slice(0,16)+'.json',JSON.stringify({identity,aibom,state_packet},null,2));
+   return (download?'Public record prepared for download. ':'Browser key ready. ')+identity.id+' · session '+fields.session_id+' · SHA-256 '+identity.fingerprint_sha256;
+  });
+ }
+ async function check_from_form(){
+  return run_agent_action(async ({agent_id,session_id})=>{
+   const result=await connect_agent(agent_id,session_id);
+   if(result.transport!=='folder-verifier'||result.identity?.id!==agent_id||result.identity?.session_id!==session_id||!result.identity.fingerprint_sha256||!result.verifier)throw Error('Could not confirm this browser key with the folder verifier.');
+   return 'Local folder verifier ready. '+agent_id+' · session '+session_id+' · SHA-256 '+result.identity.fingerprint_sha256+'. No remote registration or message was sent.';
+  });
+ }
  function want(){if(!selected&&user_acting())wake_identity();}
- return {keep,identity,custody_persistent,sign_event,sign_domain,export_public,refresh,seal_payload,use_signing_key,register_agent,register_from_form,keep_identity,put,database,connect_agent,sign_agent_envelope,sign_agent_intent,agent_registration,with_agent_receive_key,with_agent_pq_receive_key,want};
+ return {keep,identity,custody_persistent,sign_event,sign_domain,export_public,refresh,seal_payload,use_signing_key,register_agent,register_from_form,check_from_form,keep_identity,put,database,connect_agent,sign_agent_envelope,sign_agent_intent,agent_registration,with_agent_receive_key,with_agent_pq_receive_key,want};
 })();
 
 window.pb_browser_files=(()=>{
@@ -49385,7 +49429,7 @@ window.pb_native_basis={render(){
 <!-- ALETHEIA SCRIPT -->
 <script>
 /* SPDX-License-Identifier: GPL-3.0-or-later
- * Aletheia custody workbench, embedded into the standalone ProofBundle client.
+ * ProofBundle custody workbench, embedded in the standalone client.
  * Source records retain their native schemas. No external provenance ontology.
  */
 (() => {
@@ -49422,7 +49466,9 @@ window.pb_native_basis={render(){
   };
   async function api(path, options = {}) {
     if (!window.aletheiaDesktop) {
-      if (location.protocol === 'file:') throw new Error('Direct native access is provided by the desktop application; file custody remains local');
+      if (location.protocol === 'file:' || ['proofbundle.org', 'www.proofbundle.org'].includes(location.hostname)) {
+        throw new Error('Open the ProofBundle desktop app to use local sources. Your browser keeps its own history');
+      }
       return fetch(path, options); // Explicitly separate optional HTTP layer.
     }
     let operation, args = {}, bytes;
@@ -50242,7 +50288,7 @@ window.pb_native_basis={render(){
       await retain('archive-export-request', null, { format: 'PB-ARCHIVE-1', archive_format_version: 3 });
       if (!_current_key) { try { await pb_local_identity.use_signing_key(); } catch (e) { console.warn('PB identity: no durable recorder identity in this origin, minting a throwaway key that will not match your custody chain', e); _current_key = await sig_keygen('Ed25519'); } }
       const bundle = await build_archive_bundle(pb_state, 'SHA3-256', _current_key.alg, _current_key);
-      dl_text(bundle.hdr.bundle_id + '.aletheia.archive.pb.json', JSON.stringify(bundle, null, 2));
+      dl_text(bundle.hdr.bundle_id + '.proofbundle.archive.pb.json', JSON.stringify(bundle, null, 2));
       by_id('aletheia-archive-status').textContent = 'Sealed archive prepared: ' + bundle.payload.artifacts.length +
         ' artifacts, ' + bundle.payload.custody.events.length + ' custody events, ' +
         fmt_bytes(bundle.payload.coverage.included_bytes) + ' of retained bytes.';
@@ -50553,7 +50599,7 @@ window.pb_native_basis={render(){
     page = Math.max(0, Math.min(page, Math.max(0, Math.ceil(rows.length / 100) - 1)));
     by_id('aletheia-page-status').textContent = rows.length ? (page * 100 + 1) + '–' + Math.min(rows.length, (page + 1) * 100) + ' of ' + rows.length : '0 records';
     by_id('aletheia-timeline').innerHTML = rows.length ? '<table class="mini-table"><thead><tr><th>Record</th><th>Source layer</th><th>Evidence state</th><th>Observed</th></tr></thead><tbody>' +
-      rows.slice(page * 100, (page + 1) * 100).map(({ row, index }) => '<tr><td><button class="aletheia-record-link" onclick="Aletheia.select(' + index + ')">' +
+      rows.slice(page * 100, (page + 1) * 100).map(({ row, index }) => '<tr><td><button class="aletheia-record-link" onclick="ProofBundle.select(' + index + ')">' +
         esc(row.title) + '</button>' + (row.record.source_ref?.path ? '<div class="algo-note mono">' + esc(row.record.source_ref.path) + '</div>' : '') + '<div class="algo-note mono">' + esc(String(row.reference)) + '</div></td><td>' +
         esc(row.category) + '</td><td>' + esc(row.verification || 'not evaluated') + '</td><td>' + esc(row.time || '') + '</td></tr>').join('') +
       '</tbody></table>' : '<div class="empty">No records in this view.</div>';
@@ -50885,16 +50931,17 @@ window.pb_native_basis={render(){
   by_id('proofbundle-filter-directory').onclick=()=>browse_computer(by_id('proofbundle-directory').value);
   by_id('proofbundle-directory-prev').onclick=()=>browse_computer(filesystem_page.path,Math.max(0,filesystem_page.offset-filesystem_page.limit));
   by_id('proofbundle-directory-next').onclick=()=>browse_computer(filesystem_page.path,filesystem_page.offset+filesystem_page.limit);
-  window.aletheia = { select: select_record, refresh: render_workbench, search: search_rlm,
+  window.ProofBundle = { select: select_record, refresh: render_workbench, search: search_rlm,
     supplement: add_supplement, verify: verify_custody, flush, archive_payload, restore_archive,
     read_snapshot: async () => { await flush(); return read_snapshot(); }, verify_events,
     retain, state_snapshot, status, mirror, copy_value, restore_record_checkpoint:recover_record_checkpoint, checkpoint:mirror_records, export_native_archive, append_catalogue, append_snapshots, run_archive_vectors, run_selected_vectors, connect_implementations, run_outcome_coverage, render_providers,
     browse_computer, load_computer, page: direction => { page = Math.max(0, page + direction); render_workbench(); } };
-  window.ProofBundle = window.aletheia;
+  // Preserve old integrations and existing local custody databases.
+  window.aletheia = window.ProofBundle;
   const boot_started = bootstrap();
   /* v14: bootstrap waits for the local signing key, and the key is no longer asked for at page load. Whatever waits on `ready` while the person is acting tells the identity module the key is wanted now. */
   ready = { then: (a, b) => { if (window.pb_local_identity && pb_local_identity.want) pb_local_identity.want(); return boot_started.then(a, b); }, catch: (b) => boot_started.catch(b), finally: (f) => boot_started.finally(f) };
-  window.aletheia_ready = ready;
+  window.ProofBundleReady = window.aletheia_ready = ready;
   ready.catch(storage_failure);
   ready.then(load_computer).catch(storage_failure);
   by_id('aletheia-query-form').addEventListener('submit', search_rlm);

@@ -666,7 +666,12 @@ main { min-height:0; overflow-x:hidden; }
 button:focus-visible,a:focus-visible,summary:focus-visible { outline:3px solid var(--blue);outline-offset:3px; }
 #proofbundle-computer { display:none; }.notice:has(#aletheia-entry-path) { display:none; }body.has-native-desktop #proofbundle-computer { display:block; }
 </style>
-<!-- ALETHEIA CSS -->
+<style>
+#native-identity-start[hidden],#native-identity-keep[hidden],#pb-custody-start[hidden]{display:none!important}
+#native-identity-summary{max-width:100%;overflow-wrap:anywhere}
+#panel-local-identity .btn-row{flex-wrap:wrap}
+</style>
+<!-- ProofBundle workbench CSS -->
 <style>
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 .aletheia-heading { display:flex; align-items:center; justify-content:space-between; gap:20px; margin-bottom:16px; }
@@ -705,7 +710,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible { outline:3px solid v
 #proofbundle-computer input {background:var(--bg-secondary,#101e30);color:var(--text-primary,#e3edf8);border:1px solid #33465c;border-radius:4px;padding:8px;}
 #proofbundle-computer td {vertical-align:top;}
 </style>
-<!-- END ALETHEIA CSS -->
+<!-- End ProofBundle workbench CSS -->
 
 <script>
 /* ── PBKECCAK — from-scratch FIPS 202 (Keccak-f[1600], SHA-3, SHAKE) ──
@@ -5949,7 +5954,7 @@ Open ProofBundle from a web address in Safari instead.
     <div style="max-height:420px;overflow:auto"><table class="mini-table"><thead><tr><th>Name</th><th>Kind</th><th>Bytes</th><th>Modified</th><th>Actual path</th><th>Files window</th></tr></thead><tbody id="proofbundle-directory-rows"></tbody></table></div>
     <div class="aletheia-layer-actions"><button id="proofbundle-directory-prev" class="btn btn-secondary">Previous page</button><button id="proofbundle-directory-next" class="btn btn-secondary">Next page</button></div>
   </section>
-  <div id="aletheia-save-state" class="notice" role="status" aria-live="polite">Custody storage loading.</div>
+  <div id="aletheia-save-state" class="notice" role="status" aria-live="polite">Checking local storage…</div><button id="pb-custody-start" type="button" hidden class="btn btn-primary" onclick="pb_local_identity.refresh()">Start local identity</button>
   <div class="library-stats aletheia-stats">
     <div class="library-stat"><b id="aletheia-count-artifacts">0</b><span>active artifacts</span></div>
     <div class="library-stat"><b id="aletheia-count-receipts">0</b><span>agent records retained</span></div>
@@ -6097,10 +6102,15 @@ Open ProofBundle from a web address in Safari instead.
  <div class="card"><div class="btn-row"><button class="btn btn-secondary" onclick="pb_browser_files.parent()">Parent folder</button><button class="btn btn-secondary" onclick="pb_browser_files.render()">Refresh</button><button class="btn btn-primary" onclick="pb_browser_files.capture()">Open listed files in batch seal editor</button></div><h3 id="native-folder-name">No folder selected</h3><p id="native-folder-status" role="status">Choose a folder to access its files locally.</p><div id="native-folder-list" class="native-file-list"></div><input id="native-folder-input" type="file" webkitdirectory multiple hidden onchange="pb_browser_files.fallback(this)"></div>
 </div>
 <div class="tab-panel" id="panel-local-identity">
- <span class="eyebrow">IDENTITY &amp; CUSTODY</span><h2>Signing identity</h2><p>Your browser keeps a local Ed25519 key and signed identity record. The same identity signs custody events across reloads.</p>
- <div class="card"><h3>Local recorder</h3><p id="native-identity-summary" class="identity-fingerprint">Loading identity…</p><div class="btn-row"><button class="btn btn-primary" onclick="pb_local_identity.export_public()">Export public identity &amp; AI-BOM</button><button class="btn btn-secondary" onclick="pb_local_identity.refresh()">Check identity</button></div><p class="algo-note">The public export contains no private key. A recorder signature attributes this browser’s custody action; source authorship and operator endorsement are separate.</p></div>
+ <span class="eyebrow">IDENTITY &amp; CUSTODY</span><h2>Signing identity</h2><p>Your browser signs local activity with an Ed25519 key. Keep it under a passphrase to use the same key after a reload.</p>
+ <div class="card"><h3>Local recorder</h3><p id="native-identity-summary" class="identity-fingerprint" role="status" aria-live="polite" style="overflow-wrap:anywhere">Checking this browser…</p>
+ <div class="btn-row" style="margin-bottom:12px">
+  <button id="native-identity-start" type="button" class="btn btn-primary" onclick="pb_local_identity.refresh()">Start local identity</button>
+  <button id="native-identity-keep" hidden type="button" class="btn btn-primary" onclick="pb_local_identity.protect_from_ui()">Keep this signing key</button>
+ </div><div class="btn-row"><button class="btn btn-primary" onclick="pb_local_identity.export_public()">Export public identity &amp; AI-BOM</button><button class="btn btn-secondary" id="native-identity-refresh" type="button" onclick="pb_local_identity.refresh()">Check identity</button></div><p class="algo-note">The public export contains no private key. A recorder signature attributes this browser’s custody action; source authorship and operator endorsement are separate.</p></div>
  <details class="card"><summary>Create a browser-held agent key</summary><p>Create a separate Ed25519 key for this agent and session. Only the public record is shared. Use the same two identifiers to return to this key in this browser.</p><div class="form-row"><label class="label" for="native-agent-id">Agent identifier</label><input id="native-agent-id" type="text" maxlength="160"></div><div class="form-row"><label class="label" for="native-session-id">Session identifier</label><input id="native-session-id" type="text" maxlength="160"></div><div class="form-grid"><div><label class="label" for="native-agent-model">Model, if known</label><input id="native-agent-model" type="text"></div><div><label class="label" for="native-agent-provider">Provider, if known</label><input id="native-agent-provider" type="text"></div></div><div class="form-row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px">
   <button class="btn btn-primary" type="button" id="native-agent-create" onclick="pb_local_identity.register_from_form(false)">Create or open browser key</button>
+  <button class="btn btn-secondary" type="button" id="native-agent-register-export" onclick="pb_local_identity.register_from_form()">Register &amp; export public record</button>
   <button class="btn btn-secondary" type="button" id="native-agent-export" onclick="pb_local_identity.register_from_form(true)">Download public record</button>
   <button class="btn btn-secondary" type="button" id="native-agent-check" onclick="pb_local_identity.check_from_form()">Check with folder verifier</button>
  </div>
@@ -48679,11 +48689,17 @@ window.pb_local_identity=(()=>{
    show_keep_button();return {id:'browser-custody',identity,aibom,seed_b64u:b64u_encode(seed),session_only:true};
  }
  function show_keep_button(){if(typeof document==='undefined'||document.getElementById('pb-keep-key'))return;const foot=document.querySelector('.sb-foot');if(!foot)return;const b=document.createElement('button');b.id='pb-keep-key';b.type='button';b.className='btn btn-secondary btn-sm';b.textContent='Keep this signing key';b.title='Your signing key was made for this session. Keep it on this device under a passphrase so later receipts carry the same key.';b.onclick=()=>{keep().catch(error=>{b.title=String(error.message||error);});};foot.insertBefore(b,foot.firstChild);}
- async function keep(){const record=selected;if(!record||!record.session_only)return false;const passphrase=await window.pb_prompt_passphrase('Choose a passphrase to keep this signing key on this device. At least 8 characters.',true);if(typeof passphrase!=='string')return false;const seed=b64u_decode(record.seed_b64u),wrapped=await _wrap_seed(seed,passphrase);const stored=await keep_identity({id:'browser-custody',identity:record.identity,wrapped_salt_b64u:b64u_encode(wrapped.salt),wrapped_iv_b64u:b64u_encode(wrapped.iv),wrapped_seed_b64u:b64u_encode(wrapped.ct),aibom:record.aibom});if(stored.identity.public_key_raw_b64u!==record.identity.public_key_raw_b64u)throw new Error('This device already holds a different signing key. Reload and unlock it, or clear it first.');selected=Object.assign({},stored,{seed_b64u:record.seed_b64u});const b=document.getElementById('pb-keep-key');if(b)b.remove();return true;}
+ async function keep(){const record=selected;if(!record||!record.session_only)return false;const passphrase=await window.pb_prompt_passphrase('Choose a passphrase to keep this signing key on this device. At least 8 characters.',true);if(typeof passphrase!=='string')return false;const seed=b64u_decode(record.seed_b64u),wrapped=await _wrap_seed(seed,passphrase);const stored=await keep_identity({id:'browser-custody',identity:record.identity,wrapped_salt_b64u:b64u_encode(wrapped.salt),wrapped_iv_b64u:b64u_encode(wrapped.iv),wrapped_seed_b64u:b64u_encode(wrapped.ct),aibom:record.aibom});if(stored.identity.public_key_raw_b64u!==record.identity.public_key_raw_b64u)throw new Error('This device already holds a different signing key. Reload and unlock it, or clear it first.');selected=Object.assign({},stored,{seed_b64u:record.seed_b64u});const b=document.getElementById('pb-keep-key');if(b)b.remove();describe_recorder(selected);return true;}
  async function load(){
   if(selected)return selected;const db=await database;let value=await request(db.transaction('identities').objectStore('identities').get('browser-custody'));
   /* v14: a visitor is not interrupted at page load. The passphrase is asked for when the person first does something that needs their signing key. */
-  if(!user_acting()){if(value)show_unlock_button();await identity_wanted;value=await request(db.transaction('identities').objectStore('identities').get('browser-custody'));}
+  if(!user_acting()){
+   if(value)show_unlock_button();
+   describe_recorder(null,value?'locked':'new');
+   await identity_wanted;
+   // A different tab may have kept the recorder while this one was idle.
+   value=await request(db.transaction('identities').objectStore('identities').get('browser-custody'));
+  }
   if(!value){
    value=fresh_session_identity(); /* v15: nothing is asked; the key lives in memory until the person keeps it */
   } else {
@@ -48692,16 +48708,18 @@ window.pb_local_identity=(()=>{
    const passphrase = (typeof window !== 'undefined' && typeof window.pb_prompt_passphrase === 'function')
      ? await window.pb_prompt_passphrase('Unlock your signing key', /*confirm*/false, 'Use a one-time key')
      : null;
-   if(passphrase&&passphrase.alternative){selected=fresh_session_identity();const k=document.getElementById('pb-keep-key');if(k)k.remove();hide_unlock_button();return selected;}
-   if(!passphrase) throw new Error('Passphrase required to unlock the local identity.');
+   if(passphrase&&passphrase.alternative){selected=fresh_session_identity();const k=document.getElementById('pb-keep-key');if(k)k.remove();hide_unlock_button();describe_recorder(selected,'once');return selected;}
+   if(!passphrase) throw Object.assign(new Error('Unlock canceled. Select Unlock signing key when you are ready.'),{retry_unlock:true});
    const wrapped = { salt: b64u_decode(value.wrapped_salt_b64u), iv: b64u_decode(value.wrapped_iv_b64u), ct: b64u_decode(value.wrapped_seed_b64u) };
-   const seed = await _unlock_seed(wrapped, passphrase);
+   let seed;
+   try{ seed = await _unlock_seed(wrapped, passphrase); }
+   catch(e){ _seed_wrap.key=null; throw Object.assign(new Error('Could not unlock this signing key. Check the passphrase and try again.'),{retry_unlock:true}); }
    const pub = pb_core['crypto/ed25519.mjs'].key_pair_from_seed(seed).public_key;
    if(b64u_encode(pub)!==value.identity.public_key_raw_b64u)throw new Error('Stored identity key binding mismatch');
    if(pb_core['crypto/aibom.mjs'].verify_aibom(value.aibom).length||value.aibom.bom_seal.pub_b64u!==value.identity.public_key_raw_b64u)throw new Error('Stored AI-BOM signature mismatch');
    value = Object.assign({}, value, { seed_b64u: b64u_encode(seed) }); // in-memory only, never persisted
   }
-  selected=value;hide_unlock_button();return selected;
+  selected=value;hide_unlock_button();describe_recorder(selected);return selected;
  }
  let wake_identity=null,identity_wanted=null;const arm_identity=()=>{identity_wanted=new Promise(resolve=>{wake_identity=resolve;});};arm_identity();
  /* a returning person with a locked key gets a quiet button, not a dialog */
@@ -48714,7 +48732,43 @@ window.pb_local_identity=(()=>{
  async function custody_persistent(){const record=await get();return !record.session_only&&typeof record.wrapped_seed_b64u==='string';}
  async function sign_event(text){const record=await get();return {algorithm:'Ed25519',signer_id:record.identity.id,public_key_raw_b64u:record.identity.public_key_raw_b64u,signature_b64u:b64u_encode(pb_core['crypto/ed25519.mjs'].sign(utf8('ALETHEIA-CUSTODY-EVENT-1\0'+text),b64u_decode(record.seed_b64u))),scope:record.identity.scope};}
  async function export_public(){const record=await get();dl_text('proofbundle-identity-'+record.identity.id+'.json',JSON.stringify({identity:record.identity,aibom:record.aibom},null,2));}
- async function refresh(){const record=await get(),el=document.getElementById('native-identity-summary');if(el)el.textContent=record.identity.id+' · '+record.identity.fingerprint_sha256;}
+ function describe_recorder(record,mode='',notice=''){
+  if(typeof document==='undefined')return;
+  const id=name=>document.getElementById(name);
+  const locked=mode==='locked',action=locked?'Unlock signing key':'Start local identity';
+  for(const name of ['native-identity-start','pb-custody-start']){
+   const button=id(name);if(!button)continue;
+   button.hidden=!!record;button.textContent=action;
+  }
+  const protect=id('native-identity-keep');
+  if(protect)protect.hidden=!record?.session_only||mode==='once'||!id('pb-keep-key');
+  const note=id('native-identity-summary');
+  if(note)note.textContent=notice||(record?
+   record.identity.id+' · '+record.identity.fingerprint_sha256+' · '+(record.session_only?'Session only':'Protected on this device'):
+   locked?'This browser has a protected key. Select Unlock signing key to continue.':'Select Start local identity to begin. No passphrase is requested until you choose to keep the key.');
+  const state=id('aletheia-save-state');
+  if(state&&!record)state.textContent=notice||(locked?'Browser custody is locked. Unlock your signing key to continue.':'Browser custody is waiting for you to start a local identity.');
+ }
+ async function refresh(){
+  try{
+   const record=await get();describe_recorder(record);
+  }catch(error){describe_recorder(null,'locked',error.message);}
+ }
+ async function protect_from_ui(){
+  try{const current=await get();if(!current.session_only||await keep())describe_recorder(selected);}
+  catch(error){describe_recorder(selected,'',error.message);}
+ }
+ // A canceled unlock must not permanently reject the shared custody startup promise.
+ async function custody_identity(){
+  for(;;){
+   try{return await identity();}
+   catch(error){
+    if(!error.retry_unlock)throw error;
+    show_unlock_button();describe_recorder(null,'locked',error.message);
+    await identity_wanted;
+   }
+  }
+ }
  async function seal_payload(payload){const record=await get(),bundle={hdr:{bundle_id:'pb-'+bytes_hex(native_random(16)),profile:'PB-INTEGRITY-1'},meta:{created_at:new Date().toISOString(),signer_id:record.identity.id},payload};await seal_core(bundle,'SHA3-384','Ed25519',{alg:'Ed25519',priv:record.seed_b64u,pub:record.identity.public_key_raw_b64u});return bundle;}
  async function use_signing_key(){const record=await get();_current_key={alg:'Ed25519',priv:record.seed_b64u,pub:record.identity.public_key_raw_b64u};return record.identity;}
 
@@ -48837,7 +48891,7 @@ window.pb_local_identity=(()=>{
  }
  async function run_agent_action(action){
   const output=document.getElementById('native-agent-status');
-  const buttons=['create','export','check'].map(id=>document.getElementById('native-agent-'+id));
+  const buttons=['create','export','check','register-export'].map(id=>document.getElementById('native-agent-'+id));
   if(buttons.some(button=>button.disabled))return;
   buttons.forEach(button=>button.disabled=true);
   output.textContent='Checking browser identity…';
@@ -48847,13 +48901,13 @@ window.pb_local_identity=(()=>{
   }catch(e){output.textContent=e.message;}
   finally{buttons.forEach(button=>button.disabled=false);}
  }
- async function register_from_form(download=true){
+ async function register_from_form(download='register-and-export'){
   return run_agent_action(async fields=>{
-   if(!download&&!await custody_persistent()){
+   if(download!==true&&!await custody_persistent()){
     if(!await keep())throw Error('Key creation canceled. Keep your local signing key to create a browser agent.');
    }
    // Construct an explicit public projection. Download never creates a key.
-   const record=download?await agent_registration(fields.agent_id,fields.session_id):await register_agent(fields);
+   const record=download===true?await agent_registration(fields.agent_id,fields.session_id):await register_agent(fields);
    const {identity,aibom,state_packet}=record;
    if(download)dl_text('proofbundle-agent-'+identity.fingerprint_sha256.slice(0,16)+'.json',JSON.stringify({identity,aibom,state_packet},null,2));
    return (download?'Public record prepared for download. ':'Browser key ready. ')+identity.id+' · session '+fields.session_id+' · SHA-256 '+identity.fingerprint_sha256;
@@ -48867,7 +48921,7 @@ window.pb_local_identity=(()=>{
   });
  }
  function want(){if(!selected&&user_acting())wake_identity();}
- return {keep,identity,custody_persistent,sign_event,sign_domain,export_public,refresh,seal_payload,use_signing_key,register_agent,register_from_form,check_from_form,keep_identity,put,database,connect_agent,sign_agent_envelope,sign_agent_intent,agent_registration,with_agent_receive_key,with_agent_pq_receive_key,want};
+ return {keep,identity,custody_identity,protect_from_ui,custody_persistent,sign_event,sign_domain,export_public,refresh,seal_payload,use_signing_key,register_agent,register_from_form,check_from_form,keep_identity,put,database,connect_agent,sign_agent_envelope,sign_agent_intent,agent_registration,with_agent_receive_key,with_agent_pq_receive_key,want};
 })();
 
 window.pb_browser_files=(()=>{
@@ -49820,7 +49874,7 @@ window.pb_native_basis={render(){
 
   async function bootstrap() {
     if (!window.indexedDB) throw new Error('IndexedDB is unavailable; durable custody cannot be confirmed');
-    signing_identity = window.aletheiaDesktop ? await aletheiaDesktop.identity() : await pb_local_identity.identity();if(!window.aletheiaDesktop&&!_current_key)await pb_local_identity.use_signing_key();
+    signing_identity = window.aletheiaDesktop ? await aletheiaDesktop.identity() : await pb_local_identity.custody_identity();if(!window.aletheiaDesktop&&!_current_key)await pb_local_identity.use_signing_key();
     db = await new Promise((resolve, reject) => {
       const open = indexedDB.open(db_name, 4);
       open.onupgradeneeded = () => {

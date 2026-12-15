@@ -68,5 +68,55 @@ test('creating and checking a key do not download it or imply a network registra
   await c.register_from_form(true);
   assert.equal(created,1);assert.equal(files.length,1);
   assert.deepEqual(Object.keys(JSON.parse(files[0].t)).sort(),['aibom','identity','state_packet']);
+  assert.equal(get('register-export').getAttribute('onclick'),'pb_local_identity.register_from_form()');
+  await c.register_from_form();
+  assert.equal(created,2);assert.equal(files.length,2);
+  assert.equal(files[1].n,'proofbundle-agent-'+fingerprint_sha256.slice(0,16)+'.json');
+  assert.deepEqual(JSON.parse(files[1].t),{identity,aibom:{},state_packet:{}});
+  c.connect_agent=async()=>({transport:'folder-verifier',identity:{...identity,session_id:'another'},verifier:{}});
+  await c.check_from_form();
+  assert.match(get('status').textContent,/Could not confirm/);
+  assert.equal(get('check').disabled,false);
+  dom.window.close();
+});
+
+test('passive, locked, canceled and active states always give the operator a way forward',async()=>{
+  const dom=new JSDOM('<p id="native-identity-summary"></p><p id="aletheia-save-state"></p>'+
+    ['pb-custody-start','native-identity-start','native-identity-keep','pb-keep-key'].map(id=>'<button id="'+id+'"></button>').join(''));
+  const {document}=dom.window;
+  const id=name=>document.getElementById(name);
+  const start=html.indexOf(' function describe_recorder(');
+  assert.ok(start>0);
+  const c=vm.createContext({document});
+  vm.runInContext(html.slice(start,html.indexOf(' async function seal_payload(',start)),c);
+  c.describe_recorder(null);
+  assert.equal(id('native-identity-start').textContent,'Start local identity');
+  assert.equal(id('native-identity-keep').hidden,true);
+  c.describe_recorder(null,'locked');
+  assert.equal(id('pb-custody-start').textContent,'Unlock signing key');
+  let attempts=0,wake;
+  const record={identity:{id:'qa',fingerprint_sha256:'ab'.repeat(32)},session_only:false};
+  c.identity_wanted=new Promise(resolve=>{wake=resolve});
+  c.show_unlock_button=()=>{};
+  c.identity=async()=>{
+    if(++attempts===1)throw Object.assign(Error('Unlock canceled'),{retry_unlock:true});
+    return record.identity;
+  };
+  const pending=c.custody_identity();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(attempts,1);
+  assert.match(id('native-identity-summary').textContent,/canceled/);
+  assert.equal(id('native-identity-start').hidden,false);
+  wake();
+  assert.equal(await pending,record.identity);
+  assert.equal(attempts,2);
+  c.describe_recorder(record);
+  assert.equal(id('native-identity-start').hidden,true);
+  assert.equal(id('pb-custody-start').hidden,true);
+  assert.equal(id('native-identity-keep').hidden,true);
+  c.describe_recorder({...record,session_only:true});
+  assert.equal(id('native-identity-keep').hidden,false);
+  c.identity=async()=>{throw Error('storage unavailable')};
+  await assert.rejects(c.custody_identity(),/storage unavailable/);
   dom.window.close();
 });

@@ -49810,7 +49810,7 @@ window.pb_native_basis={render(){
     }
     if(orch_state.messages.length>100){
       const original_count=orch_state.messages.length;
-      const range=idb_key_range.bound(['orchestrator-observation',0],['orchestrator-observation',Number.MAX_SAFE_INTEGER]);
+      const range=IDBKeyRange.bound(['orchestrator-observation',0],['orchestrator-observation',Number.MAX_SAFE_INTEGER]);
       const cursor=await request(db.transaction('events').objectStore('events').index('action-sequence').openKeyCursor(range,'prev'));
       orch_state.archive_ref={event_id:cursor?.primaryKey||null,original_message_count:original_count,scope:'Original full observation remains in the signed custody archive; active feed is a bounded view'};
       orch_state.messages=orch_state.messages.slice(-50);count++;

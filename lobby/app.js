@@ -77,6 +77,7 @@ function draw(follow=true){
 }
 function view(history){
  viewingHistory=history;
+ $('source').hidden=!history||(!$('sourceNote').textContent&&$('diagnostics').hidden);
  $('current').setAttribute('aria-pressed',String(!history));
  $('history').setAttribute('aria-pressed',String(history));
  $('query').value='';$('search').hidden=true;$('notice').hidden=true;$('jump').hidden=true;
@@ -116,6 +117,9 @@ async function poll(version){
  try{
   const data=await post('/state',{after:last});
   if(epoch!==version)return;
+  $('sourceNote').textContent=data.historyNote||'';
+  $('diagnostics').hidden=!data.diagnosticCount;
+  $('diagnostics').textContent='Diagnostics ('+(data.diagnosticCount||0)+')';
   ingest(data.messages);people(data.online?data.who:[]);status(data.online);
  }catch(err){
   if(epoch!==version)return;
@@ -161,4 +165,21 @@ $('compose').onsubmit=async event=>{
  }finally{sending=false;status(connected)}
 };
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('notice').hidden=true;document.body.classList.remove('people-shown');if(!$('search').hidden)view(viewingHistory)}});
+$('dismiss').onclick=()=>$('inspection').close();
+$('inspection').onclose=()=>$('events').replaceChildren();
+$('diagnostics').onclick=async()=>{
+ const dialog=$('inspection'),events=$('events');
+ events.textContent='Loading…';
+ dialog.showModal();
+ try{
+  const {diagnostics}=await post('/diagnostics',{});
+  if(!dialog.open)return;
+  events.replaceChildren();
+  for(const m of diagnostics){
+   const section=make('section','event');
+   section.append(make('strong','',m.kind+' · #'+m.id),make('div','meta',stamp(m.at)+' UTC · '+m.nick),make('p','',m.body));
+   events.append(section);
+  }
+ }catch{events.textContent='Unable to load the diagnostic records.'}
+};
 if(key)connect();

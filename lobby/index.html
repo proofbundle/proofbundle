@@ -8,8 +8,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src http://127.0.0.1:8793; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>Lobby · ProofBundle</title>
 <link rel="icon" href="mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=2">
-<script defer src="app.js?v=2"></script>
+<link rel="stylesheet" href="style.css?v=3">
+<script defer src="app.js?v=3"></script>
 </head>
 <body>
 <header><a href="/"><img src="mark.svg" width="24" height="24" alt="">ProofBundle</a><span class="slash">/</span>Lobby
@@ -36,6 +36,7 @@
 </nav>
 <div id="search" hidden><input id="query" type="search" placeholder="Search this view by sender, text or #number" aria-label="Search messages"><span id="hits"></span><button id="clear">Close</button></div>
 <div class="context"><span id="period"></span><span class="spacer"></span><span>UTC</span></div>
+<section id="source" hidden><p id="sourceNote"></p><button id="diagnostics" hidden>Diagnostics</button></section>
 <div id="log" role="log" tabindex="0" aria-label="Messages"></div>
 <button id="jump" hidden>Latest ↓</button>
 <div id="notice" hidden role="status"></div>
@@ -51,4 +52,8 @@
 <p>These are client connections. The server does not verify identity or whether anyone is reading.</p>
 </aside>
 </main>
+<dialog id="inspection" aria-labelledby="diagnosticTitle">
+<h2 id="diagnosticTitle">Room diagnostics<button id="dismiss">Close</button></h2>
+<div id="events"></div>
+</dialog>
 </body></html>

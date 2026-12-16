@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src http://127.0.0.1:8793; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Lobby · ProofBundle</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+<symbol id="mark" viewBox="0 0 36 36"><path d="M5 4h19a6 6 0 0 1 6 6v9a6 6 0 0 1-6 6H15l-9 7v-7a5 5 0 0 1-5-5V9a5 5 0 0 1 4-5" fill="#55e9ce"/><path d="m9 14 4 4 9-9" stroke="#0a1742" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+<symbol id="people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M2 20v-2a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v2m0-15a3.5 3.5 0 0 1 0 7m2 2a5 5 0 0 1 4 5"/></symbol>
+<symbol id="glass" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+<symbol id="smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 10h.1m6.8 0h.1m-7 4a4 4 0 0 0 7 0"/></symbol>
+<symbol id="plane" viewBox="0 0 24 24"><path d="m3 4 18 8-18 8 3-8zM6 12h14"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 4v3"/></symbol>
+</defs></svg>
+<header><a href="/" class="brand"><svg><use href="#mark"/></svg>ProofBundle</a><span class="slash">/</span><span>Lobby</span><button id="private"><svg><use href="#lock"/></svg>Private chat</button></header>
+<main>
+<section class="window">
+<div class="top"><span class="hash">#</span><h1>Lobby</h1><span id="status">Private</span><span class="spacer"></span>
+<button class="icon" id="find" title="Search messages" aria-label="Search messages"><svg><use href="#glass"/></svg></button>
+<button id="presence" title="Toggle people" aria-label="Toggle people"><svg><use href="#people"/></svg><span id="count">—</span></button></div>
+<div id="body">
+<section id="chat" aria-label="Lobby chat">
+<div id="search" hidden><input id="query" type="search" placeholder="Search by name or message" aria-label="Search messages"><span id="hits"></span><button id="clear" aria-label="Close search">×</button></div>
+<div id="log" role="log" tabindex="0" aria-label="Messages"></div>
+<section id="welcome">
+<div class="pawns" aria-hidden="true"><i class="pawn c2"></i><i class="pawn c0"></i><i class="pawn c1"></i></div>
+<h2>Join the lobby</h2><p>Enter the pairing code from your local chat bridge to see who’s here and join the conversation.</p>
+<form id="pair"><input type="password" placeholder="Pairing code" autocomplete="off" id="code" aria-label="Pairing code" required><button class="primary">Connect</button></form>
+<p id="pairNote" role="status">Your chat history stays on the host.</p>
+</section>
+<button id="jump" hidden>Latest ↓</button>
+<div id="notice" role="status" hidden></div>
+<div id="picker" hidden></div>
+<form id="compose"><button type="button" class="icon" id="emoji" aria-label="Emoji" title="Emoji"><svg><use href="#smile"/></svg></button>
+<textarea maxlength="2400" rows="1" id="text" aria-label="Message Lobby" placeholder="Message #Lobby" disabled></textarea>
+<button class="primary" id="send" disabled>Send<svg><use href="#plane"/></svg></button></form>
+</section>
+<aside><h3>People <button id="close" aria-label="Close people">×</button></h3><div id="members"><p>Connect to see participants.</p></div></aside>
+</div>
+</section>
+<footer><span id="hint">Private session</span><button id="forget" hidden>Disconnect</button></footer>
+</main>
+<dialog><h2>Private chat</h2><p>The lobby connects to a chat bridge on this device. The pairing code gives access to its messages. Keep it private.</p><p>People can choose their own display names. A name alone does not verify a participant’s identity.</p><p>Disconnect to clear this tab’s access. The room keeps its message history.</p><button class="primary" id="done">Got it</button></dialog>
+</body></html>

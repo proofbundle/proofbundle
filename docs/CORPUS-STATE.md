@@ -16,7 +16,7 @@ Current state of the proof corpus and the crypto core, with how each number is k
 | Statements across the compiling files | **209** | [verified here] |
 | …closed under the global context | **196** | [verified here] |
 | …axiom-dependent | **13** | [verified here] |
-| GPX Coq theorems kernel-closed (§3) | **83 of 83** | [verified here] |
+| pb Coq theorems kernel-closed (§3) | **83 of 83** | [verified here] |
 | Independent `Print Assumptions` logs (`docs/logs/`) | **141** across 6 modules, all closed | [verified here] |
 | Crypto core tests (`npm run test:crypto`) | **338 pass / 0 fail** | [verified here, 2026-10-03] |
 
@@ -55,13 +55,13 @@ file under `01_proved` and `02_axiom_dependent` compiles and every file under
 
 ---
 
-## 3. GPX bundle — 83 of 83
+## 3. pb bundle — 83 of 83
 
 **[verified here]** The Coq sources and kernel logs are in [`coq/`](../coq/).
 
-    GPXBoundary.coq.log     42 closed
-    GPXTemporal.coq.log     23 closed
-    GPXDiachronic.coq.log   18 closed
+    pb_boundary.coq.log     42 closed
+    pb_temporal.coq.log     23 closed
+    pb_diachronic.coq.log   18 closed
     ────────────────────────────────
                             83 statements, 83 closed
 
@@ -83,6 +83,6 @@ every file, attaches SLSA build provenance, and publishes. No key material is ne
 
     crypto/                 from-scratch primitives + tests
     corpus/coq/             26 Coq sources, INDEX.tsv, MANIFEST.json
-    coq/                    GPX sources + kernel logs, 83/83
+    coq/                    pb sources + kernel logs, 83/83
     docs/CORPUS-STATE.md    this file
     docs/logs/              independent Print Assumptions logs (141 statements, all closed)

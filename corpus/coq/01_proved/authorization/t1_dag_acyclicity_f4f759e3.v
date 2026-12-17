@@ -1,8 +1,8 @@
 (** ================================================================ *)
-(** genophylaxis_gpx_structural.v                                     *)
+(** proofbundle_pb_structural.v                                     *)
 (**                                                                    *)
-(** Mechanical formalization of GPX structural theorems from          *)
-(** GPX-PROOF-THEOREMS.md. This is the first formal treatment of      *)
+(** Mechanical formalization of pb structural theorems from          *)
+(** pb-proof-theorems.md. This is the first formal treatment of      *)
 (** those theorems; they were paper-level proof-sketches previously.  *)
 (**                                                                    *)
 (** Zero Admitted, zero Axiom, zero Parameter. Coq stdlib only.        *)
@@ -629,7 +629,7 @@ Qed.
 (* ================================================================ *)
 (* §XIII. DEFERRED — theorems requiring additional infrastructure.    *)
 (*                                                                    *)
-(* These appear in GPX-PROOF-THEOREMS.md but are outside the scope    *)
+(* These appear in pb-proof-theorems.md but are outside the scope    *)
 (* of this file's infrastructure. Each is listed with the specific    *)
 (* missing machinery. Stating them as comments, not as admitted.      *)
 (* ================================================================ *)
@@ -648,7 +648,7 @@ as Theorem 4.
 
 Theorem 8  (Recovery Monotonicity): requires the RA recovery-
 assessment function. Its monotonicity is structural once RA is
-defined; RA is defined in genophylaxis_track_b_consolidated.v
+defined; RA is defined in proofbundle_track_b_consolidated.v
 (§V, alignment_score and lyapunov_stability) but under different
 names. Recoverable for the next pass by alignment between the two
 vocabularies.

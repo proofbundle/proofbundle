@@ -221,7 +221,7 @@ def verifyChecks (c : CryptoChecks) : Outcome :=
   else if !c.policyAllows then .policyDenied
   else .verified
 
-/-- Dual-signature truth table used by the GPX seal. -/
+/-- Dual-signature truth table used by the pb seal. -/
 def dualSignatureOutcome (primaryValid witnessValid : Bool) : Outcome :=
   match primaryValid, witnessValid with
   | true, true => .verified

@@ -111,16 +111,26 @@ export function installParentRelay({env = globalThis, frame, localOrigin, parent
       return u.pathname+u.search;
     }catch(e){if(e.message?.startsWith('Route')||e.message==='Event id required')throw e;return null;}
   }
-  const originalFetch=env.fetch, OriginalEventSource=env.EventSource, channel=new env.MessageChannel();
-  const pending=new Map(), streams=new Map();let next=0,stopped=false,ready=false;
+  const originalFetch=env.fetch, OriginalEventSource=env.EventSource, timers=typeof env.setInterval==='function'?env:globalThis;
+  const pending=new Map(), streams=new Map(), offered=[];let next=0,stopped=false,ready=false,link=null,retry=null;
   const state={requests:0,responses:0,events:0};
-  let resolveReady;const readyPromise=new Promise(r=>resolveReady=r);
+  let resolveReady,readyPromise;const armReady=()=>{readyPromise=new Promise(r=>resolveReady=r);};armReady();
   function active(){if(stopped||env.location.origin!==parentOrigin||!frame.isConnected)throw Error('Relay lifecycle ended');}
-  channel.port1.onmessage=event=>{const m=event.data;if(stopped||!m)return;
-    if(m.op==='ready'){ready=true;resolveReady();return;}
+  const post=m=>{if(link)link.postMessage(m);};
+  function onLink(event){const m=event.data;if(stopped||!m)return;
     const p=pending.get(m.id);if(p&&(m.op==='response'||m.op==='error')){pending.delete(m.id);p.cleanup();if(m.op==='error')p.reject(Error(m.error));else{state.responses++;p.resolve(new Response(m.body,{status:m.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}}));}return;}
     const s=streams.get(m.id);if(s){if(m.op==='open'){s.readyState=1;s.retryDelay=500;s.emit('open');}else if(m.op==='event'){state.events++;s.emit(m.event,m.data);}else if(m.op==='error'){s.readyState=0;s.emit('error');s.reconnect();}}
-  };channel.port1.start();
+  }
+  // Handshake: offer a fresh port on every attempt (a transferred port cannot be sent twice) and adopt the first port the loopback frame answers 'ready' on.
+  function adopt(candidate){link=candidate;candidate.onmessage=onLink;for(const o of offered.splice(0))if(o!==candidate)o.close();clearInterval.call(timers,retry);retry=null;ready=true;resolveReady();}
+  function offer(){if(stopped||link)return;const c=new env.MessageChannel(),candidate=c.port1;
+    candidate.onmessage=event=>{if(!stopped&&!link&&event.data?.op==='ready')adopt(candidate);};candidate.start();offered.push(candidate);while(offered.length>8)offered.shift().close();
+    try{frame.contentWindow.postMessage({kind:'PB-SCOPED-RELAY-1',nonce},localOrigin,[c.port2]);}catch{}}
+  function handshake(){if(stopped||link)return;offer();if(!retry)retry=setInterval.call(timers,offer,250);}
+  // A load of the loopback frame after the link exists means the frame navigated or reloaded and its relay ended: reset and handshake again instead of stopping.
+  function onFrameLoad(){if(stopped)return;if(link){link.close();link=null;ready=false;for(const p of pending.values()){p.cleanup();p.reject(Error('Relay restarted'));}pending.clear();armReady();
+      for(const s of streams.values()){s.readyState=0;s.emit('error');readyPromise.then(()=>{if(!stopped&&streams.has(s.id))post({id:s.id,op:'subscribe',path:s.path});});}}
+    handshake();}
   async function scopedFetch(input,options={}){
     const path=route(typeof input==='string'||input instanceof URL?input:input.url,parentOrigin,false);
     if(!path)return originalFetch.call(env,input,options);
@@ -130,18 +140,18 @@ export function installParentRelay({env = globalThis, frame, localOrigin, parent
     const body=method==='POST'?(options.body!==undefined?options.body:await input.clone().text()):undefined;
     if(method==='POST'&&(typeof body!=='string'||new TextEncoder().encode(body).length>6*1024*1024))throw Error('Relay body rejected');
     const id=++next,signal=options.signal||input?.signal;if(signal?.aborted)throw signal.reason||Error('Aborted');if(path==='/api/conformance/algorithms'&&method!=='GET'||path==='/api/conformance/roundtrips'&&method!=='POST')throw Error('Route method rejected');if(path==='/api/conformance/roundtrips'){const value=JSON.parse(body);if(!value||Array.isArray(value)||Object.keys(value).length!==1||typeof value.algorithm!=='string'||value.algorithm.length>128)throw Error('Route body rejected');}state.requests++;
-    return new Promise((resolve,reject)=>{const abort=()=>{pending.delete(id);channel.port1.postMessage({id,op:'close'});reject(signal.reason||Error('Aborted'));};
-      pending.set(id,{resolve,reject,cleanup:()=>signal?.removeEventListener('abort',abort)});signal?.addEventListener('abort',abort,{once:true});channel.port1.postMessage({id,op:'request',path,method,body});});
+    return new Promise((resolve,reject)=>{const abort=()=>{pending.delete(id);post({id,op:'close'});reject(signal.reason||Error('Aborted'));};
+      pending.set(id,{resolve,reject,cleanup:()=>signal?.removeEventListener('abort',abort)});signal?.addEventListener('abort',abort,{once:true});post({id,op:'request',path,method,body});});
   }
   class ScopedEventSource extends EventTarget {
-    constructor(url,options){super();const path=route(url,parentOrigin,true);if(!path)return new OriginalEventSource(url,options);active();this.url=new URL(url,parentOrigin).href;this.readyState=0;this.withCredentials=false;this.path=path;this.retryDelay=500;this.retryTimer=null;this.id=++next;streams.set(this.id,this);readyPromise.then(()=>{if(!stopped&&streams.has(this.id))channel.port1.postMessage({id:this.id,op:'subscribe',path});});}
+    constructor(url,options){super();const path=route(url,parentOrigin,true);if(!path)return new OriginalEventSource(url,options);active();this.url=new URL(url,parentOrigin).href;this.readyState=0;this.withCredentials=false;this.path=path;this.retryDelay=500;this.retryTimer=null;this.id=++next;streams.set(this.id,this);readyPromise.then(()=>{if(!stopped&&streams.has(this.id))post({id:this.id,op:'subscribe',path});});}
     emit(type,data){const event=data===undefined?new Event(type):new MessageEvent(type,{data,origin:parentOrigin});this.dispatchEvent(event);this['on'+type]?.call(this,event);}
-    reconnect(){if(stopped||!streams.has(this.id)||this.retryTimer)return;this.retryTimer=setTimeout(()=>{this.retryTimer=null;if(stopped||!streams.has(this.id))return;try{active();channel.port1.postMessage({id:this.id,op:'subscribe',path:this.path});}catch{this.close();}},this.retryDelay);this.retryDelay=Math.min(this.retryDelay*2,30000);}
-    close(){clearTimeout(this.retryTimer);this.retryTimer=null;if(this.readyState!==2)this.readyState=2;streams.delete(this.id);channel.port1.postMessage({id:this.id,op:'close'});}
+    reconnect(){if(stopped||!streams.has(this.id)||this.retryTimer)return;this.retryTimer=setTimeout(()=>{this.retryTimer=null;if(stopped||!streams.has(this.id))return;try{active();post({id:this.id,op:'subscribe',path:this.path});}catch{this.close();}},this.retryDelay);this.retryDelay=Math.min(this.retryDelay*2,30000);}
+    close(){clearTimeout(this.retryTimer);this.retryTimer=null;if(this.readyState!==2)this.readyState=2;streams.delete(this.id);post({id:this.id,op:'close'});}
   }
   Object.assign(ScopedEventSource,{CONNECTING:0,OPEN:1,CLOSED:2});
-  function stop(){if(stopped)return;stopped=true;resolveReady();for(const p of pending.values()){p.cleanup();p.reject(Error('Relay lifecycle ended'));}pending.clear();for(const s of streams.values())s.close();channel.port1.postMessage({id:++next,op:'shutdown'});channel.port1.close();if(env.fetch===scopedFetch)env.fetch=originalFetch;if(env.EventSource===ScopedEventSource)env.EventSource=OriginalEventSource;env.removeEventListener('pagehide',stop);frame.removeEventListener('load',stop);}
-  env.fetch=scopedFetch;env.EventSource=ScopedEventSource;env.addEventListener('pagehide',stop);frame.addEventListener('load',stop);
-  frame.contentWindow.postMessage({kind:'PB-SCOPED-RELAY-1',nonce},localOrigin,[channel.port2]);
-  return {stop,ready:readyPromise,status:()=>({...state,ready,stopped,pending:pending.size,streams:streams.size})};
+  function stop(){if(stopped)return;stopped=true;resolveReady();for(const p of pending.values()){p.cleanup();p.reject(Error('Relay lifecycle ended'));}pending.clear();for(const s of streams.values())s.close();post({id:++next,op:'shutdown'});clearInterval.call(timers,retry);retry=null;for(const o of offered.splice(0))o.close();link?.close();link=null;if(env.fetch===scopedFetch)env.fetch=originalFetch;if(env.EventSource===ScopedEventSource)env.EventSource=OriginalEventSource;env.removeEventListener('pagehide',stop);frame.removeEventListener('load',onFrameLoad);}
+  env.fetch=scopedFetch;env.EventSource=ScopedEventSource;env.addEventListener('pagehide',stop);frame.addEventListener('load',onFrameLoad);
+  handshake();
+  return {stop,get ready(){return readyPromise;},status:()=>({...state,ready,stopped,pending:pending.size,streams:streams.size})};
 }

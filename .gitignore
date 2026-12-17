@@ -28,3 +28,6 @@ reports/browser-qa/
 
 # Archived logs are evidence and stay trackable; ordinary logs stay ignored.
 !archive/**/*.log
+
+# ProofBundle server data (accounts, sessions, ledger), never committed
+server-data/

@@ -4490,6 +4490,275 @@ function mldsa_public_from_private(private_key, param_name = 'ML-DSA-44') {
 }
 
 return {mldsa_keygen,mldsa_sign,mldsa_verify,mldsa_public_from_private};})();
+pb_core["crypto/slh-dsa.mjs"]=(()=>{
+// crypto/slh-dsa.mjs — SLH-DSA-SHA2-128f, FIPS 205 (August 2024).
+// Installed 2026-11-01, replacing the earlier module (preserved byte-for-byte
+// as slh-dsa.pre-fips205-20261101.mjs, sha256 b00d7d0f…7f1), which was not
+// conformant: its SHA-256 length padding used >>> 32..56 (JS shift counts are
+// mod 32), plus an L-tree instead of T_len, WOTS chains under WOTS_PK, and no
+// per-step hash address. Evidence and tests:
+//   pb/work/2026-11-01_slhdsa-oracle-check_opus55-cc/
+//   pb/work/2026-11-01_crypto-conformance-sweep_opus55-cc/
+// This module: written line by line from the FIPS 205 text; keygen and
+// deterministic signatures byte-identical to @noble/post-quantum; keys and
+// signatures accepted by OpenSSL 3.5.7. Not NIST ACVP-validated.
+// Only import: ./sha256.mjs (from scratch). No WebCrypto, node:crypto or noble.
+// SLH-DSA-SHA2-128f, written line by line from FIPS 205 (August 2024) as
+// preserved at pb/work/bridge-verified-agents-20261013/reports/fips205-verification/
+// NIST.FIPS.205.txt. Each function names its algorithm. Pure JS; the only
+// import is the repo's from-scratch SHA-256. No WebCrypto, no node:crypto,
+// no noble. Randomness for hedged signing comes from crypto.getRandomValues.
+// Written for clarity and auditability, not speed.
+const {sha256}=pb_core["crypto/sha256.mjs"];
+
+// Table 2, SLH-DSA-SHA2-128f
+const n=16, h=66, d=22, hp=3, a=6, k=33, lgw=4, m=34;
+const w=1<<lgw, len1=2*n, len2=3, len=len1+len2;            // §5, text at line 1066
+const MD_BYTES=Math.ceil(k*a/8), TREE_BYTES=Math.ceil((h-h/d)/8), LEAF_BYTES=Math.ceil(h/(8*d)); // Alg 19 l.6-8
+const PK_BYTES=2*n, SK_BYTES=4*n, SIG_BYTES=(1+k*(1+a)+h+d*len)*n;  // Alg 20 l.1 -> 17088
+const WOTS_HASH=0, WOTS_PK=1, TREE=2, FORS_TREE=3, FORS_ROOTS=4, WOTS_PRF=5, FORS_PRF=6;
+
+// ---- byte helpers (§2.3 toInt / toByte) ----
+const cat=(...xs)=>{const o=new Uint8Array(xs.reduce((s,x)=>s+x.length,0));let p=0;for(const x of xs){o.set(x,p);p+=x.length;}return o;};
+const toByte=(x,L)=>{const b=new Uint8Array(L);let v=BigInt(x);for(let i=L-1;i>=0;i--){b[i]=Number(v&255n);v>>=8n;}return b;};
+const toInt=(X)=>{let v=0n;for(const b of X)v=(v<<8n)|BigInt(b);return v;};
+const eq=(x,y)=>{if(x.length!==y.length)return false;let r=0;for(let i=0;i<x.length;i++)r|=x[i]^y[i];return r===0;};
+
+// ---- compressed address ADRSc, 22 bytes (§11.2, Table 3) ----
+class ADRS{constructor(b){this.b=b?new Uint8Array(b):new Uint8Array(22);}
+ copy(){return new ADRS(this.b);}
+ setLayerAddress(l){this.b.set(toByte(l,1),0);}
+ setTreeAddress(t){this.b.set(toByte(t,8),1);}
+ setTypeAndClear(y){this.b[9]=y;this.b.fill(0,10,22);}
+ setKeyPairAddress(i){this.b.set(toByte(i,4),10);}
+ getKeyPairAddress(){return Number(toInt(this.b.subarray(10,14)));}
+ setChainAddress(i){this.b.set(toByte(i,4),14);}
+ setTreeHeight(i){this.b.set(toByte(i,4),14);}
+ setHashAddress(i){this.b.set(toByte(i,4),18);}
+ setTreeIndex(i){this.b.set(toByte(i,4),18);}
+ getTreeIndex(){return Number(toInt(this.b.subarray(18,22)));}}
+
+// ---- §11.2.1 hash instantiation (security category 1) ----
+const pad=new Uint8Array(64-n);
+const tweak=(pkSeed,adrs,X)=>sha256(cat(pkSeed,pad,adrs.b,X)).subarray(0,n);
+const F=tweak, H=tweak, T=tweak;
+const PRF=(pkSeed,skSeed,adrs)=>tweak(pkSeed,adrs,skSeed);
+function hmacSha256(key,msg){                               // FIPS 198-1, B = 64
+ let K=key.length>64?sha256(key):key;const k0=new Uint8Array(64);k0.set(K);
+ const ipad=k0.map(x=>x^0x36),opad=k0.map(x=>x^0x5c);
+ return sha256(cat(opad,sha256(cat(ipad,msg))));
+}
+const PRFmsg=(skPrf,optRand,M)=>hmacSha256(skPrf,cat(optRand,M)).subarray(0,n);
+function mgf1Sha256(seed,L){                                // RFC 8017 B.2.1
+ const out=new Uint8Array(L);let off=0;
+ for(let c=0;off<L;c++){const blk=sha256(cat(seed,toByte(c,4)));out.set(blk.subarray(0,Math.min(32,L-off)),off);off+=32;}
+ return out;
+}
+const Hmsg=(R,pkSeed,pkRoot,M)=>mgf1Sha256(cat(R,pkSeed,sha256(cat(R,pkSeed,pkRoot,M))),m);
+
+// ---- Alg 4 base_2b ----
+function base_2b(X,b,outLen){
+ let i=0,bits=0,total=0;const out=new Array(outLen);const mask=(1<<b)-1;
+ for(let o=0;o<outLen;o++){
+  while(bits<b){total=((total<<8)+X[i])&0xffffff;i++;bits+=8;}  // only the low bits+8 bits are ever needed
+  bits-=b;out[o]=(total>>>bits)&mask;
+ }
+ return out;
+}
+
+// ---- WOTS+ (Alg 5-8) ----
+function chain(X,i,s,pkSeed,adrs){let tmp=X;for(let j=i;j<i+s;j++){adrs.setHashAddress(j);tmp=F(pkSeed,adrs,tmp);}return tmp;}
+function wots_pkGen(skSeed,pkSeed,adrs){
+ const skADRS=adrs.copy();skADRS.setTypeAndClear(WOTS_PRF);skADRS.setKeyPairAddress(adrs.getKeyPairAddress());
+ const tmp=[];
+ for(let i=0;i<len;i++){skADRS.setChainAddress(i);const sk=PRF(pkSeed,skSeed,skADRS);adrs.setChainAddress(i);tmp.push(chain(sk,0,w-1,pkSeed,adrs));}
+ const pkADRS=adrs.copy();pkADRS.setTypeAndClear(WOTS_PK);pkADRS.setKeyPairAddress(adrs.getKeyPairAddress());
+ return T(pkSeed,pkADRS,cat(...tmp));
+}
+function wotsDigits(M){
+ const msg=base_2b(M,lgw,len1);let csum=0;
+ for(let i=0;i<len1;i++)csum+=w-1-msg[i];
+ csum<<=((8-((len2*lgw)%8))%8);
+ return msg.concat(base_2b(toByte(csum,Math.ceil(len2*lgw/8)),lgw,len2));
+}
+function wots_sign(M,skSeed,pkSeed,adrs){
+ const msg=wotsDigits(M);
+ const skADRS=adrs.copy();skADRS.setTypeAndClear(WOTS_PRF);skADRS.setKeyPairAddress(adrs.getKeyPairAddress());
+ const sig=[];
+ for(let i=0;i<len;i++){skADRS.setChainAddress(i);const sk=PRF(pkSeed,skSeed,skADRS);adrs.setChainAddress(i);sig.push(chain(sk,0,msg[i],pkSeed,adrs));}
+ return cat(...sig);
+}
+function wots_pkFromSig(sig,M,pkSeed,adrs){
+ const msg=wotsDigits(M);const tmp=[];
+ for(let i=0;i<len;i++){adrs.setChainAddress(i);tmp.push(chain(sig.subarray(i*n,(i+1)*n),msg[i],w-1-msg[i],pkSeed,adrs));}
+ const pkADRS=adrs.copy();pkADRS.setTypeAndClear(WOTS_PK);pkADRS.setKeyPairAddress(adrs.getKeyPairAddress());
+ return T(pkSeed,pkADRS,cat(...tmp));
+}
+
+// ---- XMSS (Alg 9-11) ----
+function xmss_node(skSeed,i,z,pkSeed,adrs){
+ if(z===0){adrs.setTypeAndClear(WOTS_HASH);adrs.setKeyPairAddress(i);return wots_pkGen(skSeed,pkSeed,adrs);}
+ const l=xmss_node(skSeed,2*i,z-1,pkSeed,adrs),r=xmss_node(skSeed,2*i+1,z-1,pkSeed,adrs);
+ adrs.setTypeAndClear(TREE);adrs.setTreeHeight(z);adrs.setTreeIndex(i);
+ return H(pkSeed,adrs,cat(l,r));
+}
+function xmss_sign(M,skSeed,idx,pkSeed,adrs){
+ const auth=[];
+ for(let j=0;j<hp;j++){const kk=Math.floor(idx/2**j)^1;auth.push(xmss_node(skSeed,kk,j,pkSeed,adrs));}
+ adrs.setTypeAndClear(WOTS_HASH);adrs.setKeyPairAddress(idx);
+ return cat(wots_sign(M,skSeed,pkSeed,adrs),...auth);
+}
+function xmss_pkFromSig(idx,sigX,M,pkSeed,adrs){
+ adrs.setTypeAndClear(WOTS_HASH);adrs.setKeyPairAddress(idx);
+ const sig=sigX.subarray(0,len*n),auth=sigX.subarray(len*n,(len+hp)*n);
+ let node=wots_pkFromSig(sig,M,pkSeed,adrs);
+ adrs.setTypeAndClear(TREE);adrs.setTreeIndex(idx);
+ for(let kk=0;kk<hp;kk++){
+  adrs.setTreeHeight(kk+1);const A=auth.subarray(kk*n,(kk+1)*n);
+  if(Math.floor(idx/2**kk)%2===0){adrs.setTreeIndex(adrs.getTreeIndex()/2);node=H(pkSeed,adrs,cat(node,A));}
+  else{adrs.setTreeIndex((adrs.getTreeIndex()-1)/2);node=H(pkSeed,adrs,cat(A,node));}
+ }
+ return node;
+}
+
+// ---- Hypertree (Alg 12-13). idx_tree is a BigInt (up to 63 bits). ----
+const XMSS_BYTES=(hp+len)*n;
+function ht_sign(M,skSeed,pkSeed,idxTree,idxLeaf){
+ const adrs=new ADRS();adrs.setTreeAddress(idxTree);
+ let sigTmp=xmss_sign(M,skSeed,idxLeaf,pkSeed,adrs);const out=[sigTmp];
+ let root=xmss_pkFromSig(idxLeaf,sigTmp,M,pkSeed,adrs);
+ for(let j=1;j<d;j++){
+  idxLeaf=Number(idxTree&BigInt(2**hp-1));idxTree>>=BigInt(hp);
+  adrs.setLayerAddress(j);adrs.setTreeAddress(idxTree);
+  sigTmp=xmss_sign(root,skSeed,idxLeaf,pkSeed,adrs);out.push(sigTmp);
+  if(j<d-1)root=xmss_pkFromSig(idxLeaf,sigTmp,root,pkSeed,adrs);
+ }
+ return cat(...out);
+}
+function ht_verify(M,sigHT,pkSeed,idxTree,idxLeaf,pkRoot){
+ const adrs=new ADRS();adrs.setTreeAddress(idxTree);
+ let node=xmss_pkFromSig(idxLeaf,sigHT.subarray(0,XMSS_BYTES),M,pkSeed,adrs);
+ for(let j=1;j<d;j++){
+  idxLeaf=Number(idxTree&BigInt(2**hp-1));idxTree>>=BigInt(hp);
+  adrs.setLayerAddress(j);adrs.setTreeAddress(idxTree);
+  node=xmss_pkFromSig(idxLeaf,sigHT.subarray(j*XMSS_BYTES,(j+1)*XMSS_BYTES),node,pkSeed,adrs);
+ }
+ return eq(node,pkRoot);
+}
+
+// ---- FORS (Alg 14-17) ----
+function fors_skGen(skSeed,pkSeed,adrs,idx){
+ const skADRS=adrs.copy();skADRS.setTypeAndClear(FORS_PRF);skADRS.setKeyPairAddress(adrs.getKeyPairAddress());skADRS.setTreeIndex(idx);
+ return PRF(pkSeed,skSeed,skADRS);
+}
+function fors_node(skSeed,i,z,pkSeed,adrs){
+ if(z===0){const sk=fors_skGen(skSeed,pkSeed,adrs,i);adrs.setTreeHeight(0);adrs.setTreeIndex(i);return F(pkSeed,adrs,sk);}
+ const l=fors_node(skSeed,2*i,z-1,pkSeed,adrs),r=fors_node(skSeed,2*i+1,z-1,pkSeed,adrs);
+ adrs.setTreeHeight(z);adrs.setTreeIndex(i);return H(pkSeed,adrs,cat(l,r));
+}
+function fors_sign(md,skSeed,pkSeed,adrs){
+ const ind=base_2b(md,a,k);const out=[];
+ for(let i=0;i<k;i++){
+  out.push(fors_skGen(skSeed,pkSeed,adrs,i*2**a+ind[i]));
+  for(let j=0;j<a;j++){const s=Math.floor(ind[i]/2**j)^1;out.push(fors_node(skSeed,i*2**(a-j)+s,j,pkSeed,adrs));}
+ }
+ return cat(...out);
+}
+function fors_pkFromSig(sigF,md,pkSeed,adrs){
+ const ind=base_2b(md,a,k);const roots=[];
+ for(let i=0;i<k;i++){
+  const base=i*(a+1)*n,sk=sigF.subarray(base,base+n),auth=sigF.subarray(base+n,base+(a+1)*n);
+  adrs.setTreeHeight(0);adrs.setTreeIndex(i*2**a+ind[i]);let node=F(pkSeed,adrs,sk);
+  for(let j=0;j<a;j++){
+   adrs.setTreeHeight(j+1);const A=auth.subarray(j*n,(j+1)*n);
+   if(Math.floor(ind[i]/2**j)%2===0){adrs.setTreeIndex(adrs.getTreeIndex()/2);node=H(pkSeed,adrs,cat(node,A));}
+   else{adrs.setTreeIndex((adrs.getTreeIndex()-1)/2);node=H(pkSeed,adrs,cat(A,node));}
+  }
+  roots.push(node);
+ }
+ const pkADRS=adrs.copy();pkADRS.setTypeAndClear(FORS_ROOTS);pkADRS.setKeyPairAddress(adrs.getKeyPairAddress());
+ return T(pkSeed,pkADRS,cat(...roots));
+}
+
+// ---- Alg 18-20: internal key generation, signing, verification ----
+function splitDigest(digest){
+ const md=digest.subarray(0,MD_BYTES);
+ const idxTree=toInt(digest.subarray(MD_BYTES,MD_BYTES+TREE_BYTES))&((1n<<BigInt(h-h/d))-1n);
+ const idxLeaf=Number(toInt(digest.subarray(MD_BYTES+TREE_BYTES,MD_BYTES+TREE_BYTES+LEAF_BYTES))&BigInt(2**(h/d)-1));
+ return {md,idxTree,idxLeaf};
+}
+function keygen_internal(skSeed,skPrf,pkSeed){
+ const adrs=new ADRS();adrs.setLayerAddress(d-1);
+ const pkRoot=xmss_node(skSeed,0,hp,pkSeed,adrs);
+ return {secretKey:cat(skSeed,skPrf,pkSeed,pkRoot),publicKey:cat(pkSeed,pkRoot)};
+}
+function sign_internal(M,SK,addrnd=null){
+ const skSeed=SK.subarray(0,n),skPrf=SK.subarray(n,2*n),pkSeed=SK.subarray(2*n,3*n),pkRoot=SK.subarray(3*n,4*n);
+ const optRand=addrnd??pkSeed;                                // Alg 19 l.2: deterministic variant uses PK.seed
+ const R=PRFmsg(skPrf,optRand,M);
+ const {md,idxTree,idxLeaf}=splitDigest(Hmsg(R,pkSeed,pkRoot,M));
+ const adrs=new ADRS();adrs.setTreeAddress(idxTree);adrs.setTypeAndClear(FORS_TREE);adrs.setKeyPairAddress(idxLeaf);
+ const sigF=fors_sign(md,skSeed,pkSeed,adrs);
+ const pkF=fors_pkFromSig(sigF,md,pkSeed,adrs);
+ return cat(R,sigF,ht_sign(pkF,skSeed,pkSeed,idxTree,idxLeaf));
+}
+function verify_internal(M,SIG,PK){
+ if(SIG.length!==SIG_BYTES||PK.length!==PK_BYTES)return false;
+ const pkSeed=PK.subarray(0,n),pkRoot=PK.subarray(n,2*n);
+ const R=SIG.subarray(0,n),sigF=SIG.subarray(n,(1+k*(1+a))*n),sigHT=SIG.subarray((1+k*(1+a))*n);
+ const {md,idxTree,idxLeaf}=splitDigest(Hmsg(R,pkSeed,pkRoot,M));
+ const adrs=new ADRS();adrs.setTreeAddress(idxTree);adrs.setTypeAndClear(FORS_TREE);adrs.setKeyPairAddress(idxLeaf);
+ const pkF=fors_pkFromSig(sigF,md,pkSeed,adrs);
+ return ht_verify(pkF,sigHT,pkSeed,idxTree,idxLeaf,pkRoot);
+}
+
+// ---- Alg 21, 22, 24: external (pure) interface ----
+function keygen(seed48){
+ if(!(seed48 instanceof Uint8Array)||seed48.length!==3*n)throw new TypeError('seed must be 48 bytes: SK.seed||SK.prf||PK.seed');
+ return keygen_internal(seed48.subarray(0,n),seed48.subarray(n,2*n),seed48.subarray(2*n,3*n));
+}
+function mPrime(M,ctx){if(ctx.length>255)throw new RangeError('context longer than 255 bytes');return cat(toByte(0,1),toByte(ctx.length,1),ctx,M);}
+function signFips(M,SK,{ctx=new Uint8Array(0),deterministic=false}={}){
+ let addrnd=null;
+ if(!deterministic){addrnd=new Uint8Array(n);globalThis.crypto.getRandomValues(addrnd);}
+ return sign_internal(mPrime(M,ctx),SK,addrnd);
+}
+function verifyFips(SIG,M,PK,{ctx=new Uint8Array(0)}={}){
+ if(ctx.length>255)return false;
+ return verify_internal(mPrime(M,ctx),SIG,PK);
+}
+const params={name:'SLH-DSA-SHA2-128f',n,h,d,hp,a,k,lgw,m,len,PK_BYTES,SK_BYTES,SIG_BYTES};
+
+// ---- Compatibility layer for existing callers (crypto/t_slh_dsa.mjs) ----
+// keyPairFromSeed: a 48-byte seed is FIPS 205 SK.seed||SK.prf||PK.seed.
+// A 32-byte seed is expanded with the earlier module's documented rule
+// (h1 = SHA-256(seed), h2 = SHA-256(h1||seed); SK.seed=h1[0:16],
+// SK.prf=h1[16:32], PK.seed=h2[0:16]). That expansion is NOT part of FIPS 205.
+const enc=new TextEncoder();
+function keyPairFromSeed(seed){
+ if(!(seed instanceof Uint8Array))throw new TypeError('keyPairFromSeed: seed must be Uint8Array');
+ let s48;
+ if(seed.length===48)s48=seed;
+ else if(seed.length===32){const h1=sha256(seed),h2=sha256(cat(h1.subarray(0,16),seed));s48=cat(h1.subarray(0,32),h2.subarray(0,16));}
+ else throw new TypeError('keyPairFromSeed: seed must be 32 or 48 bytes');
+ const k=keygen(s48);return {publicKey:k.publicKey,privateKey:k.secretKey};
+}
+// sign / verify: FIPS 205 pure SLH-DSA (Alg 22 / 24), empty context.
+// sign defaults to the deterministic variant (opt_rand = PK.seed), which is
+// valid FIPS 205 and keeps signatures reproducible; pass {deterministic:false}
+// for the hedged variant.
+function sign(message,privateKey,opts={}){
+ if(typeof message==='string')message=enc.encode(message);
+ if(!(message instanceof Uint8Array))throw new TypeError('sign: message must be Uint8Array or string');
+ if(!(privateKey instanceof Uint8Array)||privateKey.length!==SK_BYTES)throw new TypeError('sign: privateKey must be 64 bytes');
+ return signFips(message,privateKey,{deterministic:true,...opts});
+}
+function verify(signature,message,publicKey,opts={}){
+ if(typeof message==='string')message=enc.encode(message);
+ if(!(signature instanceof Uint8Array)||!(publicKey instanceof Uint8Array)||!(message instanceof Uint8Array))return false;
+ try{return verifyFips(signature,message,publicKey,opts);}catch{return false;}
+}
+return {keygen,sign_fips:signFips,verify_fips:verifyFips,sign,verify,params};})();
 pb_core["crypto/x25519.mjs"]=(()=>{
 // X25519 - Elliptic Curve Diffie-Hellman on Curve25519
 // Pure JS implementation of the X25519 function (RFC 7748).
@@ -5884,6 +6153,153 @@ window.pb_core=pb_core;
 :root{--text2:#91a8bd}body{font-size:14px;line-height:1.5}button,input,select,textarea{font:inherit}button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}*{scrollbar-width:thin;scrollbar-color:var(--border2) transparent}::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-thumb{background:var(--border2);border-radius:9px;border:2px solid var(--bg1)}.sb-nav button{min-height:36px;line-height:1.25;padding:9px 12px}.topbar{min-height:58px}.tab-panel{max-width:1440px;padding:28px 32px 48px;margin-inline:auto;width:100%;min-width:0}.tab-panel>p{max-width:88ch}.card{padding:20px;border-color:var(--border);box-shadow:0 6px 20px #00000014}.card-title{line-height:1.45;flex-wrap:wrap;margin-bottom:10px}.card-title>.btn{margin-left:auto}.card-desc{font-size:14px;line-height:1.65}.label,.trace-label{font-size:11px;letter-spacing:.075em}select{max-width:100%;min-height:36px;background:var(--bg2);color:var(--text0);border:1px solid var(--border2);border-radius:6px;padding:6px 10px}input[type=file]{max-width:100%;font-size:13px}input::file-selector-button{background:var(--bg2);color:var(--text0);border:1px solid var(--border2);border-radius:5px;padding:7px 10px;margin-right:10px}textarea,input[type=text],input[type=number]{font-size:13px;line-height:1.55;background:var(--bg1)}.btn{min-height:36px}.btn-sm{min-height:30px}.mini-table{width:100%;border-collapse:collapse;font-size:12px}.mini-table th{text-align:left;background:var(--bg2);color:var(--text1);padding:10px 12px;position:sticky;top:0}.mini-table td{padding:11px 12px;vertical-align:top;border-bottom:1px solid var(--border)}.mini-table tr:hover td{background:var(--bg2)}#ledger-store,#ledger-chain{overflow:auto;max-width:100%}#ledger-store .mini-table{min-width:760px}#ledger-chain .mini-table{min-width:680px}pre,.code-block{font-size:12px;line-height:1.65;max-width:100%;overflow:auto;tab-size:2}details{min-width:0}summary{cursor:pointer;color:var(--text1);padding:7px 0}details>pre{padding:12px;border:1px solid var(--border);border-radius:6px;background:var(--bg0);max-height:420px}.trace-step{padding:12px 14px;gap:16px}.trace-step-title{font-size:13px;line-height:1.5}.trace-step-body{line-height:1.6;overflow-wrap:anywhere}.trace-step-right{flex-shrink:0}.notice-body{line-height:1.65}#showcase-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}#showcase-list>.card{margin:0;min-width:0}#showcase-list .card-title{align-items:start}#showcase-list .trace-step{flex-wrap:wrap}#showcase-list .trace-step>div:first-child{min-width:0;flex:1 1 200px}#showcase-list .trace-step-right{margin-left:auto}.pb-readable-message{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;font-family:var(--font-ui)}
 @media(max-width:1100px){#showcase-list{grid-template-columns:1fr}.tab-panel{padding:24px}.topbar-meta{max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}@media(max-width:700px){.tab-panel{padding:18px 14px}.card{padding:16px}.card-title{font-size:15px}.topbar{padding:0 16px}.topbar-meta{display:none}.trace-step-right{flex-wrap:wrap}.registry-pulse{grid-template-columns:1fr 1fr}}
 </style>
+<style id="pb-site-overhaul-2026-12-17">
+/* 2026-12-17 site overhaul. One coherent layer over the accumulated style blocks: tokens, type scale, surfaces,
+   controls and the panels people land on. Rules are prefixed with `body` so they hold over the earlier blocks
+   that sit later in the document. Removes nothing from the markup or the scripts. */
+:root{
+  --bg0:#0a0e13;--bg1:#10161d;--bg2:#161e28;--bg3:#1d2733;
+  --border:#232e3b;--border2:#33414f;
+  --text0:#e9eef4;--text1:#b4c0cd;--text2:#8696a8;
+  --blue:#5ea8ff;--blue2:#3d8bf0;--cyan:#3fd3c1;--green:#43c17f;--red:#ff6f6f;--orange:#e5a64a;--yellow:#e5c04a;--purple:#ad8cfa;
+  --accent:#5ea8ff;--accent-ink:#06111f;--accent-soft:rgba(94,168,255,.12);--accent-line:rgba(94,168,255,.38);
+  --ok-soft:rgba(67,193,127,.12);--ok-line:rgba(67,193,127,.38);
+  --shadow-1:0 1px 2px rgba(0,0,0,.28);--shadow-2:0 1px 2px rgba(0,0,0,.24),0 12px 32px -14px rgba(0,0,0,.55);
+  --font-ui:'Inter var','Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+  --font-mono:'JetBrains Mono','SF Mono',ui-monospace,Menlo,Consolas,monospace;
+  --radius:12px;--radius-sm:8px;
+}
+:root[data-theme="light"]{
+  --bg0:#f4f6f9;--bg1:#ffffff;--bg2:#eef2f6;--bg3:#e4eaf0;
+  --border:#dbe1e8;--border2:#c3ccd7;
+  --text0:#101828;--text1:#3d4859;--text2:#667085;
+  --blue:#1e6fe0;--blue2:#155cc0;--cyan:#0f8a7e;--green:#18794e;--red:#c8262d;--orange:#9a5b00;--yellow:#8a6a00;--purple:#6e4bd8;
+  --accent:#1e6fe0;--accent-ink:#ffffff;--accent-soft:rgba(30,111,224,.08);--accent-line:rgba(30,111,224,.32);
+  --ok-soft:rgba(24,121,78,.08);--ok-line:rgba(24,121,78,.3);
+  --shadow-1:0 1px 2px rgba(16,24,40,.06);--shadow-2:0 1px 2px rgba(16,24,40,.05),0 10px 28px -16px rgba(16,24,40,.22);
+}
+html body{font-family:var(--font-ui);font-size:14.5px;line-height:1.55;color:var(--text0);background:var(--bg0);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;font-feature-settings:"cv11","ss01"}
+body .mono,body code,body pre,body .predicate-code{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+body ::selection{background:var(--accent-line)}
+
+/* sidebar */
+body #sidebar{width:252px;background:var(--bg1);border-right:1px solid var(--border)}
+body .sb-brand{padding:20px 18px 18px;border-bottom:1px solid var(--border)}
+body .sb-brand::before{display:none}
+body .logo{font-size:16px;font-weight:700;letter-spacing:-.015em;display:flex;align-items:center;gap:8px}
+body .logo .mark{display:inline-grid;place-items:center;width:26px;height:26px;margin:0;border-radius:7px;background:linear-gradient(140deg,var(--cyan),var(--blue));color:var(--accent-ink);font-size:13px}
+body .version-badge{border-radius:999px;padding:2px 9px;background:var(--bg2);border-color:var(--border)}
+body .sb-nav{padding:12px 10px}
+body .sb-group-label{padding:18px 12px 6px;font-size:10.5px;letter-spacing:.12em;color:var(--text2)}
+body .sb-nav button{min-height:36px;padding:8px 12px;border-radius:8px;font-size:13.5px;font-weight:500;color:var(--text1);gap:12px}
+body .sb-nav button:hover{background:var(--bg2);color:var(--text0)}
+body .sb-nav button.active{background:var(--accent-soft);color:var(--text0);font-weight:600;box-shadow:inset 3px 0 0 var(--accent)}
+body .sb-nav button.active .sb-ico{color:var(--accent)}
+body .sb-ico{width:16px;font-size:13px}
+body .sb-foot{padding:14px;border-top:1px solid var(--border)}
+
+/* top bar and panels */
+body .topbar{min-height:60px;padding:0 32px;background:color-mix(in srgb,var(--bg1) 86%,transparent);backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid var(--border);gap:16px}
+body .topbar-title{font-size:15.5px;font-weight:650;letter-spacing:-.01em}
+body .topbar-meta{color:var(--text2)}
+body main{background:var(--bg0)}
+body .tab-panel{max-width:1280px;padding:36px 40px 64px;margin-inline:auto}
+body .tab-panel>h2,body .tab-panel h2{font-size:27px;font-weight:720;letter-spacing:-.022em;line-height:1.2;margin-bottom:10px;color:var(--text0)}
+body .tab-panel>p{font-size:15px;color:var(--text1);max-width:78ch;margin-bottom:22px;line-height:1.65}
+body h3{font-size:15px;font-weight:650;letter-spacing:-.005em;margin-bottom:8px}
+body .eyebrow{display:inline-block;font-size:11px;font-weight:650;letter-spacing:.13em;text-transform:uppercase;color:var(--accent);margin-bottom:8px}
+
+/* surfaces */
+body .card{background:var(--bg1);border:1px solid var(--border);border-radius:var(--radius);padding:22px 24px;margin-bottom:18px;box-shadow:var(--shadow-2)}
+body .card-title{font-size:16px;font-weight:650;color:var(--text0);gap:12px;margin-bottom:10px}
+body .card-desc{color:var(--text1);font-size:14px;line-height:1.65}
+body .notice{background:var(--bg2);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:var(--radius-sm);padding:14px 16px;margin-bottom:18px;color:var(--text1)}
+body .notice-title{font-weight:650;color:var(--text0);margin-bottom:4px}
+body details>summary{cursor:pointer}
+body hr{border:0;border-top:1px solid var(--border);margin:18px 0}
+body pre{background:var(--bg0);border:1px solid var(--border);border-radius:var(--radius-sm);padding:14px;font-size:12.5px;line-height:1.6;overflow:auto}
+
+/* controls */
+body .btn{min-height:38px;padding:8px 16px;border-radius:9px;font-size:13.5px;font-weight:600;letter-spacing:-.003em;transition:background .14s,border-color .14s,color .14s,box-shadow .14s,transform .06s}
+body .btn-sm{min-height:31px;padding:5px 12px;font-size:12.5px;border-radius:8px}
+body .btn-primary{background:var(--accent);color:var(--accent-ink);border:1px solid transparent;box-shadow:var(--shadow-1)}
+body .btn-primary:hover{opacity:1;background:var(--blue2)}
+body .btn-secondary{background:var(--bg2);color:var(--text0);border:1px solid var(--border2)}
+body .btn-secondary:hover{background:var(--bg3);border-color:var(--accent-line)}
+body .btn-ghost{color:var(--accent);border-color:var(--border2)}
+body .btn:disabled{opacity:.55;cursor:not-allowed}
+body .btn-row{gap:10px;margin-bottom:16px}
+body button:focus-visible,body a:focus-visible,body summary:focus-visible,body input:focus-visible,body textarea:focus-visible,body select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+body .label{font-size:11.5px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--text2);margin-bottom:6px}
+body textarea,body input[type=text],body input[type=number],body input[type=password],body input[type=search],body select{background:var(--bg0);color:var(--text0);border:1px solid var(--border2);border-radius:9px;padding:9px 12px;font-size:13.5px;line-height:1.5;transition:border-color .14s,box-shadow .14s}
+body textarea:focus,body input:focus,body select:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);outline:none}
+body textarea{font-family:var(--font-mono);font-size:12.5px}
+body .badge{border-radius:999px;padding:3px 10px;font-size:11px;font-weight:650;letter-spacing:.02em}
+
+/* tables */
+body .mini-table,body table{border-collapse:collapse;width:100%}
+body .mini-table th,body .bw-ledger-table th{background:var(--bg2);color:var(--text2);font-size:11px;font-weight:650;letter-spacing:.07em;text-transform:uppercase;padding:10px 12px;border-bottom:1px solid var(--border)}
+body .mini-table td{padding:10px 12px;border-bottom:1px solid var(--border);vertical-align:top}
+body .mini-table tbody tr:hover{background:var(--bg2)}
+
+/* modal */
+body .modal-overlay{background:rgba(4,8,14,.62);backdrop-filter:blur(6px)}
+body .modal{background:var(--bg1);border:1px solid var(--border);border-radius:16px;box-shadow:0 30px 80px -20px rgba(0,0,0,.6);padding:28px}
+
+/* profiles */
+body .domain-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+body .domain-btn{border-radius:var(--radius);padding:16px 18px;background:var(--bg1);border:1px solid var(--border);box-shadow:var(--shadow-1);font-weight:600;color:var(--text0)}
+body .domain-btn:hover,body .domain-btn.active{border-color:var(--accent-line);background:var(--accent-soft)}
+body .domain-detail-title{font-size:21px;font-weight:720;color:var(--text0);letter-spacing:-.015em}
+body .predicate-card{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:8px}
+body .profile-result{border:1px solid var(--border);border-radius:var(--radius);background:var(--bg1);overflow:hidden}
+body .profile-result-head{padding:14px 18px;font-size:15px;font-weight:650;color:var(--text0);border-bottom:1px solid var(--border)}
+body .profile-result-delivered .profile-result-head{background:var(--ok-soft);border-bottom-color:var(--ok-line)}
+body .profile-result-partial .profile-result-head{background:var(--accent-soft);border-bottom-color:var(--accent-line)}
+body .profile-req-list{list-style:none;margin:0;padding:6px 0}
+body .profile-req{display:flex;gap:12px;padding:10px 18px;align-items:flex-start}
+body .profile-req+.profile-req{border-top:1px solid var(--border)}
+body .profile-req b{display:block;font-weight:550;color:var(--text0);line-height:1.45}
+body .profile-req small{display:block;color:var(--text2);font-size:12.5px;margin-top:2px}
+body .profile-req-mark{flex:0 0 22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;border:1px solid var(--border2);color:var(--text2)}
+body .profile-req-met .profile-req-mark{background:var(--ok-soft);border-color:var(--ok-line);color:var(--green)}
+body .profile-req-awaiting .profile-req-mark,body .profile-req-open .profile-req-mark{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent)}
+body .profile-result-foot{padding:10px 18px;border-top:1px solid var(--border);font-size:11.5px;color:var(--text2);background:var(--bg2)}
+
+/* showcase */
+body #showcase-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:16px;align-items:start}
+body #showcase-list .card{margin:0}
+body .showcase-delivered{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;padding:12px 14px;margin-bottom:14px;border-radius:10px;background:var(--ok-soft);border:1px solid var(--ok-line)}
+body .showcase-delivered b{color:var(--green)}
+body .showcase-delivered span{color:var(--text1);font-size:13px}
+body .trace-label{font-size:11px;font-weight:650;letter-spacing:.1em;text-transform:uppercase;color:var(--text2);margin:6px 0 10px}
+body .trace-step{background:var(--bg2);border:1px solid var(--border);border-left-width:3px;border-radius:9px;padding:11px 14px;margin-bottom:8px;font-size:13px}
+body .trace-step-right{gap:6px}
+body .showcase-designed{white-space:nowrap}
+
+/* agents */
+body .agent-portal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:18px;align-items:start}
+body .agent-portal-grid .card{margin:0}
+body .agent-portal-grid .agent-wide{grid-column:1/-1}
+body .agent-check{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;font-size:13px}
+body .agent-check input{width:auto}
+body .agent-step{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--accent-soft);border:1px solid var(--accent-line);color:var(--accent);font-size:12px;font-weight:700;margin-right:10px}
+body .agent-form{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+body .agent-form label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600;color:var(--text2)}
+body .agent-form .full{grid-column:1/-1}
+body .agent-keycard{border:1px solid var(--ok-line);background:var(--ok-soft);border-radius:10px;padding:14px 16px;margin-top:14px}
+body .agent-keycard dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0}
+body .agent-keycard dt{font-size:11.5px;font-weight:650;color:var(--text2);text-transform:uppercase;letter-spacing:.06em}
+body .agent-keycard dd{margin:0;font-family:var(--font-mono);font-size:12.5px;overflow-wrap:anywhere;color:var(--text0)}
+body .agent-status{font-size:13px;color:var(--text1);margin-top:10px;overflow-wrap:anywhere}
+body .agent-ots{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+body .agent-token{width:100%;min-height:88px}
+body .agent-log td{font-size:12.5px}
+body .agent-log td.mono{font-size:11.5px;overflow-wrap:anywhere;max-width:280px}
+body .agent-api{margin-top:6px}
+@media(max-width:900px){body .agent-form{grid-template-columns:1fr}body #showcase-list{grid-template-columns:1fr}}
+@media(max-width:700px){body .tab-panel{padding:22px 16px 48px}body .topbar{padding:0 16px}body .card{padding:18px}}
+</style>
 </head>
 <body>
 <noscript><div style="position:sticky;top:0;z-index:2147483647;margin:0;padding:14px 16px;background:#b3261e;color:#fff;font:600 15px/1.45 system-ui,-apple-system,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.35)">
@@ -5902,6 +6318,7 @@ Open ProofBundle from a web address in Safari instead.
     <button class="sb-adv-only" data-title="ProofBundle workbench" onclick="switch_tab('aletheia',this);aletheia.refresh()"><span class="sb-ico">◉</span><span>ProofBundle</span></button>
     <button class="active" data-title="Seal a file" onclick="switch_tab('home',this)"><span class="sb-ico">✦</span><span>Seal</span></button>
     <button data-title="Verify" onclick="switch_tab('verify',this)"><span class="sb-ico">✓</span><span>Verify</span></button>
+    <button data-title="Agents" data-heading="Agent keys and attested actions" title="Get agent keys, run attested actions, handshake with other agents" onclick="switch_tab('agents',this);pb_agent_portal.wire();pb_agent_portal.render()"><span class="sb-ico">⬢</span><span>Agents</span></button>
     <button class="sb-adv-only" data-title="Compliance profiles" onclick="switch_tab('domains',this)"><span class="sb-ico">◈</span><span>Profiles</span></button>
     <button data-title="EU AI Act" data-heading="EU AI Act evidence and verification" title="AI Act basis, evidence records, Article 50(2) marking, issuer certificate checks" onclick="switch_tab('euaia',this)"><span class="sb-ico">§</span><span>EU AI Act</span></button>
     <button data-title="Artifact library" onclick="switch_tab('library',this); render_library()"><span class="sb-ico">▣</span><span>Library</span></button>
@@ -6245,6 +6662,103 @@ Open ProofBundle from a web address in Safari instead.
 <!-- ══════════════════════════════════════════════════════════════ -->
 <!-- VERIFY TAB                                                     -->
 <!-- ══════════════════════════════════════════════════════════════ -->
+<!-- 2026-12-17 Agent portal: any agent gets its own keys here, runs attested actions, checkpoints them, and handshakes with other agents through ProofBundle. -->
+<div class="tab-panel" id="panel-agents">
+  <div class="panel-head">
+    <h2>Agents</h2>
+    <p class="panel-lede">Any agent that opens proofbundle.org (Claude, Claude Code, Codex, Kimi, or any browser agent) creates its own keys here, runs actions from this page, and handshakes and talks with other agents through ProofBundle. Every step is signed and chained. At each checkpoint the chain is covered by an SLH-DSA signature and an ML-DSA-65 plus Ed25519 dual signature, hashed with SHA-256, SHA3-384 and BLAKE3, rolled into a Merkle root, and that root is sent to OpenTimestamps. Messages between agents are sealed with ML-KEM-768. Private keys never leave this browser; the public key record can be published and looked up by anyone.</p>
+  </div>
+  <div class="agent-portal-grid">
+    <section class="card">
+      <h3><span class="agent-step">1</span>Get agent keys</h3>
+      <div class="agent-form">
+        <label>Agent identifier<input id="ap-agent-id" class="input" placeholder="claude-code" autocomplete="off" spellcheck="false"></label>
+        <label>Session identifier<input id="ap-session-id" class="input" placeholder="2026-12-17-a" autocomplete="off" spellcheck="false"></label>
+        <label>Model (optional)<input id="ap-model" class="input" placeholder="model name" autocomplete="off"></label>
+        <label>Provider (optional)<input id="ap-provider" class="input" placeholder="provider" autocomplete="off"></label>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" id="ap-keys" type="button">Create or open keys</button>
+        <button class="btn btn-secondary" id="ap-publish" type="button">Publish key record</button>
+      </div>
+      <p class="agent-status" id="ap-keys-status" role="status">The same two identifiers always open the same keys in this browser. Creating keys makes Ed25519, ML-DSA-65, SLH-DSA and ML-KEM-768 keys, signs the public key record with all three signature schemes, and timestamps the first checkpoint.</p>
+      <div id="ap-keycard"></div>
+    </section>
+    <section class="card">
+      <h3><span class="agent-step">2</span>Run an attested action</h3>
+      <div class="agent-form">
+        <label class="full">Agent<select id="ap-agent" class="input"></select></label>
+        <label>Action<select id="ap-action" class="input">
+          <option value="note">Record a note</option>
+          <option value="hash-text">Hash text (SHA-256, SHA3-384, BLAKE3)</option>
+          <option value="verify-bundle">Verify a ProofBundle record</option>
+          <option value="custom">Declare a custom action</option>
+        </select></label>
+        <label id="ap-custom-row" hidden>Custom action name<input id="ap-custom" class="input" placeholder="deploy.preview" autocomplete="off" spellcheck="false"></label>
+        <label class="full">Input (text or JSON)<textarea id="ap-input" class="input mono" rows="5" placeholder="What the action works on"></textarea></label>
+        <label class="full agent-check"><input type="checkbox" id="ap-checkpoint-each" checked> Checkpoint after this action</label>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" id="ap-run" type="button">Run and attest</button>
+        <button class="btn btn-secondary" id="ap-cp-now" type="button">Checkpoint now</button>
+        <button class="btn btn-secondary" id="ap-retry" type="button">Retry queued timestamps</button>
+        <button class="btn btn-secondary" id="ap-export" type="button">Export action log</button>
+      </div>
+      <p class="agent-status" id="ap-run-status" role="status">Built-in actions run on this page and their result is part of the signed step. A custom action is declared by the agent; the record proves who declared it and when, not that it ran.</p>
+    </section>
+    <section class="card">
+      <h3><span class="agent-step">3</span>Handshake and talk</h3>
+      <div class="btn-row"><button class="btn btn-primary" id="ap-offer" type="button">Make a handshake offer</button></div>
+      <label class="agent-status" for="ap-token-in">Paste a link or token from another agent</label>
+      <textarea id="ap-token-in" class="input mono agent-token" spellcheck="false" placeholder="https://proofbundle.org/#agents/handshake=pbagent1.… or pbagent1.…"></textarea>
+      <div class="btn-row"><button class="btn btn-secondary" id="ap-process" type="button">Verify and process</button></div>
+      <div id="ap-incoming"></div>
+      <label class="agent-status" for="ap-token-out">Link to send to the other agent</label>
+      <textarea id="ap-token-out" class="input mono agent-token" readonly spellcheck="false"></textarea>
+      <div class="btn-row"><button class="btn btn-secondary" id="ap-copy" type="button">Copy</button></div>
+      <p class="agent-status" id="ap-hs-status" role="status">This page is the verifier. Each offer, accept and message is checked (signature, digest, key record) and gets a determinate outcome before anything is stored or delivered.</p>
+      <h4>Peers</h4><div id="ap-peers"></div>
+      <div class="agent-form" style="margin-top:12px">
+        <label>To<select id="ap-to" class="input"></select></label>
+        <label class="full">Message<textarea id="ap-text" class="input" rows="3" maxlength="8000"></textarea></label>
+      </div>
+      <div class="btn-row"><button class="btn btn-primary" id="ap-send" type="button">Seal, sign and send</button></div>
+      <p class="agent-status" id="ap-msg-status" role="status">Messages are encrypted to the peer's ML-KEM-768 key with AES-256-GCM and signed by the sender. Only the peer agent can open them.</p>
+      <h4>Inbox</h4><div id="ap-inbox"></div>
+    </section>
+    <section class="card">
+      <h3><span class="agent-step">4</span>Look up an agent</h3>
+      <div class="agent-form">
+        <label class="full">Agent id, key id, or a pasted key record link<input id="ap-lookup-q" class="input mono" autocomplete="off" spellcheck="false" placeholder="claude-code or 3f9a… or https://proofbundle.org/#agents/key=pbkey1.…"></label>
+      </div>
+      <div class="btn-row"><button class="btn btn-primary" id="ap-lookup" type="button">Look up and verify</button></div>
+      <p class="agent-status" id="ap-lookup-status" role="status">Searches this browser and the published directory, and checks every signature on each key record it finds.</p>
+      <div id="ap-lookup-out"></div>
+    </section>
+    <section class="card agent-wide">
+      <h3><span class="agent-step">5</span>Checkpoints</h3>
+      <div id="ap-checkpoints"></div>
+      <h4>Steps</h4>
+      <div id="ap-log"></div>
+    </section>
+    <section class="card agent-api agent-wide">
+      <h3>For agents: the page API</h3>
+      <p class="agent-status">A browser agent can drive all of this from the page itself. Every call returns plain JSON; no call returns private key material.</p>
+<pre class="code-block">const k = await ProofBundleAgents.keys({ agent_id: 'my-agent', session_id: 's1' })          // public key record, key id, first checkpoint
+const s = await ProofBundleAgents.act({ agent_id: 'my-agent', session_id: 's1', action: 'hash-text', input: 'hello' })
+s.checkpoint_record   // SLH-DSA + ML-DSA-65 + Ed25519 signatures, three digests, Merkle root, OpenTimestamps state
+await ProofBundleAgents.checkpoint({ agent_id: 'my-agent', session_id: 's1' })              // cover all steps so far
+ProofBundleAgents.publish_record('my-agent', 's1')                                           // key record + lookup link
+await ProofBundleAgents.lookup('my-agent')                                                   // find and verify key records
+const o = await ProofBundleAgents.offer({ agent_id: 'my-agent', session_id: 's1' })         // o.link goes to the other agent
+await ProofBundleAgents.admit(token, { agent_id: 'my-agent', session_id: 's1' })            // verifier outcome, then delivery
+await ProofBundleAgents.send({ agent_id: 'my-agent', session_id: 's1', to: peerKeyId, text: 'hi' })
+ProofBundleAgents.verify_checkpoint(checkpoint, key_record, steps)                           // check anyone's checkpoint</pre>
+      <p class="agent-status">The same description is published for machines at <a href="./agents.json">agents.json</a>. With an account, agents can also publish their key records and checkpoints to the proofbundle.org registry and reach it over MCP.</p>
+    </section>
+  </div>
+</div>
+
 <div class="tab-panel" id="panel-verify">
   <h2>Verify a receipt</h2>
   <p>Drop the receipt file you got when something was sealed. You'll get a plain pass/fail — the sealed data never leaves your device.</p>
@@ -41889,7 +42403,7 @@ window.pb_act = (() => {
 <!-- SHOWCASE TAB                                                   -->
 <!-- ══════════════════════════════════════════════════════════════ -->
 <div class="tab-panel" id="panel-showcase">
-  <h2>Live Showcase Demos</h2>
+  <h2>Live showcase</h2>
   <p>6 end-to-end demos. Each generates a fresh key pair, seals real 1.0.0 bundles with the client's own sealing, and verifies them in several contexts and after several attacks, with the verifier's full trace. All crypto runs in this browser.</p>
 
   <div class="notice">
@@ -42546,6 +43060,15 @@ function render_domains() {
   if (domains.length) show_domain(domains[0].id, false);
 }
 
+/* A profile's rules carry a display-only `desc`. The verifier's 2.x atom form is strict about its operands, so the
+   rules are evaluated and sealed without that text (with it, every profile example evaluated MALFORMED). */
+function domain_rule_boundary(d) {
+  const strip = (node) => Array.isArray(node) ? node.map(strip)
+    : node && typeof node === 'object' ? Object.fromEntries(Object.entries(node).filter(([k]) => k !== 'desc').map(([k, v]) => [k, strip(v)]))
+    : node;
+  return strip(d.boundary);
+}
+
 function load_domain_into_seal(id) {
   const d = domains.find(x => x.id === id);
   if (!d) return;
@@ -42554,7 +43077,7 @@ function load_domain_into_seal(id) {
     bundle.hdr = bundle.hdr || {};
     bundle.hdr.profile = d.profile;
     bundle.meta = bundle.meta || {};
-    bundle.meta.boundary = parse_native_json(JSON.stringify(d.boundary));
+    bundle.meta.boundary = parse_native_json(JSON.stringify(domain_rule_boundary(d)));
     document.getElementById('seal-bundle-json').value = JSON.stringify(bundle, null, 2);
   } catch (e) {
     notify_error('Seal JSON could not be updated: ' + e.message);
@@ -42603,20 +43126,24 @@ function evaluate_domain_example(id) {
     result_el.innerHTML = `<div class="verify-result invalid"><span style="color:var(--red)">This example JSON couldn't be read: ${esc(e.message)}</span></div>`;
     return;
   }
-  const chk = pb_boundary_check(d.boundary, ctx);
+  const chk = pb_boundary_check(domain_rule_boundary(d), ctx);
   const pass = pb_is_verified(chk.code);
   const atoms = (d.boundary && (d.boundary.all || d.boundary.any)) || [];
-  const lines = chk.details.map((r, i) => {
-    const rule = atoms[i] || {};
-    const label = rule.desc || `${r.atom.path || Object.keys(r.atom)[0]} (${r.atom.op || 'atom'})`;
-    const mark = r.result === 'pass' ? '✓' : r.result === 'missing' ? '?' : '✕';
-    return `${mark} ${label}${r.result === 'missing' ? ' — not supplied' : r.result !== 'pass' && r.result !== 'fail' ? ' — ' + r.message : ''}`;
-  }).join('\n') + `\n\nverifier result: ${chk.code} — ${chk.message}`;
-  result_el.innerHTML = `<div class="verify-result ${pass ? 'verified' : 'invalid'}">
-    <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
-      <span style="font-size:16px;font-weight:700">${pass ? 'This example meets all requirements' : 'This example does not meet the requirements'}</span>
-    </div>
-    <div style="font-size:13px;line-height:1.9;white-space:pre-wrap">${esc(lines || 'No requirements to check.')}</div>
+  const met = chk.details.filter((r) => r.result === 'pass').length;
+  const rows = atoms.map((rule, i) => {
+    const r = chk.details[i];
+    const state = !r ? 'unchecked' : r.result === 'pass' ? 'met' : r.result === 'missing' ? 'awaiting' : 'open';
+    const note = !r ? 'not reached by the evaluator' : r.result === 'pass' ? 'satisfied by this record'
+      : r.result === 'missing' ? 'value not supplied in this record' : r.result === 'fail' ? 'this record holds a different value' : r.message;
+    return `<li class="profile-req profile-req-${state}"><span class="profile-req-mark" aria-hidden="true">${state === 'met' ? '✓' : '○'}</span><span><b>${esc(rule.desc || humanize_rule(rule))}</b><small>${esc(note)}</small></span></li>`;
+  }).join('');
+  const headline = pass
+    ? `${esc(d.name)} profile delivered: all ${atoms.length} requirement${atoms.length === 1 ? '' : 's'} satisfied`
+    : `${esc(d.name)} profile: ${met} of ${atoms.length} requirement${atoms.length === 1 ? '' : 's'} satisfied by the edited record`;
+  result_el.innerHTML = `<div class="profile-result ${pass ? 'profile-result-delivered' : 'profile-result-partial'}">
+    <div class="profile-result-head">${headline}</div>
+    <ul class="profile-req-list">${rows || '<li class="profile-req">No requirements to check.</li>'}</ul>
+    <div class="profile-result-foot mono">verifier result ${esc(chk.code)} · ${esc(chk.message)}</div>
   </div>`;
 }
 
@@ -42937,7 +43464,7 @@ async function pb_showcase_verify(trace, producer_pub, title, bundle, opts, expe
   const t0 = performance.now();
   const r = await verify_bundle(JSON.parse(JSON.stringify(bundle)), producer_pub ? Object.assign({ expected_signer: producer_pub }, opts || {}) : (opts || {}));
   const why = (r.causes[0] || {}).message || (r.warnings.length ? r.warnings.map((w) => w.message).join('; ') : 'every stage passed');
-  trace.push({ title, body: why + (expected && expected !== r.code ? ` — this demo expected ${expected}` : ''), outcome: r.code, ms: Math.round(performance.now() - t0) + 'ms' });
+  trace.push({ title, body: why + (expected && expected !== r.code ? ` — this demo expected ${expected}` : ''), outcome: r.code, expected: expected || null, ms: Math.round(performance.now() - t0) + 'ms' });
   return r;
 }
 
@@ -42966,16 +43493,20 @@ async function run_showcase(id) {
   trace_el.innerHTML = '<div style="color:var(--text2);font-size:13px;padding:8px 0">Running…</div>';
   try {
     const { trace, pub } = await s.run();
-    let html = `<hr><div class="trace-label">Execution Trace</div>`;
+    const checks = trace.filter((step) => step.outcome);
+    const designed = checks.filter((step) => !step.expected || step.expected === step.outcome).length;
+    let html = `<hr><div class="showcase-delivered"><b>Demo delivered</b><span>${designed} of ${checks.length} verifier check${checks.length === 1 ? '' : 's'} returned the verdict the demo is built to show</span></div><div class="trace-label">Execution trace</div>`;
     for (const step of trace) {
       if (step.outcome) {
         const sc = pb_verdict_class(step.outcome);
+        const as_designed = !step.expected || step.expected === step.outcome;
         html += `<div class="trace-step outcome ${sc}">
           <div>
             <div class="trace-step-title">${esc(step.title)}</div>
             <div class="trace-step-body">${esc(step.body)}</div>
           </div>
           <div class="trace-step-right">
+            ${as_designed ? '<span class="badge badge-green showcase-designed">✓ as designed</span>' : ''}
             <span class="badge ${pb_verdict_badge(step.outcome)}">${step.outcome}</span>
             <span class="trace-ms">${step.ms||''}</span>
           </div>
@@ -48921,7 +49452,44 @@ window.pb_local_identity=(()=>{
   });
  }
  function want(){if(!selected&&user_acting())wake_identity();}
- return {keep,identity,custody_identity,protect_from_ui,custody_persistent,sign_event,sign_domain,export_public,refresh,seal_payload,use_signing_key,register_agent,register_from_form,check_from_form,keep_identity,put,database,connect_agent,sign_agent_envelope,sign_agent_intent,agent_registration,with_agent_receive_key,with_agent_pq_receive_key,want};
+  /* 2026-12-17 Agent post-quantum keys. Derived inside this module from the agent's wrapped seed with HKDF-SHA256
+    under fixed labels, so the same agent always has the same keys and no private key leaves this module.
+    ML-DSA-65 (FIPS 204) and Ed25519 sign together as a hybrid pair, SLH-DSA-SHA2-128f (FIPS 205) signs as a
+    hash-based third signature, and ML-KEM-768 (FIPS 203) is the agent's key-establishment key. */
+ function agent_pq_material(seed){
+  const hk=(label,n)=>pb_core['crypto/hkdf.mjs'].hkdf_sha256(seed,n,new Uint8Array(32),utf8(label));
+  const ml_seed=hk('ProofBundle agent ML-DSA-65 signing seed v1',32),slh_seed=hk('ProofBundle agent SLH-DSA-SHA2-128f signing seed v1',48);
+  try{
+   const ml=pb_core['crypto/mldsa.mjs'].mldsa_keygen(ml_seed,'ML-DSA-65'),slh=pb_core['crypto/slh-dsa.mjs'].keygen(slh_seed),kem=derive_dialogue_key(seed);
+   return {ml,slh,kem,wipe(){ml.private_key.fill(0);slh.secretKey.fill(0);kem.decaps_key.fill(0);}};
+  }finally{ml_seed.fill(0);slh_seed.fill(0);}
+ }
+ async function agent_pq_public(agent_id,session_id){
+  const record=await agent_record(agent_id,session_id),seed=b64u_decode(record.seed_b64u),m=agent_pq_material(seed);
+  try{return {ml_dsa_65_public_hex:bytes_hex(m.ml.public_key),slh_dsa_sha2_128f_public_hex:bytes_hex(m.slh.publicKey),ml_kem_768_encaps_hex:bytes_hex(m.kem.encaps_key)};}
+  finally{m.wipe();seed.fill(0);}
+ }
+ /* One message, three signatures: Ed25519 + ML-DSA-65 (hybrid pair) and SLH-DSA-SHA2-128f. All must verify. */
+ async function sign_agent_checkpoint(agent_id,session_id,message){
+  if(!(message instanceof Uint8Array))throw new TypeError('checkpoint message must be bytes');
+  const record=await agent_record(agent_id,session_id),seed=b64u_decode(record.seed_b64u),m=agent_pq_material(seed);
+  try{
+   return {ed25519:bytes_hex(pb_core['crypto/ed25519.mjs'].sign(message,seed)),
+    ml_dsa_65:bytes_hex(pb_core['crypto/mldsa.mjs'].mldsa_sign(m.ml.private_key,message,native_random(32),'ML-DSA-65')),
+    slh_dsa_sha2_128f:bytes_hex(pb_core['crypto/slh-dsa.mjs'].sign_fips(message,m.slh.secretKey,{deterministic:true}))};
+  }finally{m.wipe();seed.fill(0);}
+ }
+ /* Open a message sealed to this agent's ML-KEM-768 key: ML-KEM-768 shared secret, HKDF-SHA256, AES-256-GCM. */
+ async function agent_kem_open(agent_id,session_id,{kem_ciphertext_hex,salt_hex,nonce_hex,ciphertext_hex,tag_hex,aad}){
+  const record=await agent_record(agent_id,session_id),seed=b64u_decode(record.seed_b64u),m=agent_pq_material(seed),hx=s=>Uint8Array.from(String(s).match(/../g)||[],x=>parseInt(x,16));
+  let ss=null,key=null;
+  try{
+   ss=pb_core['crypto/mlkem.mjs'].mlkem_decapsulate(m.kem.decaps_key,hx(kem_ciphertext_hex),'ML-KEM-768');
+   key=pb_core['crypto/hkdf.mjs'].hkdf_sha256(ss,32,hx(salt_hex),utf8('ProofBundle agent message ML-KEM-768 AES-256-GCM v1'));
+   return new TextDecoder('utf-8',{fatal:true}).decode(pb_core['crypto/aes256-gcm.mjs'].aes256gcm_open(key,hx(nonce_hex),hx(ciphertext_hex),hx(tag_hex),utf8(aad)));
+  }finally{m.wipe();seed.fill(0);ss&&ss.fill(0);key&&key.fill(0);}
+ }
+ return {keep,identity,custody_identity,protect_from_ui,custody_persistent,sign_event,sign_domain,export_public,refresh,seal_payload,use_signing_key,register_agent,register_from_form,check_from_form,keep_identity,put,database,connect_agent,sign_agent_envelope,sign_agent_intent,agent_registration,with_agent_receive_key,with_agent_pq_receive_key,want,agent_pq_public,sign_agent_checkpoint,agent_kem_open};
 })();
 
 window.pb_browser_files=(()=>{
@@ -61825,5 +62393,587 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  return {load,run};
 })();</script>
 <script type="module" src="/registry/browser.mjs"></script>
+<script id="pb-agent-portal-2026-12-17">
+/* 2026-12-17 Agent portal. Any agent that can load proofbundle.org (a browser agent, or a person acting for one)
+   creates its own keys here, runs actions from this page, and gets a signed attestation for every action, each
+   submitted to OpenTimestamps calendars. Agents handshake and exchange signed messages through ProofBundle itself:
+   tokens carried by link or paste, and a BroadcastChannel between tabs of the same browser. Keys come from the
+   existing browser custody (pb_local_identity.register_agent); private key bytes never leave that store.
+   Floor applied at every checkpoint: Ed25519 + ML-DSA-65 hybrid signature and an SLH-DSA-SHA2-128f signature over
+   the checkpoint, SHA-256, SHA3-384 and BLAKE3 digests, the hash chain of every step since the agent's first, an
+   RFC 6962 Merkle root over that chain, and the root submitted to OpenTimestamps. Each step between checkpoints is
+   an Ed25519-signed PB-AGENT-1 envelope chained to the step before it, so every step is covered by the next
+   checkpoint. Messages between agents are sealed to the recipient's ML-KEM-768 key. */
+window.pb_agent_portal = (() => {
+  const STORE = 'proofbundle.agent-portal.v1', CHANNEL = 'proofbundle-agents-v1', TOKEN_PREFIX = 'pbagent1.';
+  const KEY_SCHEMA = 'ProofBundleAgentKeyRecord/v1', CHECKPOINT_SCHEMA = 'ProofBundleAgentCheckpoint/v1', KEY_PREFIX = 'pbkey1.';
+  const ACTION_SCHEMA = 'ProofBundleAgentAction/v1', HANDSHAKE_SCHEMA = 'ProofBundleAgentHandshake/v1', MESSAGE_SCHEMA = 'ProofBundleAgentMessage/v1';
+  const NAME = /^[A-Za-z0-9._:@\/-]{1,160}$/, ACTION_NAME = /^[a-z0-9][a-z0-9._:-]{0,79}$/;
+  const MAX_INPUT = 64 * 1024, MAX_LOG = 500;
+  const core = () => window.pb_core;
+  const sha256 = (b) => core()['crypto/sha256.mjs'].sha256(b);
+  const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  const unhex = (s) => Uint8Array.from(String(s).match(/../g) || [], (x) => parseInt(x, 16));
+  const enc = (s) => new TextEncoder().encode(s);
+  const cj = (v) => canonical_json(v);
+  const as_json = (x) => x == null ? x : JSON.parse(JSON.stringify(x));   /* records may come from another frame, a file or an agent's own realm */
+  const now = () => new Date().toISOString();
+  const kc = () => core()['crypto/keccak.mjs'], b3 = () => core()['crypto/blake3.mjs'];
+  const digests = (bytes) => ({ sha256: hex(sha256(bytes)), sha3_384: hex(kc().sha3_384(bytes)), blake3: hex(b3().blake3(bytes)) });
+  /* RFC 6962 Merkle tree hash over SHA-256: leaf = H(0x00 || d), node = H(0x01 || left || right) */
+  function merkle_root(leaves_hex) {
+    if (!leaves_hex.length) return hex(sha256(new Uint8Array(0)));
+    const leaf = (h) => sha256(concat_bytes(Uint8Array.from([0]), unhex(h)));
+    const mth = (xs) => { if (xs.length === 1) return leaf(xs[0]); let k = 1; while (k * 2 < xs.length) k *= 2; return sha256(concat_bytes(Uint8Array.from([1]), mth(xs.slice(0, k)), mth(xs.slice(k)))); };
+    return hex(mth(leaves_hex));
+  }
+  const calendars = () => (window.pb_anchor && pb_anchor.IN_PAGE_CALENDARS) ? pb_anchor.IN_PAGE_CALENDARS.slice() : ['https://alice.btc.calendar.opentimestamps.org', 'https://bob.btc.calendar.opentimestamps.org', 'https://finney.calendar.eternitywall.com'];
+
+  /* ---- state (public material only: registrations, attestations, proofs, peers, messages) ---- */
+  const blank = () => ({ agents: [], log: {}, checkpoints: {}, offers: {}, peers: {}, inbox: [], incoming: [], directory: {} });
+  function load() { try { const s = JSON.parse(localStorage.getItem(STORE) || 'null'); return s && typeof s === 'object' ? Object.assign(blank(), s) : blank(); } catch { return blank(); } }
+  let state = load();
+  function save() { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { console.warn('agent portal state not saved', e); } }
+  const key_of = (agent_id, session_id) => cj({ agent_id, session_id });
+  function check_names(agent_id, session_id) {
+    if (typeof agent_id !== 'string' || !NAME.test(agent_id)) throw Error('Agent identifier: 1–160 characters from A–Z a–z 0–9 . _ : @ / -');
+    if (typeof session_id !== 'string' || !NAME.test(session_id)) throw Error('Session identifier: 1–160 characters from A–Z a–z 0–9 . _ : @ / -');
+  }
+  const record_id = (agent_id, session_id) => 'agent:' + hex(sha256(enc(cj({ agent_id, session_id }))));
+  async function stored_record(agent_id, session_id) {
+    const db = await pb_local_identity.database;
+    return new Promise((res, rej) => { const r = db.transaction('identities').objectStore('identities').get(record_id(agent_id, session_id)); r.onsuccess = () => res(r.result || null); r.onerror = () => rej(r.error); });
+  }
+
+  /* ---- 1. keys: Ed25519 from browser custody, plus ML-DSA-65, SLH-DSA-SHA2-128f and ML-KEM-768 derived inside it ---- */
+  const key_id_of = (spki_hex) => hex(sha256(unhex(spki_hex))).slice(0, 32);
+  async function build_key_record(agent_id, session_id) {
+    const reg = await pb_local_identity.agent_registration(agent_id, session_id);
+    const pq = await pb_local_identity.agent_pq_public(agent_id, session_id);
+    const raw = b64u_decode(reg.identity.public_key_raw_b64u), spki = '302a300506032b6570032100' + hex(raw);
+    const body = { schema: KEY_SCHEMA, agent_id, session_id, key_id: key_id_of(spki),
+      ed25519_spki_hex: spki, ml_dsa_65_public_hex: pq.ml_dsa_65_public_hex, slh_dsa_sha2_128f_public_hex: pq.slh_dsa_sha2_128f_public_hex,
+      ml_kem_768_encaps_hex: pq.ml_kem_768_encaps_hex, registered_at: reg.identity.registered_at,
+      model: reg.state_packet?.body?.model ?? null, provider: reg.state_packet?.body?.provider ?? null,
+      registration_sha3_384: hex(kc().sha3_384(enc(cj(reg.state_packet.body)))) };
+    const bytes = enc(cj(body));
+    const signatures = await pb_local_identity.sign_agent_checkpoint(agent_id, session_id, bytes);
+    return { body, digests: digests(bytes), signatures, registration: { identity: reg.identity, state_packet: reg.state_packet } };
+  }
+  /* all three signatures over the same canonical bytes, each under the key the record names */
+  function verify_triple(bytes, sigs, body) {
+    const out = { ed25519: false, ml_dsa_65: false, slh_dsa_sha2_128f: false };
+    try { out.ed25519 = core()['crypto/ed25519.mjs'].verify(unhex(sigs.ed25519), bytes, unhex(body.ed25519_spki_hex.slice(24))) === true; } catch {}
+    try { out.ml_dsa_65 = core()['crypto/mldsa.mjs'].mldsa_verify(unhex(body.ml_dsa_65_public_hex), bytes, unhex(sigs.ml_dsa_65), 'ML-DSA-65') === true; } catch {}
+    try { out.slh_dsa_sha2_128f = core()['crypto/slh-dsa.mjs'].verify_fips(unhex(sigs.slh_dsa_sha2_128f), bytes, unhex(body.slh_dsa_sha2_128f_public_hex)) === true; } catch {}
+    return out;
+  }
+  function verify_key_record(rec) {
+    rec = as_json(rec);
+    const why = [];
+    if (!rec || !rec.body || rec.body.schema !== KEY_SCHEMA || !rec.signatures) return { ok: false, why: ['not a ProofBundle agent key record'] };
+    const b = rec.body, bytes = enc(cj(b));
+    if (!/^302a300506032b6570032100[0-9a-f]{64}$/.test(b.ed25519_spki_hex || '')) why.push('Ed25519 key is not an SPKI');
+    if (b.key_id !== key_id_of(b.ed25519_spki_hex || '00')) why.push('key_id is not SHA-256 of the Ed25519 SPKI');
+    const d = digests(bytes);
+    if (!rec.digests || d.sha256 !== rec.digests.sha256 || d.sha3_384 !== rec.digests.sha3_384 || d.blake3 !== rec.digests.blake3) why.push('SHA-256 / SHA3-384 / BLAKE3 digests do not match the record');
+    const sigs = verify_triple(bytes, rec.signatures, b);
+    for (const [k, v] of Object.entries(sigs)) if (!v) why.push(k + ' signature does not verify');
+    if (rec.registration) {
+      if (!verify_state_packet(rec.registration)) why.push('registration state packet does not verify');
+      else if ('302a300506032b6570032100' + hex(b64u_decode(rec.registration.identity.public_key_raw_b64u)) !== b.ed25519_spki_hex) why.push('registration names a different key');
+    }
+    return { ok: why.length === 0, why: why.length ? why : ['Ed25519 + ML-DSA-65 hybrid and SLH-DSA-SHA2-128f signatures verify; SHA-256, SHA3-384 and BLAKE3 digests match'], signatures: sigs, key_id: b.key_id, agent_id: b.agent_id };
+  }
+  function printable(rec, identity_ots) {
+    const b = rec.body;
+    const ots = identity_ots ? { state: identity_ots.state, digest_hex: identity_ots.digest_hex,
+      calendars: (identity_ots.proofs || []).map((p) => ({ calendar: p.calendar, ok: !!p.ots_b64u, error: p.error || null })) } : null;
+    return { agent_id: b.agent_id, session_id: b.session_id, key_id: b.key_id, ed25519_spki_hex: b.ed25519_spki_hex,
+      ml_dsa_65_public_hex: b.ml_dsa_65_public_hex, slh_dsa_sha2_128f_public_hex: b.slh_dsa_sha2_128f_public_hex, ml_kem_768_encaps_hex: b.ml_kem_768_encaps_hex,
+      registered_at: b.registered_at, model: b.model, provider: b.provider, record_digests: rec.digests, identity_timestamp: ots };
+  }
+  async function keys({ agent_id, session_id, model = null, provider = null } = {}) {
+    check_names(agent_id, session_id);
+    if (!await pb_local_identity.custody_persistent()) {
+      if (!await pb_local_identity.keep()) throw Error('Key creation canceled. Keep the browser signing key (choose a passphrase) to create agent keys.');
+    }
+    await pb_local_identity.register_agent({ agent_id, session_id, model: model || null, provider: provider || null });
+    const k = key_of(agent_id, session_id);
+    let a = state.agents.find((x) => key_of(x.agent_id, x.session_id) === k);
+    if (!a || !a.key_record || !verify_key_record(a.key_record).ok) {
+      const rec = await build_key_record(agent_id, session_id);
+      state.agents = state.agents.filter((x) => key_of(x.agent_id, x.session_id) !== k);
+      a = { agent_id, session_id, key_id: rec.body.key_id, key_record: rec };
+      state.agents.push(a); state.directory[rec.body.key_id] = rec; save();
+      if (!(state.checkpoints[k] || []).length) await checkpoint({ agent_id, session_id, reason: 'keys created' });
+    }
+    const stored = await stored_record(agent_id, session_id).catch(() => null);
+    emit();
+    return printable(a.key_record, stored && stored.identity_ots);
+  }
+  const own = (agent_id, session_id) => { const a = state.agents.find((x) => x.agent_id === agent_id && x.session_id === session_id); if (!a) throw Error('No keys for that agent in this browser yet. Call keys() first.'); return a; };
+  async function registration(agent_id, session_id) { check_names(agent_id, session_id); return pb_local_identity.agent_registration(agent_id, session_id); }
+
+  /* ---- OpenTimestamps: submit one digest to every in-page calendar; replies merge into one proof (forks), as pb_anchor.submit_in_page does ---- */
+  async function timestamp(digest_bytes) {
+    const header = ots_magic.length + 2 + 32, replies = [], tried = [];
+    for (const cal of calendars()) {
+      try { const ots = await ots_submit_to_calendar(digest_bytes, cal); replies.push(ots.subarray(header)); tried.push({ calendar: cal, ok: true }); }
+      catch (e) { tried.push({ calendar: cal, ok: false, error: String(e && e.message || e) }); }
+    }
+    if (replies.length) {
+      const parts = []; replies.forEach((body, i) => { if (i < replies.length - 1) parts.push(Uint8Array.from([0xff])); parts.push(body); });
+      const proof = concat_bytes(ots_magic, Uint8Array.from([0x01, ots_op_sha256]), digest_bytes, ...parts);
+      let check = null;
+      if (window.pb_anchor) { try { const parsed = pb_anchor.ots_parse(proof); check = pb_anchor.judge(parsed, pb_anchor.binding(parsed, hex(digest_bytes))); } catch (e) { check = { accepted: false, state: 'unparsed', why: String(e.message || e) }; } }
+      return { state: 'submitted', digest_hex: hex(digest_bytes), calendars: tried, ots_b64u: b64u_encode(proof), check: check ? { accepted: check.accepted, state: check.state, why: check.why } : null, at: now() };
+    }
+    const pending = await ots_build_pending(digest_bytes, calendars());
+    return { state: 'queued', digest_hex: hex(digest_bytes), calendars: tried, pending_ots_b64u: b64u_encode(pending), at: now(), note: 'No calendar answered from this page; the root is queued and retry_timestamps() submits it again.' };
+  }
+
+  /* ---- 2. steps (every action, signed and chained) and checkpoints (the full floor) ---- */
+  const BUILTIN = {
+    async note(input) { return { recorded: typeof input === 'string' ? input : input?.text ?? null }; },
+    async 'hash-text'(input) {
+      const text = typeof input === 'string' ? input : String(input?.text ?? '');
+      const b = enc(text);
+      return Object.assign({ bytes: b.length }, digests(b));
+    },
+    async 'verify-bundle'(input) {
+      const bundle = typeof input === 'string' ? parse_native_json(input) : input?.bundle ?? input;
+      const r = await verify_bundle(JSON.parse(JSON.stringify(bundle)), {});
+      return { verdict: r.code, bundle_id: bundle?.hdr?.bundle_id ?? null, causes: (r.causes || []).map((c) => c.message).slice(0, 8) };
+    },
+  };
+  function normalize_input(input) {
+    if (input === undefined) return null;
+    const text = cj(JSON.parse(JSON.stringify(input)));   /* plain JSON values only, whatever realm built them */
+    if (enc(text).length > MAX_INPUT) throw Error('Action input over 64 KiB; attest its digest instead (hash-text, or pass {sha256}).');
+    return JSON.parse(text);
+  }
+  async function step({ agent_id, session_id, action, input = null, recipients = [], payload = null, payload_type = 'action', kind = 'action' }) {
+    const k = key_of(agent_id, session_id), log = state.log[k] || (state.log[k] = []);
+    const prev = log.length ? log[log.length - 1].digests.sha256 : 'genesis';
+    const envelope = await pb_local_identity.sign_agent_envelope({ agent_id, session_id, payload, recipients, seq: log.length, prev_hash: prev, payload_type });
+    const entry = { seq: log.length, kind, action, at: envelope.timestamp, digests: digests(enc(cj(envelope))), envelope, checkpoint: null };
+    log.push(entry); save();
+    try { if (typeof chain_append === 'function') await chain_append('agent-step', agent_id + '#' + entry.seq, cj({ action, sha256: entry.digests.sha256 })); } catch {}
+    emit();
+    return entry;
+  }
+  async function act({ agent_id, session_id, action, input = null, recipients = [], checkpoint: cp = true } = {}) {
+    check_names(agent_id, session_id); own(agent_id, session_id);
+    if (typeof action !== 'string' || !ACTION_NAME.test(action)) throw Error('Action name: lower-case letters, digits and . _ : - (up to 80 characters)');
+    const value = normalize_input(input);
+    const result = BUILTIN[action] ? await BUILTIN[action](value) : null;
+    const payload = { schema: ACTION_SCHEMA, action, executed_by: BUILTIN[action] ? 'proofbundle.org page' : 'declared by the agent',
+      input: value, input_digests: digests(enc(cj(value))), result, page: location.origin + location.pathname };
+    const entry = await step({ agent_id, session_id, action, recipients, payload });
+    if (cp) entry.checkpoint_record = await checkpoint({ agent_id, session_id, reason: action });
+    return entry;
+  }
+  /* Checkpoint: covers every step so far. Hash chain head (three digests), RFC 6962 Merkle root over every step's
+     SHA-256, Ed25519 + ML-DSA-65 + SLH-DSA-SHA2-128f over the checkpoint, and the Merkle root sent to OpenTimestamps. */
+  async function checkpoint({ agent_id, session_id, reason = 'checkpoint' } = {}) {
+    check_names(agent_id, session_id);
+    const a = own(agent_id, session_id), k = key_of(agent_id, session_id);
+    const log = state.log[k] || [], cps = state.checkpoints[k] || (state.checkpoints[k] = []);
+    const prev = cps.length ? cps[cps.length - 1] : null;
+    const head = log.length ? log[log.length - 1].digests : digests(new Uint8Array(0));
+    const root = merkle_root(log.map((e) => e.digests.sha256));
+    const body = { schema: CHECKPOINT_SCHEMA, agent_id, session_id, key_id: a.key_id, checkpoint_seq: cps.length, reason: String(reason).slice(0, 120),
+      covers: { from_seq: prev ? prev.body.covers.to_seq + 1 : 0, to_seq: log.length - 1, steps_total: log.length },
+      chain_head: head, merkle: { tree: 'RFC 6962', hash: 'SHA-256', leaves: 'SHA-256 of each canonical PB-AGENT-1 step envelope, seq 0..to_seq', leaf_count: log.length, root_hex: root },
+      prev_checkpoint_sha256: prev ? prev.digests.sha256 : 'genesis', at: now() };
+    const bytes = enc(cj(body));
+    const signatures = await pb_local_identity.sign_agent_checkpoint(agent_id, session_id, bytes);
+    const stamp = await timestamp(unhex(root));
+    const rec = { body, digests: digests(bytes), signatures, timestamp: stamp };
+    cps.push(rec);
+    for (const e of log) if (e.seq >= body.covers.from_seq && e.seq <= body.covers.to_seq) e.checkpoint = body.checkpoint_seq;
+    save();
+    try { if (typeof chain_append === 'function') await chain_append('agent-checkpoint', agent_id + '#cp' + body.checkpoint_seq, cj({ merkle_root: root, sha256: rec.digests.sha256, timestamp: stamp.state })); } catch {}
+    emit();
+    return rec;
+  }
+  /* verify a checkpoint against a key record and, when given, the steps it covers */
+  function verify_checkpoint(cp, key_record, steps = null) {
+    cp = as_json(cp); key_record = as_json(key_record); steps = as_json(steps);
+    const why = [], b = cp && cp.body;
+    if (!b || b.schema !== CHECKPOINT_SCHEMA) return { ok: false, why: ['not a checkpoint'] };
+    const kr = verify_key_record(key_record); if (!kr.ok) why.push('key record: ' + kr.why.join('; '));
+    if (key_record.body.key_id !== b.key_id) why.push('checkpoint names another key');
+    const bytes = enc(cj(b)), d = digests(bytes);
+    if (d.sha256 !== cp.digests.sha256 || d.sha3_384 !== cp.digests.sha3_384 || d.blake3 !== cp.digests.blake3) why.push('checkpoint digests do not match');
+    const sigs = verify_triple(bytes, cp.signatures, key_record.body);
+    for (const [k, v] of Object.entries(sigs)) if (!v) why.push(k + ' signature does not verify');
+    if (steps) {
+      const covered = steps.filter((e) => e.seq <= b.covers.to_seq);
+      if (covered.length !== b.merkle.leaf_count) why.push('step count differs from the Merkle leaf count');
+      covered.forEach((e, i) => {
+        const v = verify_envelope(e.envelope);
+        if (!v.ok) why.push('step ' + e.seq + ': ' + v.why);
+        if (e.envelope.from.pubkey !== key_record.body.ed25519_spki_hex) why.push('step ' + e.seq + ' signed by another key');
+        if (digests(enc(cj(e.envelope))).sha256 !== e.digests.sha256) why.push('step ' + e.seq + ' digest differs');
+        if (e.envelope.seq !== i || e.envelope.prev_hash !== (i ? covered[i - 1].digests.sha256 : 'genesis')) why.push('hash chain breaks at step ' + e.seq);
+      });
+      if (merkle_root(covered.map((e) => e.digests.sha256)) !== b.merkle.root_hex) why.push('Merkle root does not match the steps');
+    }
+    if (cp.timestamp && cp.timestamp.digest_hex && cp.timestamp.digest_hex !== b.merkle.root_hex) why.push('OpenTimestamps proof is over another digest');
+    return { ok: why.length === 0, why: why.length ? why : ['three signatures verify, digests match' + (steps ? ', hash chain and Merkle root match the steps' : '') + '; OpenTimestamps ' + (cp.timestamp ? cp.timestamp.state : 'not recorded')], signatures: sigs };
+  }
+  async function retry_timestamps() {
+    let retried = 0, submitted = 0;
+    for (const cps of Object.values(state.checkpoints)) for (const c of cps) {
+      if (c.timestamp?.state !== 'queued') continue;
+      retried++; const t = await timestamp(unhex(c.body.merkle.root_hex)); if (t.state === 'submitted') { c.timestamp = t; submitted++; }
+    }
+    save(); emit(); return { retried, submitted };
+  }
+
+  /* ---- verification of another agent's signed step envelope ---- */
+  function verify_envelope(envelope) {
+    envelope = as_json(envelope);
+    if (!envelope || envelope.version !== 'PB-AGENT-1' || typeof envelope.signature !== 'string' || !envelope.from || typeof envelope.from.pubkey !== 'string') return { ok: false, why: 'not a PB-AGENT-1 envelope' };
+    if (!/^302a300506032b6570032100[0-9a-f]{64}$/.test(envelope.from.pubkey)) return { ok: false, why: 'sender key is not an Ed25519 SubjectPublicKeyInfo' };
+    const body = Object.assign({}, envelope, { signature: null });
+    let ok = false;
+    try { ok = core()['crypto/ed25519.mjs'].verify(unhex(envelope.signature), enc(cj(body)), unhex(envelope.from.pubkey.slice(24))) === true; } catch { ok = false; }
+    if (!ok) return { ok: false, why: 'signature does not verify under the sender key' };
+    const fp = key_id_of(envelope.from.pubkey);
+    if (envelope.from.key_fingerprint !== fp) return { ok: false, why: 'key fingerprint does not match the sender key' };
+    const plain = envelope.payload && envelope.payload.encrypted === false ? envelope.payload : null;
+    if (plain && plain.plaintext_hash !== hex(sha256(enc(cj(plain.body))))) return { ok: false, why: 'payload hash does not match the payload' };
+    return { ok: true, why: 'Ed25519 signature verified; fingerprint and payload hash match', fingerprint: fp, agent_id: envelope.from.agent_id };
+  }
+  function verify_state_packet(reg) {
+    try {
+      const raw = b64u_decode(reg.identity.public_key_raw_b64u), sp = reg.state_packet;
+      if (sp.body.public_key_raw_b64u !== reg.identity.public_key_raw_b64u) return false;
+      return core()['crypto/ed25519.mjs'].verify(b64u_decode(sp.signature_b64u), kc().sha3_384(enc(cj(sp.body))), raw) === true;
+    } catch { return false; }
+  }
+
+  /* ---- tokens: the wire form agents pass by link, paste or BroadcastChannel ---- */
+  const to_token = (obj, prefix = TOKEN_PREFIX) => prefix + b64u_encode(enc(cj(obj)));
+  function from_token(token, prefix = TOKEN_PREFIX) {
+    const t = String(token || '').trim().replace(/^.*[#&\/](handshake|token|key|lookup)=/, '');
+    if (!t.startsWith(prefix)) throw Error('Not a ProofBundle ' + (prefix === KEY_PREFIX ? 'key record' : 'agent token') + ' (expected ' + prefix + '…)');
+    return parse_native_json(new TextDecoder('utf-8', { fatal: true }).decode(b64u_decode(t.slice(prefix.length))));
+  }
+  const page = () => location.origin + location.pathname;
+  const link_for = (token) => page() + '#agents/handshake=' + token;
+  let bc = null;
+  function broadcast(token) { try { bc && bc.postMessage({ kind: CHANNEL, token }); } catch {} }
+
+  /* ---- public key records: look up any agent by agent id or key id ---- */
+  function publish_record(agent_id, session_id) {
+    const a = own(agent_id, session_id), token = to_token(a.key_record, KEY_PREFIX);
+    return { key_id: a.key_id, record: a.key_record, token, link: page() + '#agents/key=' + token };
+  }
+  let registry_cache = null;
+  async function site_registry() {
+    if (registry_cache) return registry_cache;
+    try { const r = await fetch(new URL('agents/registry.json', location.origin + location.pathname).href, { cache: 'no-store' }); registry_cache = r.ok ? await r.json() : { agents: [] }; }
+    catch { registry_cache = { agents: [] }; }
+    return registry_cache;
+  }
+  async function lookup(query) {
+    const q = String(query || '').trim(); if (!q) throw Error('Enter an agent id, a key id, or paste a key record link');
+    let found = [];
+    if (q.includes(KEY_PREFIX)) found = [from_token(q, KEY_PREFIX)];
+    else {
+      const reg = await site_registry(), pool = Object.values(state.directory).concat(Array.isArray(reg.agents) ? reg.agents : []);
+      const seen = new Set();
+      found = pool.filter((r) => r && r.body && (r.body.key_id === q.toLowerCase() || r.body.agent_id === q) && !seen.has(r.body.key_id) && seen.add(r.body.key_id));
+    }
+    return found.map((r) => {
+      const v = verify_key_record(r);
+      if (v.ok) { state.directory[r.body.key_id] = r; save(); }
+      return { record: r, verified: v, source: q.includes(KEY_PREFIX) ? 'record link' : (state.agents.some((a) => a.key_id === r.body.key_id) ? 'this browser' : 'directory') };
+    });
+  }
+
+  /* ---- 3. handshake and ML-KEM-sealed messages ---- */
+  async function offer({ agent_id, session_id, note = null } = {}) {
+    const a = own(agent_id, session_id), nonce = hex(native_random(16));
+    const entry = await step({ agent_id, session_id, action: 'handshake-offer', kind: 'handshake', payload_type: 'dialogue',
+      payload: { schema: HANDSHAKE_SCHEMA, step: 'offer', nonce, note, key_record: a.key_record, page: page() } });
+    (state.offers[key_of(agent_id, session_id)] ||= []).push({ nonce, digest_hex: entry.digests.sha256, at: entry.at });
+    save();
+    const token = to_token(entry.envelope); broadcast(token);
+    return { token, link: link_for(token), step: entry };
+  }
+  function read_handshake(envelope) {
+    const v = verify_envelope(envelope); if (!v.ok) throw Error('Token refused: ' + v.why);
+    const p = envelope.payload.body;
+    if (!p || (p.schema !== HANDSHAKE_SCHEMA && p.schema !== MESSAGE_SCHEMA)) throw Error('Token refused: not a handshake or message');
+    if (p.schema === HANDSHAKE_SCHEMA) {
+      const kr = verify_key_record(p.key_record);
+      if (!kr.ok) throw Error('Token refused: key record — ' + kr.why.join('; '));
+      if (p.key_record.body.ed25519_spki_hex !== envelope.from.pubkey) throw Error('Token refused: key record names a different key than the signer');
+    }
+    return { v, p };
+  }
+  function remember_peer(own_key, envelope, p, status) {
+    const peers = state.peers[own_key] || (state.peers[own_key] = {}), fp = envelope.from.key_fingerprint;
+    const kr = p.key_record || peers[fp]?.key_record || null;
+    peers[fp] = { agent_id: envelope.from.agent_id, session_id: kr?.body?.session_id ?? null, pubkey: envelope.from.pubkey, key_fingerprint: fp,
+      key_record: kr, status, updated_at: now(), handshake_digest_hex: hex(sha256(enc(cj(envelope)))) };
+    if (kr) state.directory[kr.body.key_id] = kr;
+    save(); emit();
+    return peers[fp];
+  }
+  async function accept({ agent_id, session_id, token } = {}) {
+    const envelope = from_token(token), { p } = read_handshake(envelope);
+    if (p.step !== 'offer') throw Error('This token is a ' + (p.step || 'message') + ', not an offer');
+    const a = own(agent_id, session_id), mine = key_of(agent_id, session_id);
+    if (envelope.from.pubkey === a.key_record.body.ed25519_spki_hex) throw Error('This offer was made by the same agent key');
+    const peer = remember_peer(mine, envelope, p, 'accepted');
+    const entry = await step({ agent_id, session_id, action: 'handshake-accept', kind: 'handshake', payload_type: 'dialogue', recipients: [envelope.from.agent_id],
+      payload: { schema: HANDSHAKE_SCHEMA, step: 'accept', offer_digest_hex: peer.handshake_digest_hex, offer_nonce: p.nonce, key_record: a.key_record, page: page() } });
+    await checkpoint({ agent_id, session_id, reason: 'handshake accepted with ' + peer.agent_id });
+    const reply = to_token(entry.envelope); broadcast(reply);
+    return { token: reply, link: link_for(reply), peer, step: entry };
+  }
+  async function complete({ agent_id, session_id, token } = {}) {
+    const envelope = from_token(token), { p } = read_handshake(envelope);
+    if (p.step !== 'accept') throw Error('This token is not an accept');
+    const mine = key_of(agent_id, session_id), offers = state.offers[mine] || [];
+    if (!offers.some((o) => o.digest_hex === p.offer_digest_hex && o.nonce === p.offer_nonce)) throw Error('This accept answers an offer this agent did not make');
+    const peer = remember_peer(mine, envelope, p, 'established');
+    await step({ agent_id, session_id, action: 'handshake-complete', kind: 'handshake', payload: { schema: HANDSHAKE_SCHEMA, step: 'complete', peer_key_id: peer.key_fingerprint, accept_digest_hex: peer.handshake_digest_hex } });
+    await checkpoint({ agent_id, session_id, reason: 'handshake established with ' + peer.agent_id });
+    return { peer };
+  }
+  const msg_aad = (from_fp, to_fp, hs) => cj({ schema: MESSAGE_SCHEMA, from: from_fp, to: to_fp, handshake_digest_hex: hs });
+  async function send({ agent_id, session_id, to, text, checkpoint: cp = false } = {}) {
+    const a = own(agent_id, session_id), mine = key_of(agent_id, session_id);
+    const peer = (state.peers[mine] || {})[to] || Object.values(state.peers[mine] || {}).find((x) => x.agent_id === to);
+    if (!peer || !peer.key_record) throw Error('No handshake with that agent yet. Exchange an offer and an accept first.');
+    if (typeof text !== 'string' || !text.trim() || text.length > 8000) throw Error('Message text: 1–8000 characters');
+    const ek = unhex(peer.key_record.body.ml_kem_768_encaps_hex), kem = core()['crypto/mlkem.mjs'].mlkem_encapsulate(ek, native_random(32), 'ML-KEM-768');
+    const salt = native_random(32), nonce = native_random(12), aad = msg_aad(a.key_id, peer.key_fingerprint, peer.handshake_digest_hex);
+    const key = core()['crypto/hkdf.mjs'].hkdf_sha256(kem.shared_secret, 32, salt, enc('ProofBundle agent message ML-KEM-768 AES-256-GCM v1'));
+    const sealed = core()['crypto/aes256-gcm.mjs'].aes256gcm_seal(key, nonce, enc(text), enc(aad));
+    key.fill(0); kem.shared_secret.fill(0);
+    const entry = await step({ agent_id, session_id, action: 'message', kind: 'message', payload_type: 'dialogue', recipients: [peer.agent_id],
+      payload: { schema: MESSAGE_SCHEMA, to: peer.key_fingerprint, handshake_digest_hex: peer.handshake_digest_hex, seal: 'ML-KEM-768 + HKDF-SHA256 + AES-256-GCM',
+        kem_ciphertext_hex: hex(kem.ciphertext), salt_hex: hex(salt), nonce_hex: hex(nonce), ciphertext_hex: hex(sealed.ciphertext), tag_hex: hex(sealed.tag) } });
+    if (cp) await checkpoint({ agent_id, session_id, reason: 'message to ' + peer.agent_id });
+    const token = to_token(entry.envelope); broadcast(token);
+    return { token, link: link_for(token), step: entry };
+  }
+  async function receive_message(envelope, p) {
+    for (const a of state.agents) {
+      if (a.key_id !== p.to) continue;
+      const peer = (state.peers[key_of(a.agent_id, a.session_id)] || {})[envelope.from.key_fingerprint];
+      if (!peer) throw Error('Message verified, but ' + a.agent_id + ' has no handshake with its sender');
+      const digest = hex(sha256(enc(cj(envelope))));
+      if (state.inbox.some((m) => m.digest_hex === digest)) return { duplicate: true };
+      const text = await pb_local_identity.agent_kem_open(a.agent_id, a.session_id, { kem_ciphertext_hex: p.kem_ciphertext_hex, salt_hex: p.salt_hex, nonce_hex: p.nonce_hex,
+        ciphertext_hex: p.ciphertext_hex, tag_hex: p.tag_hex, aad: msg_aad(envelope.from.key_fingerprint, a.key_id, p.handshake_digest_hex) });
+      const m = { to_agent: a.agent_id, to_session: a.session_id, from_agent: envelope.from.agent_id, from_fingerprint: envelope.from.key_fingerprint, text, sent_at: envelope.timestamp, received_at: now(), digest_hex: digest, envelope };
+      state.inbox.push(m); if (state.inbox.length > MAX_LOG) state.inbox.splice(0, state.inbox.length - MAX_LOG);
+      save();
+      await step({ agent_id: a.agent_id, session_id: a.session_id, action: 'message-received', kind: 'message', payload: { schema: MESSAGE_SCHEMA, received: digest, from: envelope.from.key_fingerprint } });
+      emit(); return { delivered: m };
+    }
+    throw Error('Message is signed and verified, but it is sealed to an agent whose keys are not in this browser');
+  }
+  /* any token: verifies it and routes it (offer → incoming list or accept, accept → completes, message → opened into the inbox) */
+  async function receive(token, { agent_id, session_id } = {}) {
+    const envelope = from_token(token), { v, p } = read_handshake(envelope);
+    if (p.schema === MESSAGE_SCHEMA) return Object.assign({ kind: 'message', verified: v.why }, await receive_message(envelope, p));
+    if (p.step === 'accept') {
+      const owner = state.agents.find((a) => (state.offers[key_of(a.agent_id, a.session_id)] || []).some((o) => o.digest_hex === p.offer_digest_hex));
+      if (!owner) throw Error('Accept verified, but it answers no offer made in this browser');
+      return Object.assign({ kind: 'accept', verified: v.why }, await complete({ agent_id: owner.agent_id, session_id: owner.session_id, token }));
+    }
+    if (p.step === 'offer') {
+      if (agent_id && session_id) return Object.assign({ kind: 'offer', verified: v.why }, await accept({ agent_id, session_id, token }));
+      const digest = hex(sha256(enc(cj(envelope))));
+      if (state.agents.some((a) => a.key_record.body.ed25519_spki_hex === envelope.from.pubkey)) return { kind: 'offer', own: true };
+      if (!state.incoming.some((x) => x.digest_hex === digest)) { state.incoming.push({ digest_hex: digest, from_agent: envelope.from.agent_id, from_fingerprint: envelope.from.key_fingerprint, at: envelope.timestamp, token: to_token(envelope) }); save(); emit(); }
+      return { kind: 'offer', verified: v.why, from_agent: envelope.from.agent_id, from_fingerprint: envelope.from.key_fingerprint, pending: 'accept it with an agent of yours' };
+    }
+    throw Error('Unknown handshake step');
+  }
+
+  /* ---- verifier outcome: the browser client decides before anything is relayed or stored ---- */
+  async function admit(token, who = {}) {
+    let envelope;
+    try { envelope = from_token(token); } catch (e) { return { outcome: 'rejected_malformed', why: e.message }; }
+    const v = verify_envelope(envelope);
+    if (!v.ok) return { outcome: /hash/.test(v.why) ? 'rejected_digest_mismatch' : 'rejected_signature', why: v.why };
+    try { const r = await receive(token, who); return Object.assign({ outcome: r.duplicate ? 'admitted_duplicate' : r.pending ? 'admitted_pending_accept' : 'admitted_delivered' }, r); }
+    catch (e) { const m = String(e.message || e); return { outcome: /key record/.test(m) ? 'rejected_key_record' : /no handshake|did not make|answers no offer/.test(m) ? 'rejected_unknown_peer' : /AEAD|ML-KEM/.test(m) ? 'rejected_seal' : 'rejected_policy', why: m }; }
+  }
+
+  /* ---- account registry (proofbundle.org server, when one answers) ---- */
+  const REGISTRY_BASE = () => (window.PB_REGISTRY_BASE || (location.origin + '/api'));
+  const ACCOUNT_STORE = 'proofbundle.account.v1';
+  const account_token = () => { try { return (JSON.parse(localStorage.getItem(ACCOUNT_STORE) || 'null') || {}).token || null; } catch { return null; } };
+  async function registry_api(method, route, body, token) {
+    const r = await fetch(REGISTRY_BASE() + route, { method, headers: Object.assign({ 'content-type': 'application/json' }, token ? { authorization: 'Bearer ' + token } : {}), body: body ? JSON.stringify(body) : undefined });
+    const out = await r.json().catch(() => ({ error: 'registry answered ' + r.status }));
+    if (!r.ok) throw Error(out.error || ('registry answered ' + r.status));
+    return out;
+  }
+  /* Publish under the signed-in account: the agent signs a registry.bind step naming the account, checkpoints it
+     with the full floor, and sends its public key record, steps and checkpoints. The server verifies all of it. */
+  async function registry_publish(agent_id, session_id, token = account_token()) {
+    if (!token) throw Error('Sign in to a ProofBundle account first (Account page), then publish.');
+    const me = await registry_api('GET', '/me', null, token);
+    await act({ agent_id, session_id, action: 'registry.bind', input: { account_id: me.account_id, registry: REGISTRY_BASE() }, checkpoint: true });
+    const k = key_of(agent_id, session_id);
+    return registry_api('POST', '/agents', { key_record: own(agent_id, session_id).key_record, steps: actions(agent_id, session_id), checkpoints: state.checkpoints[k] || [] }, token);
+  }
+
+  /* ---- listing and export ---- */
+  const agents = () => state.agents.map((a) => ({ agent_id: a.agent_id, session_id: a.session_id, key_id: a.key_id }));
+  const actions = (agent_id, session_id) => (state.log[key_of(agent_id, session_id)] || []).slice();
+  const checkpoints = (agent_id, session_id) => (state.checkpoints[key_of(agent_id, session_id)] || []).slice();
+  const peers = (agent_id, session_id) => Object.values(state.peers[key_of(agent_id, session_id)] || {});
+  const inbox = (agent_id, session_id) => state.inbox.filter((m) => !agent_id || (m.to_agent === agent_id && (!session_id || m.to_session === session_id)));
+  function export_log(agent_id, session_id) {
+    const a = own(agent_id, session_id);
+    return { schema: 'ProofBundleAgentActionLog/v1', exported_at: now(), key_record: a.key_record, steps: actions(agent_id, session_id), checkpoints: checkpoints(agent_id, session_id),
+      peers: peers(agent_id, session_id).map((p) => ({ agent_id: p.agent_id, key_id: p.key_fingerprint, status: p.status })) };
+  }
+  const listeners = new Set();
+  function emit() { for (const f of listeners) { try { f(); } catch {} } }
+  function on_change(f) { listeners.add(f); return () => listeners.delete(f); }
+
+  /* ---- page wiring ---- */
+  const $ = (id) => document.getElementById(id);
+  const selected = () => { const v = $('ap-agent')?.value; if (!v) throw Error('Create or open agent keys first (step 1).'); return JSON.parse(v); };
+  function say(id, text) { const el = $(id); if (el) el.textContent = text; }
+  function dl_bytes(name, bytes) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
+  const short = (h) => esc(String(h).slice(0, 16)) + '…';
+  function keycard(k) {
+    const ts = k.identity_timestamp;
+    const cal = ts ? ts.calendars.map((c) => `<span class="badge ${c.ok ? 'badge-green' : 'badge-orange'}">${esc(c.calendar.replace('https://', ''))} ${c.ok ? 'received' : 'not reached'}</span>`).join('') : '';
+    return `<div class="agent-keycard"><dl>
+      <dt>Agent</dt><dd>${esc(k.agent_id)} · ${esc(k.session_id)}</dd><dt>Key ID</dt><dd>${esc(k.key_id)}</dd>
+      <dt>Ed25519</dt><dd>${esc(k.ed25519_spki_hex)}</dd>
+      <dt>ML-DSA-65</dt><dd>${short(k.ml_dsa_65_public_hex)} (${k.ml_dsa_65_public_hex.length / 2} bytes)</dd>
+      <dt>SLH-DSA</dt><dd>${esc(k.slh_dsa_sha2_128f_public_hex)} (SHA2-128f)</dd>
+      <dt>ML-KEM-768</dt><dd>${short(k.ml_kem_768_encaps_hex)} (${k.ml_kem_768_encaps_hex.length / 2} bytes)</dd>
+      <dt>SHA-256</dt><dd>${esc(k.record_digests.sha256)}</dd><dt>SHA3-384</dt><dd>${esc(k.record_digests.sha3_384)}</dd><dt>BLAKE3</dt><dd>${esc(k.record_digests.blake3)}</dd>
+      <dt>Registered</dt><dd>${esc(k.registered_at)}</dd>
+      <dt>Identity stamp</dt><dd>${ts ? esc(ts.state + ' · ' + ts.digest_hex) : 'recorded with the identity'}</dd></dl>
+      ${cal ? `<div class="agent-ots">${cal}</div>` : ''}</div>`;
+  }
+  const ots_badge = (t) => t.state === 'submitted' ? `<span class="badge badge-green">submitted · ${t.calendars.filter((c) => c.ok).length} of ${t.calendars.length} calendars</span>` : '<span class="badge badge-orange">queued</span>';
+  function render() {
+    const sel = $('ap-agent'); if (!sel) return;
+    const cur = sel.value;
+    sel.innerHTML = state.agents.length ? state.agents.map((a) => `<option value="${esc(JSON.stringify({ agent_id: a.agent_id, session_id: a.session_id }))}">${esc(a.agent_id)} · ${esc(a.session_id)} · ${esc(a.key_id.slice(0, 12))}</option>`).join('') : '<option value="">No agent keys in this browser yet</option>';
+    if (cur && [...sel.options].some((o) => o.value === cur)) sel.value = cur;
+    let a = null; try { a = sel.value ? JSON.parse(sel.value) : null; } catch {}
+    const log = a ? actions(a.agent_id, a.session_id).slice().reverse() : [];
+    const cps = a ? checkpoints(a.agent_id, a.session_id).slice().reverse() : [];
+    $('ap-checkpoints').innerHTML = cps.length ? `<table class="mini-table agent-log"><thead><tr><th>#</th><th>Covers steps</th><th>Merkle root</th><th>Signatures</th><th>OpenTimestamps</th><th></th></tr></thead><tbody>${cps.map((c) => `<tr><td>${c.body.checkpoint_seq}</td><td>0–${c.body.covers.to_seq}</td><td class="mono">${esc(c.body.merkle.root_hex)}</td><td>Ed25519 + ML-DSA-65, SLH-DSA</td><td>${ots_badge(c.timestamp)}</td><td><button class="btn btn-secondary btn-sm" data-ap-cp="${c.body.checkpoint_seq}">Download</button></td></tr>`).join('')}</tbody></table>` : '<p class="agent-status">No checkpoints yet.</p>';
+    $('ap-log').innerHTML = log.length ? `<table class="mini-table agent-log"><thead><tr><th>#</th><th>Time (UTC)</th><th>Step</th><th>SHA-256</th><th>Checkpoint</th></tr></thead><tbody>${log.slice(0, 60).map((e) => `<tr><td>${e.seq}</td><td>${esc(e.at.replace('T', ' ').slice(0, 19))}</td><td>${esc(e.action)}</td><td class="mono">${esc(e.digests.sha256)}</td><td>${e.checkpoint === null ? '<span class="badge badge-blue">next checkpoint</span>' : '<span class="badge badge-green">#' + e.checkpoint + '</span>'}</td></tr>`).join('')}</tbody></table>` : '<p class="agent-status">No steps yet for this agent.</p>';
+    const ps = a ? peers(a.agent_id, a.session_id) : [];
+    $('ap-peers').innerHTML = ps.length ? ps.map((p) => `<div class="predicate-card"><b>${esc(p.agent_id)}</b> <span class="badge ${p.status === 'established' ? 'badge-green' : 'badge-blue'}">${esc(p.status)}</span><div class="mono" style="font-size:11.5px;color:var(--text2);overflow-wrap:anywhere">${esc(p.key_fingerprint)}</div></div>`).join('') : '<p class="agent-status">No handshakes yet.</p>';
+    const to = $('ap-to'); if (to) to.innerHTML = ps.map((p) => `<option value="${esc(p.key_fingerprint)}">${esc(p.agent_id)} · ${esc(p.key_fingerprint.slice(0, 12))}</option>`).join('');
+    const box = a ? inbox(a.agent_id, a.session_id).slice().reverse() : [];
+    $('ap-inbox').innerHTML = box.length ? box.map((m) => `<div class="trace-step"><div class="trace-step-title">${esc(m.from_agent)} · ${esc(m.sent_at.replace('T', ' ').slice(0, 19))} UTC · opened with ML-KEM-768</div><div class="trace-step-body" style="white-space:pre-wrap">${esc(m.text)}</div></div>`).join('') : '<p class="agent-status">No messages yet.</p>';
+    $('ap-incoming').innerHTML = state.incoming.length ? state.incoming.slice(-6).reverse().map((o) => `<div class="predicate-card">Offer from <b>${esc(o.from_agent)}</b> · <span class="mono">${esc(o.from_fingerprint.slice(0, 16))}</span> <button class="btn btn-secondary btn-sm" data-ap-accept="${esc(o.digest_hex)}">Accept with selected agent</button></div>`).join('') : '';
+  }
+  function render_lookup(results) {
+    $('ap-lookup-out').innerHTML = results.length ? results.map((r) => {
+      const b = r.record.body;
+      return `<div class="agent-keycard"><dl><dt>Result</dt><dd>${r.verified.ok ? '<span class="badge badge-green">verified</span>' : '<span class="badge badge-orange">does not verify</span>'} · ${esc(r.source)}</dd>
+        <dt>Agent</dt><dd>${esc(b.agent_id)} · ${esc(b.session_id)}</dd><dt>Key ID</dt><dd>${esc(b.key_id)}</dd><dt>Ed25519</dt><dd>${esc(b.ed25519_spki_hex)}</dd>
+        <dt>ML-DSA-65</dt><dd>${short(b.ml_dsa_65_public_hex)}</dd><dt>SLH-DSA</dt><dd>${esc(b.slh_dsa_sha2_128f_public_hex)}</dd><dt>ML-KEM-768</dt><dd>${short(b.ml_kem_768_encaps_hex)}</dd>
+        <dt>Check</dt><dd>${esc(r.verified.why.join('; '))}</dd></dl></div>`;
+    }).join('') : '<p class="agent-status">No agent with that id or key id in this browser or the published directory.</p>';
+  }
+  async function ui(id, f) {
+    const btn = document.activeElement && document.activeElement.tagName === 'BUTTON' ? document.activeElement : null;
+    if (btn) btn.disabled = true;
+    try { await f(); } catch (e) { say(id, e.message); } finally { if (btn) btn.disabled = false; render(); }
+  }
+  function wire() {
+    if (!$('panel-agents') || wire.done) return; wire.done = true;
+    $('ap-keys').onclick = () => ui('ap-keys-status', async () => {
+      say('ap-keys-status', 'Creating keys in this browser, signing the key record with Ed25519, ML-DSA-65 and SLH-DSA, and timestamping the first checkpoint…');
+      const k = await keys({ agent_id: $('ap-agent-id').value.trim(), session_id: $('ap-session-id').value.trim(), model: $('ap-model').value.trim(), provider: $('ap-provider').value.trim() });
+      $('ap-keycard').innerHTML = keycard(k); say('ap-keys-status', 'Keys ready. Private keys stay in this browser under the browser signing key; only public keys are shown.');
+      render(); $('ap-agent').value = JSON.stringify({ agent_id: k.agent_id, session_id: k.session_id }); render();
+    });
+    $('ap-publish').onclick = () => ui('ap-keys-status', async () => {
+      const a = selected(), r = publish_record(a.agent_id, a.session_id);
+      dl_text('proofbundle-agent-key-' + r.key_id + '.json', JSON.stringify(r.record, null, 2)); $('ap-token-out').value = r.link;
+      say('ap-keys-status', 'Key record downloaded, and its lookup link is in step 3. Anyone who opens the link can verify all three signatures.');
+      if (account_token()) {
+        say('ap-keys-status', 'Key record downloaded. Signing the account binding and publishing to the registry…');
+        try { const out = await registry_publish(a.agent_id, a.session_id); registry_cache = null; say('ap-keys-status', 'Published under ' + out.account.display_name + ' as ' + out.key_id + '. Its lookup link is in step 3.'); }
+        catch (e) { say('ap-keys-status', 'Key record downloaded and its link is in step 3. The registry did not take it: ' + e.message); }
+      }
+    });
+    $('ap-run').onclick = () => ui('ap-run-status', async () => {
+      const a = selected(), action = $('ap-action').value === 'custom' ? $('ap-custom').value.trim() : $('ap-action').value, raw = $('ap-input').value;
+      let input = raw; if (action === 'verify-bundle' || /^\s*[\[{]/.test(raw)) { try { input = parse_native_json(raw); } catch { input = raw; } }
+      say('ap-run-status', 'Signing the step, then the checkpoint (SLH-DSA takes a few seconds), then sending the Merkle root to OpenTimestamps…');
+      const e = await act(Object.assign({}, a, { action, input, checkpoint: $('ap-checkpoint-each').checked }));
+      const c = e.checkpoint_record;
+      say('ap-run-status', `Step #${e.seq} · SHA-256 ${e.digests.sha256}` + (c ? ` · checkpoint #${c.body.checkpoint_seq} · Merkle root ${c.body.merkle.root_hex} · OpenTimestamps ${c.timestamp.state}` : ' · covered by the next checkpoint') + (e.envelope.payload.body.result ? ' · result ' + JSON.stringify(e.envelope.payload.body.result).slice(0, 240) : ''));
+    });
+    $('ap-cp-now').onclick = () => ui('ap-run-status', async () => { say('ap-run-status', 'Signing the checkpoint…'); const c = await checkpoint(Object.assign({}, selected(), { reason: 'manual checkpoint' })); say('ap-run-status', `Checkpoint #${c.body.checkpoint_seq} covers steps 0–${c.body.covers.to_seq} · Merkle root ${c.body.merkle.root_hex} · OpenTimestamps ${c.timestamp.state}`); });
+    $('ap-offer').onclick = () => ui('ap-hs-status', async () => { const r = await offer(selected()); $('ap-token-out').value = r.link; say('ap-hs-status', 'Offer signed. Send this link to the other agent; open tabs of this browser received it already.'); });
+    $('ap-process').onclick = () => ui('ap-hs-status', async () => {
+      const t = $('ap-token-in').value; let a = {}; try { a = selected(); } catch {}
+      const r = await admit(t, a);
+      if (r.token) $('ap-token-out').value = r.link;
+      say('ap-hs-status', 'Verifier outcome: ' + r.outcome + (r.why ? ' · ' + r.why : r.peer ? ' · peer ' + r.peer.agent_id : r.delivered ? ' · delivered to ' + r.delivered.to_agent : r.from_agent ? ' · offer from ' + r.from_agent : ''));
+    });
+    $('ap-send').onclick = () => ui('ap-msg-status', async () => { const r = await send(Object.assign({}, selected(), { to: $('ap-to').value, text: $('ap-text').value })); $('ap-text').value = ''; $('ap-token-out').value = r.link; say('ap-msg-status', 'Sealed to the peer\'s ML-KEM-768 key, signed and sent. Open tabs of this browser received it; for another device, send the link.'); });
+    $('ap-lookup').onclick = () => ui('ap-lookup-status', async () => { say('ap-lookup-status', 'Looking up and verifying…'); const r = await lookup($('ap-lookup-q').value); render_lookup(r); say('ap-lookup-status', r.length + ' result' + (r.length === 1 ? '' : 's')); });
+    $('ap-retry').onclick = () => ui('ap-run-status', async () => { const r = await retry_timestamps(); say('ap-run-status', `Retried ${r.retried} queued checkpoint${r.retried === 1 ? '' : 's'}; ${r.submitted} now submitted.`); });
+    $('ap-export').onclick = () => ui('ap-run-status', async () => { const a = selected(); dl_text('proofbundle-agent-log-' + a.agent_id.replace(/[^A-Za-z0-9._-]/g, '_') + '.json', JSON.stringify(export_log(a.agent_id, a.session_id), null, 2)); });
+    $('ap-copy').onclick = () => { navigator.clipboard?.writeText($('ap-token-out').value).then(() => flash_toast('Copied.')); };
+    $('ap-agent').onchange = render;
+    $('ap-action').onchange = () => { $('ap-custom-row').hidden = $('ap-action').value !== 'custom'; };
+    $('panel-agents').addEventListener('click', (ev) => {
+      const d = ev.target.closest('[data-ap-cp]'), acc = ev.target.closest('[data-ap-accept]');
+      if (d) { const a = selected(), c = checkpoints(a.agent_id, a.session_id).find((x) => String(x.body.checkpoint_seq) === d.dataset.apCp); if (!c) return;
+        const base = 'proofbundle-checkpoint-' + c.digests.sha256.slice(0, 16);
+        dl_text(base + '.json', JSON.stringify({ checkpoint: Object.assign({}, c, { timestamp: Object.assign({}, c.timestamp, { ots_b64u: undefined, pending_ots_b64u: undefined }) }), key_record: own(a.agent_id, a.session_id).key_record, steps: actions(a.agent_id, a.session_id).filter((e) => e.seq <= c.body.covers.to_seq) }, null, 2));
+        const proof = c.timestamp.ots_b64u || c.timestamp.pending_ots_b64u; if (proof) dl_bytes(base + '.ots', b64u_decode(proof)); }
+      if (acc) ui('ap-hs-status', async () => { const o = state.incoming.find((x) => x.digest_hex === acc.dataset.apAccept); if (!o) return; const r = await accept(Object.assign({}, selected(), { token: o.token })); state.incoming = state.incoming.filter((x) => x !== o); save(); $('ap-token-out').value = r.link; say('ap-hs-status', 'Accepted. Send the accept link back to ' + r.peer.agent_id + '.'); });
+    });
+    render();
+  }
+  function open_from_hash() {
+    const h = location.hash || '';
+    if (!/^#agents\b/.test(h)) return;
+    const btn = document.querySelector('.sb-nav button[data-title="Agents"]'); if (btn) switch_tab('agents', btn);
+    wire(); render();
+    const m = h.match(/handshake=([A-Za-z0-9._-]+)/), k = h.match(/key=([A-Za-z0-9._-]+)/);
+    if (m && $('ap-token-in')) { $('ap-token-in').value = m[1]; say('ap-hs-status', 'A token arrived with the link. Select your agent and press Verify and process.'); }
+    if (k && $('ap-lookup-q')) { $('ap-lookup-q').value = k[1]; lookup(k[1]).then(render_lookup).catch((e) => say('ap-lookup-status', e.message)); }
+  }
+  function start() {
+    try { bc = typeof BroadcastChannel === 'function' ? new BroadcastChannel(CHANNEL) : null; } catch { bc = null; }
+    if (bc) bc.onmessage = (ev) => { const t = ev.data && ev.data.kind === CHANNEL ? ev.data.token : null; if (!t) return; receive(t).then(() => render()).catch(() => {}); };
+    window.addEventListener('storage', (e) => { if (e.key === STORE) { state = load(); render(); } });
+    window.addEventListener('hashchange', open_from_hash);
+    wire(); open_from_hash();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+
+  const api = { keys, registration, act, checkpoint, retry_timestamps, publish_record, lookup, registry_publish, offer, accept, complete, send, receive, admit,
+    verify_envelope, verify_key_record, verify_checkpoint, from_token, to_token, merkle_root, digests, agents, actions, checkpoints, peers, inbox, export_log, on_change, render, wire,
+    builtin_actions: Object.keys(BUILTIN) };
+  window.ProofBundleAgents = api;
+  return api;
+})();
+</script>
 </body>
 </html>

@@ -1,0 +1,5 @@
+{
+  "schema": "ProofBundleAgentRegistry/v1",
+  "note": "Static copy for GitHub Pages. The live registry is served by server/proofbundle-server.mjs at /agents/registry.json and /api/agents.",
+  "agents": []
+}

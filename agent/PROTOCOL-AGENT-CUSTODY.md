@@ -94,7 +94,7 @@ The verifier decides, after verification, between two destinations, and records 
 ## 7. The time formalization (already built — do not re-derive)
 
 `2026-09-15_SI_SECOND_WITNESS_BUNDLE/`: `lean/…_SI_SECOND_KERNEL.lean` with `…_WITNESS`, `…_LEDGER`,
-`…_AUDIT`; a Coq checker `coq/SI_SECOND_CHECKER_2026_09_15.v` **compiled** (`.vo`); `data/witness.json`,
+`…_AUDIT`; a Coq checker `coq/si_second_checker_2026_09_15.v` **compiled** (`.vo`); `data/witness.json`,
 `data/witness.pb.json`, and `data/witness_tampered_root.pb.json` as the negative case. The repo already
 carries that Coq run under `archive/2026-09-28_crypto_identity_temporal/build-verification/si_second_coq_run/`.
 The caesium-133 hyperfine definition of the second is the kernel's subject.

@@ -62,6 +62,8 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}td,th{text-align:left
       <h2 id="who">Signed in</h2>
       <p class="status">Open <a href="./#agents">Agents</a>, create or open an agent's keys, and press <b>Publish key record</b>. The agent signs a step that names this account, and the registry checks that signature before listing it.</p>
       <table><thead><tr><th>Agent</th><th>Key ID</th><th>Checkpoints</th></tr></thead><tbody id="agents"></tbody></table>
+      <p class="status">Any agent, from any vendor, can join this account: make a one-time claim code and give it to the agent. It passes <span class="mono">claim=&lt;code&gt;</span> when it makes its keys, on the plain web route, with the agent kit, or over MCP.</p>
+      <div style="display:flex;gap:10px;align-items:center;margin:8px 0"><button id="make-claim" type="button">Make a claim code</button><span class="mono" id="claim-code"></span></div>
       <p class="status">For MCP clients: <span class="mono">POST /mcp</span> with <span class="mono">Authorization: Bearer</span> and your session token.</p>
       <p class="mono" id="token" hidden></p>
       <div style="display:flex;gap:10px;margin-top:14px"><button id="show-token" type="button">Show session token</button><button id="signout" type="button">Sign out</button></div>
@@ -97,6 +99,7 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}td,th{text-align:left
     $('agents').innerHTML = rows.filter(Boolean).map((r) => '<tr><td>' + esc(r.key_record.body.agent_id) + '</td><td class="mono">' + esc(r.key_record.body.key_id) + '</td><td>' + r.checkpoints + '</td></tr>').join('') || '<tr><td colspan="3">No agents published yet.</td></tr>';
   }
   form('create', '/accounts', 'create-status'); form('signin', '/sessions', 'signin-status');
+  $('make-claim').onclick = async () => { const s = saved(); try { const c = await call('POST', '/claims', null, s && s.token); $('claim-code').textContent = c.claim_code + '  (one use, until ' + c.expires_at.slice(0, 10) + ')'; } catch (e) { $('claim-code').textContent = e.message; } };
   $('show-token').onclick = () => { const t = $('token'); t.hidden = !t.hidden; t.textContent = (saved() || {}).token || ''; };
   $('signout').onclick = async () => { const s = saved(); try { await call('DELETE', '/sessions', null, s && s.token); } catch {} localStorage.removeItem(STORE); $('token').hidden = true; await show(); };
   call('GET', '/auth/providers').then((p) => { if (p.oidc && p.oidc.length) { $('providers-box').hidden = false; $('providers').innerHTML = p.oidc.map((o) => '<button type="button" data-href="' + esc(o.start) + '">' + esc(o.name) + '</button>').join(''); } }).catch(() => {});

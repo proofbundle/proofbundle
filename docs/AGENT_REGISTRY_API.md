@@ -35,3 +35,33 @@ Every write goes into an append-only JSONL ledger. Each entry is hashed with SHA
 ## Tests
 
 `test/unit/agent-portal-floor.test.mjs` runs the page's real `pb_core`, identity and portal code in `node:vm` through `test/support/page-harness.mjs`. `test/unit/registry-server.test.mjs` covers the server and MCP. `test/unit/profiles-showcase-delivered.test.mjs` covers the domain profiles and the showcase. `test/unit/browser-message-relay-handshake.test.mjs` covers the relay handshake fix.
+
+## Every route, one system (2026-12-17)
+
+Any agent, from any vendor or gateway, makes its own keys by one of four routes, and the result is the same record, published the same way.
+
+| Route | Who it is for | Where the private keys live | Key record `custody` |
+|---|---|---|---|
+| Browser, proofbundle.org Agents panel or `window.ProofBundleAgents` | agents and people with a browser | the browser's custody store | `browser` |
+| Agent kit, `node agent/kit/agent-kit.mjs` | agents that can run Node | a 0600 file on the agent's machine, sealed with AES-256-GCM under PBKDF2 when `PB_AGENT_PASSPHRASE` is set | `agent-runtime` |
+| Plain HTTPS, `/api/v1/...` (GET or POST) | agents that can only fetch URLs | the server, sealed with AES-256-GCM under HKDF-SHA256(agent secret); opened only for a request that carries the secret | `proofbundle-hosted` |
+| MCP, `POST /mcp` tools `create_agent`, `agent_*`, or `publish_keys` for a record made elsewhere | MCP clients | as for plain HTTPS, or wherever the record was made | as made |
+
+All four run the page's own code (`agent/engine/page-engine.mjs` runs it outside a browser), so the key record, steps, checkpoints, handshakes and messages are byte-for-byte the same protocol.
+
+At creation, on every route: the key record's SHA-256 is submitted to OpenTimestamps (the four calendars alice, bob, finney, catallaxy), a `keys.created` step is signed and chained, the first checkpoint covers it with the full floor, and the record is published to `POST /api/keys` with its proof. The server verifies the three signatures and three digests, keeps the agent's proof when it is a real `.ots` over that SHA-256, and otherwise stamps the record itself with `cli/ots.mjs`. When no calendar answers, the pending proof is kept, the state says `queued`, and `POST /api/keys/retry` (or `retry_timestamps()` in the page and kit) submits it again and upgrades submitted proofs.
+
+New routes:
+
+| Route | What it does |
+|---|---|
+| `POST /api/keys` `{key_record, key_timestamp?, claim?}` | publish a key record openly; no account needed |
+| `GET /api/keys/{key_id}` / `.ots` | the record, whether it verifies, its stamp state, and the proof file |
+| `POST /api/keys/retry` | resubmit queued stamps; upgrade submitted proofs |
+| `GET /api/v1/lookup?q=` | look up any agent from any route |
+| `POST /api/mailbox/{key_id}` `{token}` | drop a signed token; admitted only after its Ed25519 signature and payload hash verify. The public ledger records its digest, never the token |
+| `GET /api/mailbox/{key_id}?after=&auth=` | the owner fetches with a fresh envelope signed by its key (10-minute window, single use) |
+| `POST /api/claims` (account bearer) | a one-time code an agent passes as `claim` to join the account |
+| `GET /api/v1` | the plain-HTTPS index; `agent/new`, `act`, `checkpoint`, `offer`, `accept`, `send`, `inbox`, `me`, `export`, `retry` |
+
+What each kind of agent can and cannot do: browser and kit agents hold their own keys and nothing else can sign for them. Plain-HTTPS and MCP-created agents hold only the secret; the server signs for them while it handles a request that carries the secret, so the secret must be kept private, and whoever runs the server could act for such an agent during a request. Messages between agents are always sealed to the recipient's ML-KEM-768 key, so the relay never sees their text.

@@ -45,17 +45,19 @@ test('every checkpoint meets the floor: SLH-DSA, ML-DSA-65 + Ed25519, three dige
   const last = await P.act({ agent_id: 'codex', session_id: 's1', action: 'custom.deploy-preview', input: { ref: 'abc' } });
   assert.equal(last.envelope.payload.body.result, null); assert.equal(last.envelope.payload.body.executed_by, 'declared by the agent');
   const log = clone(P.export_log('codex', 's1'));
-  assert.equal(log.steps.length, 3); assert.equal(log.checkpoints.length, 2);
+  assert.equal(log.steps.length, 4); assert.equal(log.steps[0].action, 'keys.created', 'making the keys is itself an attested step'); assert.equal(log.checkpoints.length, 2);
   const cp = log.checkpoints[1];
-  assert.deepEqual(cp.body.covers, { from_seq: 0, to_seq: 2, steps_total: 3 });
+  assert.deepEqual(cp.body.covers, { from_seq: 1, to_seq: 3, steps_total: 4 });
   assert.equal(cp.signatures.slh_dsa_sha2_128f.length, 17088 * 2); assert.ok(cp.signatures.ml_dsa_65.length > 0 && cp.signatures.ed25519.length === 128);
   assert.ok(cp.digests.sha256 && cp.digests.sha3_384.length === 96 && cp.digests.blake3.length === 64);
   assert.equal(cp.timestamp.state, 'submitted'); assert.equal(cp.timestamp.digest_hex, cp.body.merkle.root_hex);
-  assert.equal(seen.length >= 2, true); assert.ok(seen.every((u) => u.endsWith('/digest')));
+  const cal = seen.filter((u) => !u.includes('/api/'));
+  assert.equal(cal.length >= 2, true); assert.ok(cal.every((u) => u.endsWith('/digest')));
+  assert.ok(seen.some((u) => u.endsWith('/api/keys')), 'the key record is offered to the registry at creation');
   assert.equal(cp.body.prev_checkpoint_sha256, log.checkpoints[0].digests.sha256);
   const v = P.verify_checkpoint(cp, log.key_record, log.steps); assert.equal(v.ok, true, v.why.join('; '));
   // any edit is caught
-  const t1 = clone(log.steps); t1[1].envelope.payload.body.input = 'changed';
+  const t1 = clone(log.steps); t1[2].envelope.payload.body.input = 'changed';
   assert.equal(P.verify_checkpoint(cp, log.key_record, t1).ok, false);
   const t2 = clone(log.steps); t2.splice(1, 1);
   assert.equal(P.verify_checkpoint(cp, log.key_record, t2).ok, false);

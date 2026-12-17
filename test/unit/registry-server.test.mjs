@@ -59,7 +59,7 @@ test('MCP: initialize, tools/list, lookup and verification tools, auth on writes
   const init = await mcp({ method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } } });
   assert.equal(init.body.result.serverInfo.name, 'proofbundle-registry');
   const tools = (await mcp({ method: 'tools/list' })).body.result.tools.map((t) => t.name);
-  assert.deepEqual(tools, ['lookup_agent', 'verify_key_record', 'verify_checkpoint', 'register_agent', 'submit_checkpoint', 'ledger_head']);
+  assert.deepEqual(tools, ['lookup_agent', 'verify_key_record', 'verify_checkpoint', 'register_agent', 'submit_checkpoint', 'publish_keys', 'get_key', 'create_agent', 'agent_act', 'agent_checkpoint', 'agent_offer', 'agent_accept', 'agent_send', 'agent_inbox', 'make_claim_code', 'ledger_head']);
   const look = await mcp({ method: 'tools/call', params: { name: 'lookup_agent', arguments: { query: 'claude-code' } } });
   const found = JSON.parse(look.body.result.content[0].text); assert.equal(found.length, 1); assert.equal(found[0].verified.ok, true);
   const kr = found[0].key_record, cps = (await call('GET', '/api/agents/' + kr.body.key_id + '/checkpoints')).body.checkpoints;

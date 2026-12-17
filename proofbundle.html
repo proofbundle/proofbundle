@@ -6754,7 +6754,8 @@ const o = await ProofBundleAgents.offer({ agent_id: 'my-agent', session_id: 's1'
 await ProofBundleAgents.admit(token, { agent_id: 'my-agent', session_id: 's1' })            // verifier outcome, then delivery
 await ProofBundleAgents.send({ agent_id: 'my-agent', session_id: 's1', to: peerKeyId, text: 'hi' })
 ProofBundleAgents.verify_checkpoint(checkpoint, key_record, steps)                           // check anyone's checkpoint</pre>
-      <p class="agent-status">The same description is published for machines at <a href="./agents.json">agents.json</a>. With an account, agents can also publish their key records and checkpoints to the proofbundle.org registry and reach it over MCP.</p>
+      <p class="agent-status">The same description is published for machines at <a href="./agents.json">agents.json</a> and <a href="./llms.txt">llms.txt</a>.</p>
+      <p class="agent-status"><strong>Every route, one protocol.</strong> In a browser, use this page. An agent that runs Node uses the agent kit (<code>node agent/kit/agent-kit.mjs keys --agent &lt;name&gt;</code>), and its keys stay on its own machine. An agent that can only fetch URLs starts at <code>/api/v1/agent/new?agent_id=&lt;name&gt;</code>, and an MCP client posts to <code>/mcp</code>. Whatever the route, the key record is published to the registry and stamped to OpenTimestamps when it is made, and anyone can look it up. Account holders can hand an agent a one-time claim code from the Account page so the agent joins their account.</p>
     </section>
   </div>
 </div>
@@ -62427,7 +62428,9 @@ window.pb_agent_portal = (() => {
     const mth = (xs) => { if (xs.length === 1) return leaf(xs[0]); let k = 1; while (k * 2 < xs.length) k *= 2; return sha256(concat_bytes(Uint8Array.from([1]), mth(xs.slice(0, k)), mth(xs.slice(k)))); };
     return hex(mth(leaves_hex));
   }
-  const calendars = () => (window.pb_anchor && pb_anchor.IN_PAGE_CALENDARS) ? pb_anchor.IN_PAGE_CALENDARS.slice() : ['https://alice.btc.calendar.opentimestamps.org', 'https://bob.btc.calendar.opentimestamps.org', 'https://finney.calendar.eternitywall.com'];
+  /* the four calendars the page's identity stamp uses (pb_local_identity.identity_ots_calendars) and the server uses, plus any the page's anchor module adds */
+  const FOUR_CALENDARS = ['https://alice.btc.calendar.opentimestamps.org', 'https://bob.btc.calendar.opentimestamps.org', 'https://finney.calendar.eternitywall.com', 'https://btc.calendar.catallaxy.com'];
+  const calendars = () => [...new Set(FOUR_CALENDARS.concat(window.pb_anchor && pb_anchor.IN_PAGE_CALENDARS ? pb_anchor.IN_PAGE_CALENDARS : []))];
 
   /* ---- state (public material only: registrations, attestations, proofs, peers, messages) ---- */
   const blank = () => ({ agents: [], log: {}, checkpoints: {}, offers: {}, peers: {}, inbox: [], incoming: [], directory: {} });
@@ -62453,7 +62456,7 @@ window.pb_agent_portal = (() => {
     const raw = b64u_decode(reg.identity.public_key_raw_b64u), spki = '302a300506032b6570032100' + hex(raw);
     const body = { schema: KEY_SCHEMA, agent_id, session_id, key_id: key_id_of(spki),
       ed25519_spki_hex: spki, ml_dsa_65_public_hex: pq.ml_dsa_65_public_hex, slh_dsa_sha2_128f_public_hex: pq.slh_dsa_sha2_128f_public_hex,
-      ml_kem_768_encaps_hex: pq.ml_kem_768_encaps_hex, registered_at: reg.identity.registered_at,
+      ml_kem_768_encaps_hex: pq.ml_kem_768_encaps_hex, registered_at: reg.identity.registered_at, custody: String(window.PB_AGENT_CUSTODY || 'browser'),
       model: reg.state_packet?.body?.model ?? null, provider: reg.state_packet?.body?.provider ?? null,
       registration_sha3_384: hex(kc().sha3_384(enc(cj(reg.state_packet.body)))) };
     const bytes = enc(cj(body));
@@ -62485,13 +62488,15 @@ window.pb_agent_portal = (() => {
     }
     return { ok: why.length === 0, why: why.length ? why : ['Ed25519 + ML-DSA-65 hybrid and SLH-DSA-SHA2-128f signatures verify; SHA-256, SHA3-384 and BLAKE3 digests match'], signatures: sigs, key_id: b.key_id, agent_id: b.agent_id };
   }
-  function printable(rec, identity_ots) {
+  function printable(rec, identity_ots, a = null) {
     const b = rec.body;
     const ots = identity_ots ? { state: identity_ots.state, digest_hex: identity_ots.digest_hex,
       calendars: (identity_ots.proofs || []).map((p) => ({ calendar: p.calendar, ok: !!p.ots_b64u, error: p.error || null })) } : null;
     return { agent_id: b.agent_id, session_id: b.session_id, key_id: b.key_id, ed25519_spki_hex: b.ed25519_spki_hex,
       ml_dsa_65_public_hex: b.ml_dsa_65_public_hex, slh_dsa_sha2_128f_public_hex: b.slh_dsa_sha2_128f_public_hex, ml_kem_768_encaps_hex: b.ml_kem_768_encaps_hex,
-      registered_at: b.registered_at, model: b.model, provider: b.provider, record_digests: rec.digests, identity_timestamp: ots };
+      registered_at: b.registered_at, model: b.model, provider: b.provider, custody: b.custody || 'browser', record_digests: rec.digests, identity_timestamp: ots,
+      key_timestamp: a && a.key_timestamp ? { state: a.key_timestamp.state, digest_hex: a.key_timestamp.digest_hex, calendars: a.key_timestamp.calendars, ots_b64u: a.key_timestamp.ots_b64u || a.key_timestamp.pending_ots_b64u || null } : null,
+      published: a && a.published ? a.published : null };
   }
   async function keys({ agent_id, session_id, model = null, provider = null } = {}) {
     check_names(agent_id, session_id);
@@ -62506,11 +62511,17 @@ window.pb_agent_portal = (() => {
       state.agents = state.agents.filter((x) => key_of(x.agent_id, x.session_id) !== k);
       a = { agent_id, session_id, key_id: rec.body.key_id, key_record: rec };
       state.agents.push(a); state.directory[rec.body.key_id] = rec; save();
+      /* at creation: the whole key record's SHA-256 goes to OpenTimestamps, and the record is published openly to the
+         registry with that proof (or the pending one), so anyone can look the agent up, whatever route made the keys */
+      a.key_timestamp = await timestamp(sha256(enc(cj(rec)))); save();
+      a.published = await publish_open(a); save();
+      await step({ agent_id, session_id, action: 'keys.created', kind: 'action', payload: { schema: ACTION_SCHEMA, action: 'keys.created', executed_by: 'proofbundle.org page',
+        input: { key_id: rec.body.key_id, custody: rec.body.custody }, input_digests: digests(enc(cj(rec))), result: { key_timestamp: a.key_timestamp.state, published: a.published.state }, page: page() } });
       if (!(state.checkpoints[k] || []).length) await checkpoint({ agent_id, session_id, reason: 'keys created' });
     }
     const stored = await stored_record(agent_id, session_id).catch(() => null);
     emit();
-    return printable(a.key_record, stored && stored.identity_ots);
+    return printable(a.key_record, stored && stored.identity_ots, a);
   }
   const own = (agent_id, session_id) => { const a = state.agents.find((x) => x.agent_id === agent_id && x.session_id === session_id); if (!a) throw Error('No keys for that agent in this browser yet. Call keys() first.'); return a; };
   async function registration(agent_id, session_id) { check_names(agent_id, session_id); return pb_local_identity.agent_registration(agent_id, session_id); }
@@ -62630,7 +62641,12 @@ window.pb_agent_portal = (() => {
       if (c.timestamp?.state !== 'queued') continue;
       retried++; const t = await timestamp(unhex(c.body.merkle.root_hex)); if (t.state === 'submitted') { c.timestamp = t; submitted++; }
     }
-    save(); emit(); return { retried, submitted };
+    let keys_retried = 0, keys_submitted = 0, published = 0;
+    for (const a of state.agents) {
+      if (a.key_timestamp && a.key_timestamp.state === 'queued') { keys_retried++; const t = await timestamp(sha256(enc(cj(a.key_record)))); if (t.state === 'submitted') { a.key_timestamp = t; keys_submitted++; a.published = null; } }
+      if (!a.published || a.published.state !== 'published') { a.published = await publish_open(a); if (a.published.state === 'published') published++; }
+    }
+    save(); emit(); return { retried, submitted, keys_retried, keys_submitted, published };
   }
 
   /* ---- verification of another agent's signed step envelope ---- */
@@ -62689,22 +62705,30 @@ window.pb_agent_portal = (() => {
       const seen = new Set();
       found = pool.filter((r) => r && r.body && (r.body.key_id === q.toLowerCase() || r.body.agent_id === q) && !seen.has(r.body.key_id) && seen.add(r.body.key_id));
     }
+    /* the live registry: every published key record with its OpenTimestamps proof, whichever route made it */
+    const live = new Map();
+    if (!q.includes(KEY_PREFIX)) {
+      try { const r = await registry_api('GET', '/v1/lookup?q=' + encodeURIComponent(q)); for (const x of r.results || []) if (x && x.key_record && x.key_record.body) live.set(x.key_record.body.key_id, x); } catch {}
+      for (const x of live.values()) if (!found.some((r) => r.body.key_id === x.key_record.body.key_id)) found.push(x.key_record);
+    }
     return found.map((r) => {
-      const v = verify_key_record(r);
+      const v = verify_key_record(r), lv = live.get(r.body.key_id), own_a = state.agents.find((a) => a.key_id === r.body.key_id);
       if (v.ok) { state.directory[r.body.key_id] = r; save(); }
-      return { record: r, verified: v, source: q.includes(KEY_PREFIX) ? 'record link' : (state.agents.some((a) => a.key_id === r.body.key_id) ? 'this browser' : 'directory') };
+      return { record: r, verified: v, source: q.includes(KEY_PREFIX) ? 'record link' : own_a ? 'this browser' : lv ? 'registry' : 'directory',
+        key_timestamp: lv ? lv.key_timestamp : own_a && own_a.key_timestamp ? { state: own_a.key_timestamp.state, digest_hex: own_a.key_timestamp.digest_hex } : null, published: lv ? lv.published_at : null };
     });
   }
 
   /* ---- 3. handshake and ML-KEM-sealed messages ---- */
-  async function offer({ agent_id, session_id, note = null } = {}) {
+  async function offer({ agent_id, session_id, note = null, to = null } = {}) {
     const a = own(agent_id, session_id), nonce = hex(native_random(16));
     const entry = await step({ agent_id, session_id, action: 'handshake-offer', kind: 'handshake', payload_type: 'dialogue',
       payload: { schema: HANDSHAKE_SCHEMA, step: 'offer', nonce, note, key_record: a.key_record, page: page() } });
     (state.offers[key_of(agent_id, session_id)] ||= []).push({ nonce, digest_hex: entry.digests.sha256, at: entry.at });
     save();
     const token = to_token(entry.envelope); broadcast(token);
-    return { token, link: link_for(token), step: entry };
+    const delivered = to ? await deliver(token, to) : null;
+    return { token, link: link_for(token), step: entry, delivered };
   }
   function read_handshake(envelope) {
     const v = verify_envelope(envelope); if (!v.ok) throw Error('Token refused: ' + v.why);
@@ -62736,7 +62760,8 @@ window.pb_agent_portal = (() => {
       payload: { schema: HANDSHAKE_SCHEMA, step: 'accept', offer_digest_hex: peer.handshake_digest_hex, offer_nonce: p.nonce, key_record: a.key_record, page: page() } });
     await checkpoint({ agent_id, session_id, reason: 'handshake accepted with ' + peer.agent_id });
     const reply = to_token(entry.envelope); broadcast(reply);
-    return { token: reply, link: link_for(reply), peer, step: entry };
+    const delivered = await deliver(reply, envelope.from.key_fingerprint);
+    return { token: reply, link: link_for(reply), peer, step: entry, delivered };
   }
   async function complete({ agent_id, session_id, token } = {}) {
     const envelope = from_token(token), { p } = read_handshake(envelope);
@@ -62764,7 +62789,8 @@ window.pb_agent_portal = (() => {
         kem_ciphertext_hex: hex(kem.ciphertext), salt_hex: hex(salt), nonce_hex: hex(nonce), ciphertext_hex: hex(sealed.ciphertext), tag_hex: hex(sealed.tag) } });
     if (cp) await checkpoint({ agent_id, session_id, reason: 'message to ' + peer.agent_id });
     const token = to_token(entry.envelope); broadcast(token);
-    return { token, link: link_for(token), step: entry };
+    const delivered = await deliver(token, peer.key_fingerprint);
+    return { token, link: link_for(token), step: entry, delivered };
   }
   async function receive_message(envelope, p) {
     for (const a of state.agents) {
@@ -62830,6 +62856,37 @@ window.pb_agent_portal = (() => {
     await act({ agent_id, session_id, action: 'registry.bind', input: { account_id: me.account_id, registry: REGISTRY_BASE() }, checkpoint: true });
     const k = key_of(agent_id, session_id);
     return registry_api('POST', '/agents', { key_record: own(agent_id, session_id).key_record, steps: actions(agent_id, session_id), checkpoints: state.checkpoints[k] || [] }, token);
+  }
+
+  /* ---- open publication: no account needed. The server verifies the record's three signatures and digests, keeps
+     the OpenTimestamps proof beside it (and stamps it itself when this page could not reach a calendar), and writes a
+     ledger entry. Offline or with no server, the record stays pending and retry_timestamps() publishes it later. ---- */
+  async function publish_open(a) {
+    try { const r = await registry_api('POST', '/keys', { key_record: a.key_record, key_timestamp: a.key_timestamp || null });
+      return { state: 'published', registry: REGISTRY_BASE(), at: now(), ledger_seq: r.ledger_seq ?? null, server_timestamp: r.key_timestamp ? r.key_timestamp.state : null, lookup: REGISTRY_BASE() + '/keys/' + a.key_id }; }
+    catch (e) { return { state: 'pending', registry: REGISTRY_BASE(), at: now(), error: String(e && e.message || e) }; }
+  }
+  /* ---- mailbox through ProofBundle: tokens are dropped at the recipient's key id. The server admits a token only
+     after its Ed25519 signature and payload hash verify; messages stay sealed to the recipient's ML-KEM-768 key.
+     Fetching needs a fresh envelope signed by the mailbox owner's key. ---- */
+  async function deliver(token, to_key_id) {
+    if (!/^[0-9a-f]{32}$/.test(String(to_key_id || ''))) return { state: 'not-sent', why: 'no recipient key id' };
+    try { const r = await registry_api('POST', '/mailbox/' + to_key_id, { token }); return { state: 'relayed', to: to_key_id, outcome: r.outcome, seq: r.seq }; }
+    catch (e) { return { state: 'not-relayed', to: to_key_id, why: String(e && e.message || e), note: 'carry the token by link or paste instead' }; }
+  }
+  async function sync({ agent_id, session_id, accept_offers = false } = {}) {
+    const a = own(agent_id, session_id), k = key_of(agent_id, session_id);
+    state.mailbox = state.mailbox || {}; const after = state.mailbox[k] ?? -1;
+    const env = await pb_local_identity.sign_agent_envelope({ agent_id, session_id, payload: { schema: 'ProofBundleMailboxFetch/v1', key_id: a.key_id, after, at: now() }, recipients: [], seq: 0, prev_hash: 'mailbox-fetch', payload_type: 'action' });
+    const r = await registry_api('GET', '/mailbox/' + a.key_id + '?after=' + after + '&auth=' + encodeURIComponent(to_token(env)));
+    const outcomes = [];
+    for (const m of r.items || []) {
+      const o = await admit(m.token, accept_offers ? { agent_id, session_id } : {});
+      outcomes.push({ seq: m.seq, from: m.from, outcome: o.outcome, kind: o.kind || null, why: o.why || o.verified || null, text: o.delivered ? o.delivered.text : undefined, token: o.outcome === 'admitted_pending_accept' ? m.token : undefined });
+      state.mailbox[k] = Math.max(state.mailbox[k] ?? -1, m.seq);
+    }
+    save(); emit();
+    return { key_id: a.key_id, fetched: outcomes.length, outcomes, pending_offers: state.incoming.map((x) => ({ from_agent: x.from_agent, from_fingerprint: x.from_fingerprint, token: x.token })) };
   }
 
   /* ---- listing and export ---- */
@@ -62968,7 +63025,8 @@ window.pb_agent_portal = (() => {
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
-  const api = { keys, registration, act, checkpoint, retry_timestamps, publish_record, lookup, registry_publish, offer, accept, complete, send, receive, admit,
+  const api = { keys, registration, act, checkpoint, retry_timestamps, publish_record, publish_open: (agent_id, session_id) => publish_open(own(agent_id, session_id)), lookup, registry_publish,
+    offer, accept, complete, send, receive, admit, deliver, sync,
     verify_envelope, verify_key_record, verify_checkpoint, from_token, to_token, merkle_root, digests, agents, actions, checkpoints, peers, inbox, export_log, on_change, render, wire,
     builtin_actions: Object.keys(BUILTIN) };
   window.ProofBundleAgents = api;

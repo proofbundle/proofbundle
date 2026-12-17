@@ -1,5 +1,5 @@
 (** ================================================================ *)
-(** genophylaxis_gpx_dimensional_independence.v                       *)
+(** proofbundle_pb_dimensional_independence.v                       *)
 (**                                                                    *)
 (** T13 Authorization Gate Dimensional Independence                    *)
 (** T15 Selective Failure Defense                                      *)

@@ -1,4 +1,4 @@
-(* SI_SECOND_CHECKER_2026_09_15.v
+(* si_second_checker_2026_09_15.v
 
    Second checker for the SI-second witness. Coq 8.18.0.
    File name: Coq requires a module name that starts with a letter, so the date is at the end.
@@ -19,8 +19,8 @@
    written with 0, 1, and a final period.
 
    Coq cannot read files. From a directory holding this file and witness.json, in bash:
-     coqc -Q . SIC SI_SECOND_CHECKER_2026_09_15.v
-     { printf 'From Coq Require Import String.\nFrom SIC Require Import SI_SECOND_CHECKER_2026_09_15.\n'
+     coqc -Q . SIC si_second_checker_2026_09_15.v
+     { printf 'From Coq Require Import String.\nFrom SIC Require Import si_second_checker_2026_09_15.\n'
        printf 'Definition input : String.string := \042'
        sed 's/\x22/\x22\x22/g' witness.json
        printf '\042%%string.\nEval vm_compute in check input.\n'; } > run_check.v

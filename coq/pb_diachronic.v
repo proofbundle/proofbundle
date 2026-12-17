@@ -1,7 +1,7 @@
 (* ==========================================================================
-   GPXDiachronic.v — override as an explicit, witnessed, revocable operator.
+   pb_diachronic.v — override as an explicit, witnessed, revocable operator.
 
-   The meet-semilattice in GPXBoundary.v is deliberately unforgiving: AFail
+   The meet-semilattice in pb_boundary.v is deliberately unforgiving: AFail
    is absorbing, and that is the security property. Weakening it would let
    passing axes outvote a failing one. So override is NOT a change to the meet.
 
@@ -18,7 +18,7 @@
    An overridden bundle is not a passing bundle. It is a bundle that failed and
    then had an override recorded against it, and anyone downstream sees both.
 
-   Requires GPXBoundary.v, GPXTemporal.v.
+   Requires pb_boundary.v, pb_temporal.v.
    Coq 8.18.0, stdlib only. Zero Axiom / Admitted / Parameter / Hypothesis.
    ========================================================================== *)
 
@@ -26,8 +26,8 @@ Require Import Coq.Arith.Arith.
 Require Import Coq.Lists.List.
 Require Import Coq.Bool.Bool.
 Require Import Lia.
-Require Import GPXBoundary.
-Require Import GPXTemporal.
+Require Import pb_boundary.
+Require Import pb_temporal.
 Import ListNotations.
 
 (* ===== G1. THE OVERRIDED STATE ============================================= *)
@@ -190,7 +190,7 @@ Qed.
 
 (* ===== G8. THE LATTICE IS UNTOUCHED ===================================== *)
 
-(* Every non-compensability result in GPXBoundary.v still holds verbatim,
+(* Every non-compensability result in pb_boundary.v still holds verbatim,
    because override never enters the meet. Restated here to make it checkable. *)
 Theorem meet_unchanged_by_override :
   forall c l b d, overall (mkGates AFail c l b d) = AFail.

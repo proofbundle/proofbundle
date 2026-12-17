@@ -31,7 +31,7 @@
 - Lean 4.15.0 compilation of extracted `OAA.lean` → **exit 0**, exactly **10 theorems**, zero sorry/admit/axiom
 - 7 digest algorithms tested (SHA3-256/384/512, BLAKE2b/2s, BLAKE3) against known-answer vectors
 - Post-quantum round-trip testing: ML-DSA-44, Falcon-512, SLH-DSA-SHA2-128f from noble-pq library
-- Dual-signature GPX seal/verify truth table across 4 tamper combinations
+- Dual-signature pb seal/verify truth table across 4 tamper combinations
 - 5-leaf Merkle inclusion proof round-trips
 - Manifest SHA-256 anchor recomputation
 - 24-case harness suite
@@ -275,7 +275,7 @@
 - Algorithms panel display names fixed
 
 **Category 4: Functional Fixes**
-- `gpxSealUI` function: fixed DOM element references (elements were missing from document)
+- `pbSealUI` function: fixed DOM element references (elements were missing from document)
 - Claim status persistence: added `persistState()` call
 - `applyMode` function: removed nonexistent element lookups
 - Fixed `switchTab` implementation with ARIA state management

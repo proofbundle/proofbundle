@@ -122,7 +122,7 @@ yet done.
 
 ---
 
-## GPX-MERKLE-0001 — CVE-2012-2459 in two Merkle implementations
+## pb-merkle-0001 — CVE-2012-2459 in two Merkle implementations
 
 **Severity** high · **Component** merkle root construction · **Status** fixed
 
@@ -140,7 +140,7 @@ RFC 6962 form collides on 0 of 4.
 
 ---
 
-## GPX-SKETCH-0001 — A stated theorem was false
+## pb-sketch-0001 — A stated theorem was false
 
 **Severity** medium · **Component** boundary predicates · **Status** refuted and retained
 
@@ -156,7 +156,7 @@ form is proved separately.
 
 ---
 
-## GPX-2026-07-27-001 — GPXBoundary.v did not compile
+## pb-2026-07-27-001 — pb_boundary.v did not compile
 
 **Severity** high · **Component** Coq proofs · **Status** fixed
 
@@ -170,22 +170,22 @@ unclosable goal.
 
 **Fix** one line — reduce the projections before substituting.
 
-**Re-verified** `coqc -q GPXBoundary.v` exits 0 with 42 lines
+**Re-verified** `coqc -q pb_boundary.v` exits 0 with 42 lines
 `Closed under the global context` and no other output. Zero axioms, admits, or
 sorries.
 
 ---
 
-## GPX-2026-07-27-002 — GPXTemporal.v did not compile
+## pb-2026-07-27-002 — pb_temporal.v did not compile
 
 **Severity** high · **Component** Coq proofs · **Status** fixed
 
-Same defect as GPX-2026-07-27-001 at line 223, with six hypotheses instead of
+Same defect as pb-2026-07-27-001 at line 223, with six hypotheses instead of
 five. One-line fix. Exits 0 with 23 closed, none non-closed.
 
 ---
 
-## GPX-2026-07-27-003 — GPXGrace.v did not compile (four sites plus one binder)
+## pb-2026-07-27-003 — pb_grace.v did not compile (four sites plus one binder)
 
 **Severity** high · **Component** Coq proofs · **Status** fixed
 
@@ -200,7 +200,7 @@ the unused binder. No statement was weakened.
 
 **Re-verified** exits 0 with 18 closed, none non-closed.
 
-**Renamed** the module is now `GPXDiachronic.v`. The vocabulary of grace, mercy,
+**Renamed** the module is now `pb_diachronic.v`. The vocabulary of grace, mercy,
 and pardon was replaced with plain description of the mechanism: a scoped,
 attributed, time-bounded, revocable override that sits above the meet and never
 enters it. Identifier mapping is in `coq/RENAME.md`. Theorem statements are
@@ -208,14 +208,14 @@ unchanged; only names and comments differ.
 
 ---
 
-## Documentation defects found in the GPX bundle
+## Documentation defects found in the pb bundle
 
-**D-1** `AUDIT.md` in the gpx-bundle stated "14/14 unsat" and "21/21 statements"
+**D-1** `AUDIT.md` in the pb-bundle stated "14/14 unsat" and "21/21 statements"
 where the executed counts are 19/19 and 39/39. It was also absent from
 `MANIFEST.json`'s file list, so no hash bound it and nothing detected the drift.
 Any document that states verification status belongs inside the sealed set.
 
-**D-2** `smt/gpx_boundary.smt2` was marked `solver_checked`, but `z3_check.py`
+**D-2** `smt/pb_boundary.smt2` was marked `solver_checked`, but `z3_check.py`
 line 7 reads `... if False else """..."""`, so the shipped file is never read.
 The file contains declarations only — no `assert`, no `check-sat` — and running
 it returns `sat` on an empty assertion set, which establishes nothing. The 19

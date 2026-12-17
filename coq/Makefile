@@ -1,13 +1,13 @@
 COQC ?= coqc
 SHELL := /usr/bin/env bash
 .SHELLFLAGS := -euo pipefail -c
-FILES := GPXBoundary GPXTemporal GPXDiachronic
+FILES := pb_boundary pb_temporal pb_diachronic
 EXPECTED := 42 23 18
 all: $(addsuffix .vo,$(FILES))
 %.vo: %.v
 	$(COQC) -q $< 2>&1 | tee $*.coq.log
-GPXTemporal.vo: GPXBoundary.vo
-GPXDiachronic.vo: GPXTemporal.vo
+pb_temporal.vo: pb_boundary.vo
+pb_diachronic.vo: pb_temporal.vo
 check: all
 	@echo "expected closed: 42 / 23 / 18"
 	@for f in $(FILES); do \

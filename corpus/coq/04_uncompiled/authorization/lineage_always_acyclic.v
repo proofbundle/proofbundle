@@ -1,6 +1,6 @@
 (**
  * ============================================================
- * GENOPHYLAXIS OPERATOR BOUNDARY PREDICATES
+ * proofbundle OPERATOR BOUNDARY PREDICATES
  * Formal Proofs — 10 Theorems
  * ============================================================
  *
@@ -336,7 +336,7 @@ Qed.
     Issue: Real spec has 5 operation types:
            Training, Inference, Distribution, Modification, Commercial
     Fix: Lift to: authorized(a, tau) : Artifact -> OpType -> Prop
-    Prove: Per-operation independence (Theorem GPX-13)
+    Prove: Per-operation independence (Theorem pb-13)
 
  5. OVP PHASE SEMANTICS ABSENT
     Current: No formal state machine for Phases 1-5
@@ -426,13 +426,13 @@ Qed.
 
  NEXT STEPS TO FULL CLOSURE:
  
- - Import all 24 GPX-PROOF-THEOREMS as dependencies
+ - Import all 24 pb-proof-theorems as dependencies
  - Encode OVP phases as dependent types (inv : OperatorInvocation -> 
    OVPState -> Prop)
  - Prove each transition preserves boundary predicates
  - Lift authorization to full lattice with 5 operation types
  - Formalize lineage DAG invariants
- - Prove composition theorems (Theorems 14-18 in GPX-PROOF-THEOREMS)
+ - Prove composition theorems (Theorems 14-18 in pb-proof-theorems)
  
  Estimated effort: 60-80 hours of formalization + proof
  *)

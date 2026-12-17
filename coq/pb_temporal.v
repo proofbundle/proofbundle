@@ -1,5 +1,5 @@
 (* ==========================================================================
-   GPXTemporal.v — temporal boundary predicates as a sixth orthogonal axis.
+   pb_temporal.v — temporal boundary predicates as a sixth orthogonal axis.
 
    Closes the gap between the 1097-vector suite (384 temporal variants,
    profile PB-INTEGRITY-TEMPORAL-1) and Harness Spec v1.0 §8.3, which
@@ -15,7 +15,7 @@
 
        verify : Bundle -> Context -> Verdict      (* this file *)
 
-   Requires GPXBoundary.v.
+   Requires pb_boundary.v.
    Coq 8.18.0, stdlib only. Zero Axiom / Admitted / Parameter / Hypothesis.
    No propext, no funext, no classical, no proof irrelevance.
    ========================================================================== *)
@@ -24,7 +24,7 @@ Require Import Coq.Arith.Arith.
 Require Import Coq.Lists.List.
 Require Import Coq.Bool.Bool.
 Require Import Lia.
-Require Import GPXBoundary.
+Require Import pb_boundary.
 Import ListNotations.
 
 (* ===== T1. CONTEXT ====================================================== *)

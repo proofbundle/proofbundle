@@ -1,5 +1,5 @@
 (* ==========================================================================
-   GPXBoundary.v — Boundary predicates, promoted from sketch to proof.
+   pb_boundary.v — Boundary predicates, promoted from sketch to proof.
 
    Replaces the five pseudo-Coq blocks that sat in comments in
    BoundaryPredicates.v (lines 365, 366, 374, 383, 404).

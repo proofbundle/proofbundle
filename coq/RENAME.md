@@ -1,4 +1,4 @@
-# GPXGrace.v → GPXDiachronic.v
+# pb_grace.v → pb_diachronic.v
 
 Names and comments changed. No theorem statement changed. The file closes with
 the same 18 theorems before and after the rename, verified by compiling both.
@@ -55,8 +55,8 @@ Unchanged: `standing_of`, `standing_rank`, `raw`, `effective`, `audit`,
 
 `_CoqProject` and `Makefile` updated. `make check` prints:
 
-    GPXBoundary      closed=42 non-closed=0
-    GPXTemporal      closed=23 non-closed=0
-    GPXDiachronic    closed=18 non-closed=0
+    pb_boundary      closed=42 non-closed=0
+    pb_temporal      closed=23 non-closed=0
+    pb_diachronic    closed=18 non-closed=0
     --- forbidden axioms (must be empty) ---
       none

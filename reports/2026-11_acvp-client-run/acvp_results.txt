@@ -1,0 +1,26 @@
+client ML-DSA keyGen                                           pass=  75 fail=0
+images_b ML-DSA keyGen                                         pass=  75 fail=0
+client ML-DSA sigVer external/pure                             pass=  45 fail=0
+images_b ML-DSA sigVer external/pure (empty context)           pass=   3 fail=0
+client ML-DSA sigVer external/preHash                          pass=  45 fail=0
+client ML-DSA sigVer internal/none/mu                          pass=  45 fail=0
+client ML-DSA sigVer internal/none                             pass=  45 fail=0
+client ML-DSA sigGen det external/pure                         pass=  45 fail=0
+images_b ML-DSA sigGen det external/pure (empty context)       pass=   5 fail=0
+client ML-DSA sigGen det external/preHash                      pass=  45 fail=0
+client ML-DSA sigGen det internal/none/mu                      pass=  45 fail=0
+client ML-DSA sigGen det internal/none                         pass=  45 fail=0
+client ML-DSA sigGen rnd external/pure                         pass=  45 fail=0
+images_b ML-DSA sigGen rnd external/pure (empty context)       pass=   3 fail=0
+client ML-DSA sigGen rnd external/preHash                      pass=  45 fail=0
+client ML-DSA sigGen rnd internal/none/mu                      pass=  45 fail=0
+client ML-DSA sigGen rnd internal/none                         pass=  45 fail=0
+client ML-KEM keyGen (seed=d||z)                               pass=  75 fail=0
+images_b ML-KEM keyGen                                         pass=  75 fail=0
+client ML-KEM encapsulation                                    pass=  75 fail=0
+images_b ML-KEM encapsulation                                  pass=  75 fail=0
+client ML-KEM decapsulation                                    pass=  30 fail=0
+images_b ML-KEM decapsulation                                  pass=  30 fail=0
+client ML-KEM decapsulationKeyCheck                            pass=  30 fail=0
+client ML-KEM encapsulationKeyCheck                            pass=  30 fail=0
+first failures: []

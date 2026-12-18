@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: GPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0 OR MIT
 -- Abstract interface/model audit. This does not claim refinement of JS crypto.
 import ProofBundle.Bytes
 import ProofBundle.Canonical

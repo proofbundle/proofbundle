@@ -25,7 +25,7 @@ Added:
 - `test/unit/`, `test/negative/`, `test/hostile/` — 74 tests, all passing.
 - `vectors/digest/`, `vectors/canonicalization/` — 219 vector-conformance
   checks, generated from actual execution rather than hand-authored.
-- `lean/` — GPL-3.0-or-later Lean 4 formalizations, compiled with the pinned
+- `lean/` — Lean 4 formalizations, compiled with the pinned
   Lean 4.11.0 toolchain. All Lean sources type-check; the source tree contains
   64 theorem declarations. See `THEOREM_INDEX.json` and the build receipt.
 - `scripts/` — `generate-vectors.mjs`, `verify-vectors.mjs`,

@@ -67,7 +67,7 @@ Historical formal work, registries, source archives, and earlier audits remain i
 
 ## License
 
-GPL-3.0-or-later. See [LICENSE](LICENSE). Retained third-party code keeps its applicable notices.
+Apache-2.0 OR MIT, at your choice. See [LICENSE-APACHE](LICENSE-APACHE) and [LICENSE-MIT](LICENSE-MIT). Retained third-party code keeps its applicable notices.
 
 Optional browser workflow checks use Chrome and `playwright-core` as development tools:
 

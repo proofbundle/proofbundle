@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: GPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0 OR MIT
 -- One `#print axioms` per theorem/lemma under lean/. Kept complete by scripts/check-lean-audit-index.mjs.
 import ProofBundle
 import Architecture

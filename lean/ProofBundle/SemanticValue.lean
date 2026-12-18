@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: GPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0 OR MIT
 -- Compiled with the repository's pinned Lean 4.11.0 toolchain on 2026-08-24.
 -- This models the admitted semantic-value domain from
 -- src/canonical/canonical-json.mjs.

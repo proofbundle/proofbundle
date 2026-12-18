@@ -88,9 +88,9 @@ inferences, assumptions, and unresolved external state.
 
 ## Publication and licensing observations
 
-- The current release line and package metadata specify GPL-3.0-or-later.
+- The package metadata specify Apache-2.0 OR MIT.
 - Every tracked Lean source and the browser-downloadable Lean model carries an
-  SPDX `GPL-3.0-or-later` identifier.
+  SPDX `Apache-2.0 OR MIT` identifier.
 - All tracked Lean sources compiled under the repository-pinned Lean 4.11.0
   toolchain on 2026-08-24. The reproducible receipt is
   `reports/lean-build-report.txt`.

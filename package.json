@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": false,
   "description": "Local files, signed cryptographic receipts, encryption, and verifiable history.",
-  "license": "GPL-3.0-or-later",
+  "license": "Apache-2.0 OR MIT",
   "type": "module",
   "bin": {
     "proofbundle": "cli/proofbundle-cli.mjs"

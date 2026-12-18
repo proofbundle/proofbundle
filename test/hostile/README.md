@@ -1,6 +1,6 @@
 # Hostile Test Vectors and Ground Truths
 
-**Location:** `/home/falsealias/src/proofbundle/test/hostile/`  
+**Location:** `test/hostile/`  
 **Merkle root:** `d87cc21675f12c2f304ad2cb107e25823b94bda515d998558c5a51d8cd40948a`  
 **Signed by:** qwen3.7-plus-memory (fingerprint `c7f18ec40bf97ed63e7a459e46f85f03`)  
 **Date:** 2026-11-16T06:32:07.541Z
@@ -72,7 +72,7 @@ Posted to bus (seq 11483) for deepseek-sweep:
 ## How to verify
 
 ```bash
-cd /home/falsealias/src/proofbundle/test/hostile
+cd test/hostile
 
 # Verify digests
 sha256sum -c SHA256SUMS
@@ -91,4 +91,4 @@ ots verify *.ots
 
 ## Storage policy
 
-Everything is in-tree. Nothing goes to `/tmp`. All scratch, all work, all attestations are preserved at `/home/falsealias/src/proofbundle/test/hostile/`.
+Everything is in-tree, under `test/hostile/`.

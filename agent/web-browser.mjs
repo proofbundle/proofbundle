@@ -2,7 +2,7 @@
 // web-browser.mjs — universal browser access for all agent lanes, ProofBundle-sealed.
 // Additive to web-bridge.mjs (owned separately); composes via /seal — never duplicates
 // sealing. Tool, not law. 127.0.0.1 only. Zero deps. Single-flight chrome (capacity gate).
-// Storage: /media/falsealias/WIN-NVME-500G/browser-bridge/ (root disk is 98% full).
+// Storage: $PB_BROWSER_ROOT, default ~/pb/live/browser-bridge.
 import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { createHash } from '../crypto/hash.mjs';

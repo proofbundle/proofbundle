@@ -5,12 +5,12 @@
 //   2. Ed448 is deterministic: our signature bytes equal OpenSSL's
 //   3. cross-verification both directions
 //   4. tamper rejection (signature, message, public key)
-//   5. the ground-truth vector for algo-ed448 on IMAGES-A verifies
+//   5. the ground-truth vector verifies, when PB_ED448_KAT names its JSON file
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign as nodeSign, verify as nodeVerify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { keyPairFromSeed, sign, verify } from './ed448.mjs';
 
-const KAT = '/media/falsealias/IMAGES-A/vectors-home/crypto-kat-algo-repos-20260924/algo-repos/algo-ed448/ground-truths/ground_truth.json';
+const KAT = process.env.PB_ED448_KAT || null;
 const hex = (b) => Buffer.from(b).toString('hex');
 const unb = (h) => Uint8Array.from(h.match(/../g).map((x) => parseInt(x, 16)));
 
@@ -63,8 +63,9 @@ for (let i = 0; i < 5; i++) {
   }
 }
 
-// 5: on-disk ground truth produced by python cryptography on 2026-09-24
-{
+// 5: ground truth produced by python cryptography, when PB_ED448_KAT is set
+if (!KAT) console.log('skip 5: PB_ED448_KAT not set');
+else {
   const gt = JSON.parse(readFileSync(KAT, 'utf8'));
   const v = gt.verified_outputs.python;
   const pk = unb(v.public_key_hex);

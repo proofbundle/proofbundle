@@ -44,10 +44,10 @@ def model_review(text):
 def run_proof_build(item,dest):
     prover=item.get('prover')
     if prover=='lean':
-      env={**os.environ,'PATH':'/home/pb/.elan/bin:'+os.environ.get('PATH','')}
-      first=subprocess.run(['/home/pb/.elan/bin/lake','build'],cwd=dest,env=env,capture_output=True,text=True,timeout=900)
+      elan=os.path.expanduser('~/.elan/bin'); env={**os.environ,'PATH':elan+':'+os.environ.get('PATH','')}
+      first=subprocess.run([elan+'/lake','build'],cwd=dest,env=env,capture_output=True,text=True,timeout=900)
       if first.returncode:return first.returncode,(first.stdout+first.stderr)[-12000:],['lake','build']
-      second=subprocess.run(['/home/pb/.elan/bin/lake','env','lean','Main.lean'],cwd=dest,env=env,capture_output=True,text=True,timeout=300)
+      second=subprocess.run([elan+'/lake','env','lean','Main.lean'],cwd=dest,env=env,capture_output=True,text=True,timeout=300)
       return second.returncode,(first.stdout+first.stderr+second.stdout+second.stderr)[-12000:],['lake','build','&&','lake','env','lean','Main.lean']
     if prover=='rocq':
       cmd=['docker','run','--rm','--user',f'{os.getuid()}:{os.getgid()}','-v',f'{dest}:/work','-w','/work','rocq/rocq-prover:9.0.1','make','all']

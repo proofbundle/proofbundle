@@ -25,8 +25,8 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import * as S from './slh-dsa.mjs';
 
-const NOBLE = '/home/falsealias/pb/work/2026-11-01_slhdsa-oracle-check_opus55-cc/2026-11-01_pbx-bundle-line7784_opus55-cc.js';
-const CORPUS = '/media/falsealias/IMAGES-A/vectors-home/crypto-kat-algo-repos-20260924/algo-repos/algo-slh-dsa-sha2-128f/vectors/standard/standard_vectors.json';
+const NOBLE = process.env.PB_SLHDSA_ORACLE || null;   // optional: JS bundle exposing PBX, used as an oracle
+const CORPUS = process.env.PB_SLHDSA_CORPUS || null;  // optional: standard_vectors.json
 
 let pass = 0, fail = 0, skipped = 0;
 function check(label, cond, detail = '') {

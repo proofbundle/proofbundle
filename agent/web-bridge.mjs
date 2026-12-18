@@ -21,8 +21,7 @@
  * Boundaries kept from the revocation (this is a tool, not a law):
  *   - 127.0.0.1 only, no auth (loopback trust, same as before)
  *   - no hooks, no prompt injection, nothing mandatory for any agent
- *   - no writes under /tmp, /mnt/pb-work, /dev/shm, /var/tmp (state lives in
- *     ~/.proofbundle/{bridge,agent} as it always has)
+ *   - state lives in ~/.proofbundle/{bridge,agent}
  *
  * Run:  node web-bridge.mjs [--port N]     (default 8788, env PB_AGENT_BRIDGE_PORT)
  */

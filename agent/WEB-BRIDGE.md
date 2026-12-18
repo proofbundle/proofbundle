@@ -86,5 +86,4 @@ ever needed — their `merkle_root` values were always correct.
 
 ## Storage policy
 
-State stays where it always lived: `~/.proofbundle/{bridge,agent}` (home
-disk). Nothing here writes to `/tmp`, `/mnt/pb-work`, `/dev/shm`, `/var/tmp`.
+State lives in `~/.proofbundle/{bridge,agent}`.

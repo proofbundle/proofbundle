@@ -5,11 +5,9 @@
 // change with it -- that coupling is deliberate and visible rather than hidden behind a
 // mock of the conversation layer.
 //
-// The fixture database is in-memory on purpose. On 2026-12-09 this worktree's path
-// (/mnt/pb-work/agent-tmp -> /media/falsealias/GCS-BUCKET1/AGENT-TMP on /dev/sda5,
-// rotational, load average 23+ while four lanes wrote Chrome profiles to the same
-// volume) made a synchronous=FULL two-statement migration take longer than a 20 s
-// timeout, which says nothing about this module. Durability of the real database is
+// The fixture database is in-memory on purpose: on a slow, heavily loaded disk a
+// synchronous=FULL two-statement migration took longer than a 20 s timeout, which
+// says nothing about this module. Durability of the real database is
 // conversation.mjs's concern (PRAGMA synchronous = FULL, busy_timeout 90 s); these tests
 // are about admission, bounds, idempotency and the export contract.
 import assert from 'node:assert/strict';

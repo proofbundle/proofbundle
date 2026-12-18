@@ -38,8 +38,8 @@ Actions: `/browse/text` (page text), `/browse/open` (text + raw HTML),
 
 - URL schemes http/https/data/about only. `file://` and `chrome://` refused.
 - 127.0.0.1 only. Lane id required and validated (`^[a-z0-9][a-z0-9_-]{0,31}$`).
-- One chrome at a time (serialized queue). Chrome profile + artifacts live on
-  /media/falsealias/WIN-NVME-500G/browser-bridge/ (root disk is 98% full).
+- One chrome at a time (serialized queue). Chrome profile + artifacts live in
+  `$PB_BROWSER_ROOT` (default `~/pb/live/browser-bridge`).
 - No temp writes anywhere; screenshots are append-named, never overwritten.
 
 ## Verified first uses (2026-10-02)

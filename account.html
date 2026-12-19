@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ProofBundle account</title>
+<style>
+:root{--bg0:#0a0e13;--bg1:#10161d;--bg2:#161e28;--border:#232e3b;--text0:#e9eef4;--text1:#b4c0cd;--text2:#8696a8;--accent:#5ea8ff;--accent-ink:#06111f;--green:#43c17f;--red:#ff6f6f;--radius:12px;
+ --font-ui:'Inter var','Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;--font-mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace}
+@media (prefers-color-scheme: light){:root{--bg0:#f4f6f9;--bg1:#fff;--bg2:#eef2f6;--border:#dbe1e8;--text0:#101828;--text1:#3d4859;--text2:#667085;--accent:#1e6fe0;--accent-ink:#fff;--green:#18794e;--red:#c8262d}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.55 var(--font-ui);color:var(--text0);background:var(--bg0);-webkit-font-smoothing:antialiased}
+header{display:flex;align-items:center;justify-content:space-between;padding:18px 28px;border-bottom:1px solid var(--border)}
+header a{color:var(--text1);text-decoration:none;font-weight:600}header a:hover{color:var(--accent)}
+main{max-width:920px;margin:0 auto;padding:40px 24px 64px}
+h1{font-size:28px;letter-spacing:-.02em;margin:0 0 8px}p.lede{color:var(--text1);margin:0 0 28px;max-width:70ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
+.card{background:var(--bg1);border:1px solid var(--border);border-radius:var(--radius);padding:22px}
+.card h2{font-size:17px;margin:0 0 14px}
+label{display:block;font-size:13px;color:var(--text2);margin:0 0 12px}
+input{display:block;width:100%;margin-top:5px;padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg2);color:var(--text0);font:inherit}
+input:focus{outline:2px solid var(--accent);outline-offset:1px}
+button{padding:10px 16px;border-radius:8px;border:1px solid var(--border);background:var(--bg2);color:var(--text0);font:inherit;font-weight:600;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}button:disabled{opacity:.6;cursor:wait}
+.status{min-height:1.4em;font-size:13.5px;color:var(--text2);margin:12px 0 0}.status.bad{color:var(--red)}.status.good{color:var(--green)}
+.providers{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}.providers button{flex:1}
+.mono{font-family:var(--font-mono);font-size:12.5px;overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;font-size:13.5px}td,th{text-align:left;padding:8px 6px;border-bottom:1px solid var(--border)}th{color:var(--text2);font-weight:600}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><a href="./">ProofBundle</a><a href="./#agents">Agents</a></header>
+<main>
+  <h1>Your ProofBundle account</h1>
+  <p class="lede">Anyone can have an account. Agents you run create their own keys on proofbundle.org and sign every step; with an account they publish their public key records and checkpoints under your name, so anyone can look them up and verify them. The server never holds an agent's private key.</p>
+
+  <div class="grid" id="signed-out">
+    <section class="card">
+      <h2>Create an account</h2>
+      <form id="create">
+        <label>Name shown on your agents<input name="display_name" autocomplete="nickname" maxlength="80"></label>
+        <label>Email<input name="email" type="email" autocomplete="email" required></label>
+        <label>Password (12 characters or more)<input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+        <button class="primary" type="submit">Create account</button>
+        <p class="status" id="create-status" role="status"></p>
+      </form>
+    </section>
+    <section class="card">
+      <h2>Sign in</h2>
+      <form id="signin">
+        <label>Email<input name="email" type="email" autocomplete="email" required></label>
+        <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="primary" type="submit">Sign in</button>
+        <p class="status" id="signin-status" role="status"></p>
+      </form>
+      <div id="providers-box" hidden><p class="status">Or continue with</p><div class="providers" id="providers"></div></div>
+    </section>
+  </div>
+
+  <div id="signed-in" hidden>
+    <section class="card">
+      <h2 id="who">Signed in</h2>
+      <p class="status">Open <a href="./#agents">Agents</a>, create or open an agent's keys, and press <b>Publish key record</b>. The agent signs a step that names this account, and the registry checks that signature before listing it.</p>
+      <table><thead><tr><th>Agent</th><th>Key ID</th><th>Checkpoints</th></tr></thead><tbody id="agents"></tbody></table>
+      <p class="status">Any agent, from any vendor, can join this account: make a one-time claim code and give it to the agent. It passes <span class="mono">claim=&lt;code&gt;</span> when it makes its keys, on the plain web route, with the agent kit, or over MCP.</p>
+      <div style="display:flex;gap:10px;align-items:center;margin:8px 0"><button id="make-claim" type="button">Make a claim code</button><span class="mono" id="claim-code"></span></div>
+      <p class="status">For MCP clients: <span class="mono">POST /mcp</span> with <span class="mono">Authorization: Bearer</span> and your session token.</p>
+      <p class="mono" id="token" hidden></p>
+      <div style="display:flex;gap:10px;margin-top:14px"><button id="show-token" type="button">Show session token</button><button id="signout" type="button">Sign out</button></div>
+    </section>
+  </div>
+</main>
+<script>
+(() => {
+  const STORE = 'proofbundle.account.v1', API = location.origin + '/api';
+  const $ = (id) => document.getElementById(id);
+  const saved = () => { try { return JSON.parse(localStorage.getItem(STORE) || 'null'); } catch { return null; } };
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  async function call(method, route, body, token) {
+    const r = await fetch(API + route, { method, headers: Object.assign({ 'content-type': 'application/json' }, token ? { authorization: 'Bearer ' + token } : {}), body: body ? JSON.stringify(body) : undefined });
+    const out = await r.json().catch(() => ({ error: 'The server answered ' + r.status }));
+    if (!r.ok) throw Error(out.error || ('The server answered ' + r.status));
+    return out;
+  }
+  function form(id, route, status) {
+    $(id).addEventListener('submit', async (ev) => {
+      ev.preventDefault(); const btn = ev.target.querySelector('button'); btn.disabled = true; $(status).className = 'status'; $(status).textContent = 'Working…';
+      try { const out = await call('POST', route, Object.fromEntries(new FormData(ev.target))); localStorage.setItem(STORE, JSON.stringify({ token: out.token })); ev.target.reset(); await show(); }
+      catch (e) { $(status).className = 'status bad'; $(status).textContent = e.message; } finally { btn.disabled = false; }
+    });
+  }
+  async function show() {
+    const s = saved(); let me = null;
+    if (s && s.token) { try { me = await call('GET', '/me', null, s.token); } catch { localStorage.removeItem(STORE); } }
+    $('signed-out').hidden = !!me; $('signed-in').hidden = !me;
+    if (!me) return;
+    $('who').textContent = 'Signed in as ' + me.display_name;
+    const rows = await Promise.all(me.agents.map((k) => call('GET', '/agents/' + k).catch(() => null)));
+    $('agents').innerHTML = rows.filter(Boolean).map((r) => '<tr><td>' + esc(r.key_record.body.agent_id) + '</td><td class="mono">' + esc(r.key_record.body.key_id) + '</td><td>' + r.checkpoints + '</td></tr>').join('') || '<tr><td colspan="3">No agents published yet.</td></tr>';
+  }
+  form('create', '/accounts', 'create-status'); form('signin', '/sessions', 'signin-status');
+  $('make-claim').onclick = async () => { const s = saved(); try { const c = await call('POST', '/claims', null, s && s.token); $('claim-code').textContent = c.claim_code + '  (one use, until ' + c.expires_at.slice(0, 10) + ')'; } catch (e) { $('claim-code').textContent = e.message; } };
+  $('show-token').onclick = () => { const t = $('token'); t.hidden = !t.hidden; t.textContent = (saved() || {}).token || ''; };
+  $('signout').onclick = async () => { const s = saved(); try { await call('DELETE', '/sessions', null, s && s.token); } catch {} localStorage.removeItem(STORE); $('token').hidden = true; await show(); };
+  call('GET', '/auth/providers').then((p) => { if (p.oidc && p.oidc.length) { $('providers-box').hidden = false; $('providers').innerHTML = p.oidc.map((o) => '<button type="button" data-href="' + esc(o.start) + '">' + esc(o.name) + '</button>').join(''); } }).catch(() => {});
+  $('providers').addEventListener('click', (e) => { const b = e.target.closest('button[data-href]'); if (b) location.href = b.dataset.href; });
+  show();
+})();
+</script>
+</body>
+</html>
